@@ -1,7 +1,7 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
 import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason } from './workflow.mjs'
-import { verify, profile, widened, configName } from './verify.mjs'
+import { verify, profile, widened, configName, workCopy } from './verify.mjs'
 import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
 
 export const protocol = 1
@@ -63,7 +63,7 @@ export function createEngine({
     ...base,
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
-    ...(db && edit ? ['apply', 'undo', 'candidate'] : []),
+    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -129,6 +129,7 @@ export function createEngine({
       return publicChat(db.create(p, data.title, body))
     }
     if (a.op === 'new') return publicChat(db.create(p, 'Uusi keskustelu'))
+    if (a.op === 'workcopy') return workCopy(p, a.dir)
     if (a.op === 'auth') {
       ensure(models.includes('fable'))
       return authenticate()

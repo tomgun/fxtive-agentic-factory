@@ -124,6 +124,7 @@ Suorita yksi komento kerrallaan. Selain ja pääte jakavat saman absoluuttisen p
 | /edit TEHTÄVÄ | Pyydä muutosehdotus valituille lähteille |
 | /verify, /verify N | Testaa nykyinen projekti tai vastausviestin N ehdotus |
 | /repair N | Pyydä korjaus epäonnistuneen testin perusteella |
+| /workcopy KANSIO | Tee tekijälle uusi kopio projektin tiedostoista ilman Git-tietoja ja yksityisiä tiedostoja |
 | /candidate KANSIO [VAATIMUS…] | Tuo toisen työkopion muutokset ehdotukseksi. Olemassa oleva testi saa muuttua vain nimetyn vaatimuksen osalta. Testimuutos tulee omaksi ehdotuksekseen, joka hyväksytään ensin ja jonka pitää epäonnistua nykyisellä koodilla. Linkit: fxtive.tests.json, kenttä requirements, esimerkiksi {"RETKI-2":["tests/tehtava.test.mjs","tests/tehtava.json"]} |
 | /apply N, /undo N | Tarkista ja vahvista kirjoitus tai kumoaminen |
 | /quit | Sulje istunto |

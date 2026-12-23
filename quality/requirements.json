@@ -986,6 +986,26 @@
           "test": "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks"
         }
       ]
+    },
+    {
+      "id": "FX-EDIT-08",
+      "must": "Tekijän työkopio sisältää vain Fxtiven lukemat projektitiedostot ilman Git-tietoja, pistetiedostoja ja yksityisiksi nimettyjä tiedostoja. Se tehdään uuteen kansioon projektin ulkopuolelle, ja sen muutokset palaavat tuontipolkua pitkin.",
+      "files": [
+        "factory/verify.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#a work copy holds only the files Fxtive reads and its changes return through the candidate path"
+      ],
+      "mutations": [
+        {
+          "id": "M-OUTSIDE",
+          "file": "factory/verify.mjs",
+          "before": "  ensure(dir !== p.root && !dir.startsWith(p.root + '/'), 'Valitse kansio projektin ulkopuolelta.')\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#a work copy holds only the files Fxtive reads and its changes return through the candidate path"
+        }
+      ]
     }
   ]
 }

@@ -25,6 +25,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N] · /repair N · /apply N · /undo N · /quit
+/workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
 /candidate KANSIO [VAATIMUS…] tuo muutosjoukon toisesta työkopiosta. Mitään ei kirjoiteta ennen /apply-komentoa.
 Olemassa oleva testi saa muuttua vain nimetyn vaatimuksen osalta, ja testimuutos hyväksytään erikseen ensin.
 N on viestin numero alkaen yhdestä. Käsin-tilassa lopeta vastaus omalle riville kirjoitetulla pisteellä.`
@@ -241,6 +242,11 @@ async function main() {
         }
         if (op === '/edit' || op === '/note') {
           await send(arg, op.slice(1))
+          continue
+        }
+        if (op === '/workcopy') {
+          const made = await api('workcopy', { dir: path.resolve(arg) })
+          say('Työkopio', made.dir, '·', made.files, 'tiedostoa. Tuo muutokset komennolla /candidate.')
           continue
         }
         if (op === '/candidate') {

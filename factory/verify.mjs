@@ -118,6 +118,23 @@ export function snapshot(p) {
   }
   return { data, digest: hash(JSON.stringify(hashes)) }
 }
+// The files a worker may see: the same set Fxtive reads, never Git data, dotfiles or private names.
+export function workCopy(p, target) {
+  ensure(
+    typeof target === 'string' && path.isAbsolute(target) && !fs.existsSync(target),
+    'Valitse uusi kansio täydellä polulla.',
+  )
+  const dir = path.join(fs.realpathSync(path.dirname(target)), path.basename(target))
+  ensure(dir !== p.root && !dir.startsWith(p.root + '/'), 'Valitse kansio projektin ulkopuolelta.')
+  const { data, digest } = snapshot(p)
+  fs.mkdirSync(dir, { mode: 0o700 })
+  for (const [name, value] of data) {
+    const dest = path.join(dir, name)
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, value, { flag: 'wx' })
+  }
+  return { dir, files: data.size, digest }
+}
 function run(dir, bin, args, signal) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {

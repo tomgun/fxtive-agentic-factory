@@ -33,7 +33,7 @@ function hunk(from, to) {
   }
 }
 // A copy of the project, such as a worker's result, is untrusted input to the same rules.
-export function fromCopy(p, copy, tests = []) {
+export function fromCopy(p, copy, tests = [], open = []) {
   const mine = list(p),
     theirs = list(copy)
   ensure(!mine.limited && !theirs.limited, 'Rajaa projekti pienempään kansioon.')
@@ -55,9 +55,15 @@ export function fromCopy(p, copy, tests = []) {
     edits.push({ file: name, ...hunk(src.text, next.text) })
   }
   ensure(edits.length, 'Työkopio ei sisällä muutoksia.')
-  return build(edits, inputs, p, tests)
+  // Acceptance changes and implementation are separate change sets with separate approvals.
+  const accepts = (e) => !Object.hasOwn(e, 'create') && isLocked(e.file, tests)
+  const [first, second] = [edits.filter(accepts), edits.filter((e) => !accepts(e))]
+  return {
+    acceptance: first.length ? build(first, inputs, p, tests, open) : undefined,
+    work: second.length ? build(second, inputs, p, tests) : undefined,
+  }
 }
-function build(edits, inputs, p, tests) {
+function build(edits, inputs, p, tests, open = []) {
   ensure(Array.isArray(edits) && edits.length >= 1 && edits.length <= 16, 'Tarvitaan 1–16 korvausta.')
   const groups = new Map()
   for (const e of edits) {
@@ -81,7 +87,10 @@ function build(edits, inputs, p, tests) {
       continue
     }
     const input = inputs.find((f) => f.name === file)
-    ensure(input && !isLocked(file, tests), 'Muutos ei kohdistu valittuun toteutustiedostoon.')
+    ensure(
+      input && (!isLocked(file, tests) || open.includes(file)),
+      'Muutos ei kohdistu valittuun toteutustiedostoon.',
+    )
     ensure(
       typeof before === 'string' &&
         typeof after === 'string' &&

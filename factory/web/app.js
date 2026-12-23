@@ -662,7 +662,18 @@ $('text').onkeydown = (e) => {
 
 function testResult(r) {
   return [
-    el('b', r.missing ? 'Testiprofiili puuttuu' : r.ok ? 'Testit läpi' : 'Testi epäonnistui'),
+    el(
+      'b',
+      r.red
+        ? r.ok
+          ? 'Näyttö kunnossa'
+          : 'Näyttö puuttuu: muutetun testin pitää epäonnistua vanhalla koodilla'
+        : r.missing
+          ? 'Testiprofiili puuttuu'
+          : r.ok
+            ? 'Testit läpi'
+            : 'Testi epäonnistui',
+    ),
     ...r.stages.flatMap((t) => [
       el(
         'p',

@@ -1,7 +1,7 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
 import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason } from './workflow.mjs'
-import { verify, profile } from './verify.mjs'
+import { verify, profile, opened } from './verify.mjs'
 import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
 
 export const protocol = 1
@@ -184,15 +184,23 @@ export function createEngine({
       ensure(!c.archived && typeof a.dir === 'string' && a.dir.length <= 4000)
       const copy = project(a.dir)
       ensure(copy.root !== p.root, 'Valitse eri kansio kuin projekti.')
-      const proposal = fromCopy(p, copy, profile(p).locked)
-      c.body.push({
-        role: 'assistant',
-        model: 'työkopio',
-        text: 'Muutosjoukko työkopiosta ' + copy.name + ' · ' + proposal.changes.length + ' tiedostoa',
-        at: Date.now(),
-        batch: proposal,
-        trail: [],
-      })
+      const cfg = profile(p),
+        ids = a.changes || []
+      const { acceptance, work } = fromCopy(p, copy, cfg.locked, opened(cfg, ids))
+      const add = (proposal, label) =>
+        proposal &&
+        c.body.push({
+          role: 'assistant',
+          model: 'työkopio',
+          text: label + ' työkopiosta ' + copy.name + ' · ' + proposal.changes.length + ' tiedostoa',
+          at: Date.now(),
+          batch: proposal,
+          trail: [],
+        })
+      // The operator named these requirements before the work. Only their tests may change.
+      if (acceptance) acceptance.accept = ids
+      add(acceptance, 'Hyväksymisehdon muutos (' + ids.join(', ') + ')')
+      add(work, 'Muutosjoukko')
     } else if (a.op === 'apply' || a.op === 'undo') {
       const m = c.body[a.index],
         d = m?.batch,

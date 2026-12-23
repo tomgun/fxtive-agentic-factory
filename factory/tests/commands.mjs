@@ -196,3 +196,58 @@ test('a change set from another working copy enters the same verify and approval
   const reader = setup(t, { history: true })
   await assert.rejects(reader.run('candidate', { dir: copy }), /estetty/)
 })
+test('an existing test changes only for a named requirement, is approved separately and must fail on the old code', async (t) => {
+  const { run, home, p } = setup(t, { history: true, edit: true, allowNode: true })
+  const write = (dir, name, text) => fs.writeFileSync(path.join(dir, name), text)
+  const check = (name, call, want) =>
+    `import {test} from 'node:test';import assert from 'node:assert/strict';import {${name}} from './${name}.mjs';test('${name}',()=>assert.equal(${call},${want}))\n`
+  write(p.root, 'score.mjs', 'export const score = (n) => n * 2\n')
+  write(p.root, 'other.mjs', 'export const other = 1\n')
+  write(p.root, 'score.test.mjs', check('score', 'score(2)', 4))
+  write(p.root, 'other.test.mjs', check('other', 'other', 1))
+  const links = { 'REQ-1': ['score.test.mjs'], 'REQ-2': ['other.test.mjs'] }
+  write(p.root, 'fxtive.tests.json', JSON.stringify({ schema: 1, node: ['score.test.mjs', 'other.test.mjs'], requirements: links }))
+  const copy = path.join(home, 'copy')
+  const fresh = () => {
+    fs.rmSync(copy, { recursive: true, force: true })
+    fs.cpSync(p.root, copy, { recursive: true })
+    write(copy, 'score.mjs', 'export const score = (n) => n * 3\n')
+  }
+  const text = (name) => fs.readFileSync(path.join(p.root, name), 'utf8')
+  let chat = await run('new')
+  const take = (changes) => run('candidate', { id: chat.id, rev: chat.rev, dir: copy, changes })
+  fresh()
+  write(copy, 'score.test.mjs', check('score', 'score(2)', 6))
+  await assert.rejects(take(), /toteutustiedosto/)
+  await assert.rejects(take(['REQ-2']), /toteutustiedosto/)
+  await assert.rejects(take(['REQ-9']), /Tuntematon vaatimus/)
+  chat = await take(['REQ-1'])
+  assert.deepEqual(
+    chat.body.map((m) => [m.batch.accept, m.batch.changes.map((f) => f.name)]),
+    [[['REQ-1'], ['score.test.mjs']], [undefined, ['score.mjs']]],
+  )
+  const step = async (op, index, extra = {}) =>
+    (chat = await run(op, { id: chat.id, rev: chat.rev, index, digest: chat.body[index].batch.id, ...extra }))
+  await step('verify', 1)
+  assert.equal(chat.body[1].report.ok, false)
+  await assert.rejects(step('apply', 1), /Aja testit/)
+  await assert.rejects(step('apply', 0), /Aja testit/)
+  await step('verify', 0)
+  assert.equal(chat.body[0].report.ok, true)
+  assert.equal(chat.body[0].report.red, true)
+  assert.deepEqual(chat.body[0].report.stages.map((s) => [s.name, s.ok]), [['Muut testit', true], ['Muutetut testit epäonnistuvat vanhalla koodilla', true]])
+  await step('apply', 0)
+  assert.match(text('score.test.mjs'), /score\(2\),6/)
+  assert.match(text('score.mjs'), /n \* 2/)
+  await step('verify', 1)
+  assert.equal(chat.body[1].report.ok, true)
+  await step('apply', 1)
+  assert.match(text('score.mjs'), /n \* 3/)
+  fresh()
+  write(copy, 'score.test.mjs', check('score', 'score(2)', 'score(2)'))
+  chat = await take(['REQ-1'])
+  await step('verify', 2)
+  assert.equal(chat.body[2].report.ok, false)
+  await assert.rejects(step('apply', 2), /Aja testit/)
+  assert.match(text('score.test.mjs'), /score\(2\),6/)
+})

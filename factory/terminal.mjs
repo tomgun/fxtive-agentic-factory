@@ -25,7 +25,8 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N] · /repair N · /apply N · /undo N · /quit
-/candidate KANSIO tuo muutosjoukon toisesta työkopiosta tarkistettavaksi. Mitään ei kirjoiteta ennen /apply-komentoa.
+/candidate KANSIO [VAATIMUS…] tuo muutosjoukon toisesta työkopiosta. Mitään ei kirjoiteta ennen /apply-komentoa.
+Olemassa oleva testi saa muuttua vain nimetyn vaatimuksen osalta, ja testimuutos hyväksytään erikseen ensin.
 N on viestin numero alkaen yhdestä. Käsin-tilassa lopeta vastaus omalle riville kirjoitetulla pisteellä.`
 async function main() {
   const args = process.argv.slice(2),
@@ -93,7 +94,8 @@ async function main() {
     return chats
   }
   const report = (r) => {
-    say(r.missing ? 'Testiprofiili puuttuu' : r.ok ? 'Testit läpi' : 'Testit epäonnistuivat')
+    if (r.red) say(r.ok ? 'Näyttö kunnossa' : 'Näyttö puuttuu: muutetun testin pitää epäonnistua vanhalla koodilla ja muiden mennä läpi')
+    else say(r.missing ? 'Testiprofiili puuttuu' : r.ok ? 'Testit läpi' : 'Testit epäonnistuivat')
     if (r.missing) say('Lisää projektin juureen fxtive.tests.json, esimerkiksi {"schema":1,"node":["tests/esimerkki.test.mjs"]}')
     for (const s of r.stages) say(s.name, s.ok ? 'OK' : 'Hylätty', s.count, s.detail)
   }
@@ -244,8 +246,10 @@ async function main() {
         if (op === '/candidate') {
           ensure(edit, 'Käynnistä valinnalla --edit.')
           await ensureChat()
-          chat = await api('candidate', { dir: path.resolve(arg) })
-          show(chat.body.at(-1), chat.body.length - 1)
+          const [dir, ...changes] = arg.split(/\s+/)
+          const from = chat.body.length
+          chat = await api('candidate', { dir: path.resolve(dir), changes })
+          chat.body.slice(from).forEach((m, i) => show(m, from + i))
           continue
         }
         if (op === '/repair') {

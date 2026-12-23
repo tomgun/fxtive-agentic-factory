@@ -914,6 +914,42 @@
           "test": "factory/tests/workflow.mjs#a changed file from a copy becomes one unambiguous replacement that reproduces the copy exactly"
         }
       ]
+    },
+    {
+      "id": "FX-EDIT-06",
+      "must": "Työkopion tuonti saa muuttaa olemassa olevaa testiä vain, kun operaattori on nimennyt vaatimuksen, johon testi on profiilissa linkitetty. Testimuutos on oma erikseen hyväksyttävä muutosjoukkonsa, ja sen näyttö on, että muutetut testit epäonnistuvat nykyisellä koodilla ja muut menevät läpi.",
+      "files": [
+        "factory/batch.mjs",
+        "factory/verify.mjs",
+        "factory/workflow.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#an existing test changes only for a named requirement, is approved separately and must fail on the old code"
+      ],
+      "mutations": [
+        {
+          "id": "M-RED",
+          "file": "factory/verify.mjs",
+          "before": "await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, true)",
+          "after": "await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, false)",
+          "test": "factory/tests/commands.mjs#an existing test changes only for a named requirement, is approved separately and must fail on the old code"
+        },
+        {
+          "id": "M-OPENED",
+          "file": "factory/verify.mjs",
+          "before": "  return ids.flatMap((id) => {",
+          "after": "  return Object.keys(cfg.requirements).flatMap((id) => {",
+          "test": "factory/tests/commands.mjs#an existing test changes only for a named requirement, is approved separately and must fail on the old code"
+        },
+        {
+          "id": "M-TESTLOCK",
+          "file": "factory/batch.mjs",
+          "before": "input && (!isLocked(file, tests) || open.includes(file)),",
+          "after": "input,",
+          "test": "factory/tests/commands.mjs#an existing test changes only for a named requirement, is approved separately and must fail on the old code"
+        }
+      ]
     }
   ]
 }

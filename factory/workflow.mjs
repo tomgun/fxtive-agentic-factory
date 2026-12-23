@@ -1,7 +1,7 @@
 import { read, list, ensure } from './project.mjs'
 import { rankContext } from './context.mjs'
 import { prepare } from './chat.mjs'
-import { profile, snapshot } from './verify.mjs'
+import { profile, snapshot, opened } from './verify.mjs'
 import { isLocked } from './batch.mjs'
 export function suggest(p, c, a) {
   const names = list(p)
@@ -33,6 +33,8 @@ export function suggest(p, c, a) {
 }
 export function stopReason(report, trail = []) {
   if (!report || report.missing) return 'Testiprofiili puuttuu.'
+  if (report.red)
+    return report.ok ? 'Näyttö kunnossa.' : 'Muutetun testin pitää epäonnistua nykyisellä koodilla.'
   if (report.ok) return 'Testit läpäisty.'
   if (trail.length >= 2) return 'Kaksi korjauskierrosta käytetty.'
   if (trail.some((t) => t.signature === report.signature)) return 'Sama virhe toistui.'
@@ -90,7 +92,11 @@ export function workFor(p, c, a) {
 }
 export function canWrite(p, d, report, untested, allowNode) {
   const cfg = profile(p)
-  ensure(!d.changes.some((f) => isLocked(f.name, cfg.locked)), 'Suojattu tiedosto.')
+  const open = opened(cfg, d.accept)
+  ensure(
+    d.changes.every((f) => (d.accept ? open.includes(f.name) : !isLocked(f.name, cfg.locked))),
+    'Suojattu tiedosto.',
+  )
   if (!cfg.node.length && cfg.audit === 'off') {
     ensure(untested === true && report?.missing, 'Vahvista kirjoitus ilman testiprofiilia.')
     return

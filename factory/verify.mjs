@@ -12,7 +12,7 @@ export function profile(p) {
     conf = JSON.parse(read(p, configName).text)
     ensure(
       conf.schema === 1 &&
-        Object.keys(conf).every((k) => ['schema', 'audit', 'node', 'minTests'].includes(k)),
+        Object.keys(conf).every((k) => ['schema', 'audit', 'node', 'minTests', 'requirements'].includes(k)),
       'Tuntematon testiasetus.',
     )
   }
@@ -27,7 +27,21 @@ export function profile(p) {
       throw Error('Tarkista requirements.json')
     }
   }
-  const { audit = 'off', node = [], minTests = 1 } = conf
+  const { audit = 'off', node = [], minTests = 1, requirements = {} } = conf
+  ensure(
+    requirements &&
+      typeof requirements === 'object' &&
+      !Array.isArray(requirements) &&
+      Object.keys(requirements).length <= 200,
+    'Virheellinen testiprofiili.',
+  )
+  for (const [id, names] of Object.entries(requirements)) {
+    ensure(
+      /^[A-Z][A-Z0-9]*-\d+$/.test(id) && Array.isArray(names) && names.length >= 1 && names.length <= 20,
+      'Virheellinen vaatimuslinkki: ' + id,
+    )
+    for (const name of names) read(p, name)
+  }
   ensure(
     ['off', 'strict', 'sources'].includes(audit) &&
       Array.isArray(node) &&
@@ -44,7 +58,16 @@ export function profile(p) {
     )
     read(p, name)
   }
-  return { node, audit, minTests, locked: [...node, ...linked] }
+  const tied = Object.values(requirements).flat()
+  return { node, audit, minTests, requirements, locked: [...node, ...linked, ...tied] }
+}
+// Test files an approved task may change: only those linked to the requirements it names.
+export function opened(cfg, ids = []) {
+  ensure(Array.isArray(ids) && ids.length <= 8 && new Set(ids).size === ids.length)
+  return ids.flatMap((id) => {
+    ensure(Object.hasOwn(cfg.requirements, id), 'Tuntematon vaatimus: ' + id)
+    return cfg.requirements[id]
+  })
 }
 export function snapshot(p) {
   const { files, limited } = list(p)
@@ -130,9 +153,11 @@ export async function verify(p, batch, allowNode, signal) {
     return { ok: false, missing: true, stages: [], at: Date.now() }
   const { data, digest } = snapshot(p)
   const ready = batch ? materialize(p, batch) : []
+  const open = opened(cfg, batch?.accept)
   for (const f of ready) {
     ensure(
-      !isLocked(f.name, cfg.locked) && data.has(f.name) === !f.created,
+      (batch.accept ? open.includes(f.name) : !isLocked(f.name, cfg.locked)) &&
+        data.has(f.name) === !f.created,
       'Suojattu tai puuttuva kohde',
     )
     data.set(f.name, Buffer.from(f.after))
@@ -159,43 +184,48 @@ export async function verify(p, batch, allowNode, signal) {
         errors: issues.length,
       })
     }
-    if (cfg.node.length) {
+    // A changed acceptance test is evidence only if it fails on the code it is meant to change.
+    const node = async (name, files, red) => {
       const args = [
         '--permission',
         '--allow-fs-read=' + dir,
         '--test',
         '--test-isolation=none',
         '--test-reporter=tap',
-        ...cfg.node,
+        ...files,
       ]
       const r = await run(dir, process.execPath, args, signal),
         n = testSummary(r)
-      const ok =
-        r.code === 0 &&
-        n.tests >= cfg.minTests &&
-        n.pass === n.tests &&
-        n.fail === 0 &&
-        n.skipped === 0 &&
-        n.todo === 0 &&
-        n.cancelled === 0
+      const clean = n.skipped === 0 && n.todo === 0 && n.cancelled === 0
+      const ok = red
+        ? r.code !== 0 && clean && n.fail >= 1 && n.pass + n.fail === n.tests
+        : r.code === 0 && clean && n.tests >= cfg.minTests && n.pass === n.tests && n.fail === 0
       const details = r.out
         .split('\n')
         .filter((l) => /not ok|error:|expected:|actual:|location:|message:|failureType:/.test(l))
         .slice(0, 16)
         .join('\n')
       stages.push({
-        name: 'Node',
+        name,
         ok,
-        count: n.pass || 0,
+        count: (red ? n.fail : n.pass) || 0,
         errors: ok ? 0 : Math.max(n.fail || 0, 1),
-        detail: ok
-          ? ''
-          : brief(
-              details + '\n' + r.err + '\n' + JSON.stringify(n) + ' · vähintään ' + cfg.minTests,
-              dir,
-            ),
+        detail:
+          ok || red
+            ? ''
+            : brief(
+                details + '\n' + r.err + '\n' + JSON.stringify(n) + ' · vähintään ' + cfg.minTests,
+                dir,
+              ),
       })
     }
+    if (batch?.accept) {
+      const changed = cfg.node.filter((n) => open.includes(n)),
+        rest = cfg.node.filter((n) => !open.includes(n))
+      ensure(changed.length, 'Nimettyyn vaatimukseen ei ole linkitetty ajettavaa testiä.')
+      if (rest.length) await node('Muut testit', rest, false)
+      await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, true)
+    } else if (cfg.node.length) await node('Node', cfg.node, false)
     const missing = !stages.length
     const ok = !missing && stages.every((x) => x.ok)
     const failures = stages.filter((s) => !s.ok)
@@ -207,6 +237,7 @@ export async function verify(p, batch, allowNode, signal) {
       stages,
       version: '0.12.0',
       proposal: batch?.id,
+      red: batch?.accept ? true : undefined,
       signature: hash(JSON.stringify(failures)),
       errors: failures.reduce((n, x) => n + Math.max(1, x.errors), 0),
       at: Date.now(),

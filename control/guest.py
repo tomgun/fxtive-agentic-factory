@@ -65,6 +65,36 @@ def invoke(engine, text, fable=False):
         return answer.decode()
 
 
+TURNS, MINUTES = 40, 30
+
+
+def work(engine, text, folder, turns=20, minutes=15, fable=False):
+    """Multi-step work in the shared copy. The VM is the boundary: the copy holds no Git data,
+    credentials or host paths, and the host treats whatever comes back as untrusted."""
+    if engine != 'claude':
+        raise ValueError('Work mode supports Claude Code only')
+    if not all(type(n) is int for n in (turns, minutes)) or not (1<=turns<=TURNS and 1<=minutes<=MINUTES):
+        raise ValueError('Limits')
+    folder = Path(folder)
+    if folder.is_symlink() or not folder.is_dir() or (folder/'.git').exists():
+        raise ValueError('Expected a plain work copy')
+    env = environment()
+    authenticate(engine,env,folder)
+    cmd = ['claude','-p','--tools','Read,Edit,Write,Glob,Grep,Bash','--dangerously-skip-permissions',
+           '--strict-mcp-config','--setting-sources','','--no-session-persistence',
+           '--max-turns',str(turns),'--output-format','text']
+    if fable:
+        cmd.extend(['--model','fable'])
+    try:
+        proc = sp.run(cmd,input=text.encode(),env=env,cwd=folder,timeout=minutes*60,
+                      stdout=sp.PIPE,stderr=sp.DEVNULL)
+    except sp.TimeoutExpired:
+        return {'ok':False,'stopped':'time','summary':''}
+    # A turn limit or an error still leaves work in the copy. The host decides what to do with it.
+    return {'ok':proc.returncode==0,'stopped':'' if proc.returncode==0 else 'exit',
+            'summary':proc.stdout.decode(errors='replace')[:8000]}
+
+
 def emit(path, text):
     tmp = path.with_suffix('.tmp')
     with tmp.open('x') as out:

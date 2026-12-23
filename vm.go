@@ -111,32 +111,47 @@ type startedVM struct {
 	Existing              bool   `json:"already_running"`
 }
 
+// vmUp starts a disposable VM that shares only the given folder and returns its name and shutdown.
+func vmUp(engine, workspace, idle string) (string, func()) {
+	dir := path(state(), "vm")
+	env := vmEnv()
+	flavor := "claude-eng-" + provider(engine)
+	name := "eng-" + nonce()
+	cfg := decode[startedVM](run(dir, env, "", 2*time.Minute, "isolagent", "up", "--name", name, "--flavor", flavor, "--no-project-file", "--idle-timeout", idle, "--json", workspace))
+	need(!cfg.Existing && cfg.Name == name, "Odottamaton virtuaalikone")
+	down := func() {
+		if err := guarded(func() { run(dir, env, "", 45*time.Second, "isolagent", "down", name) }); err != nil {
+			fmt.Fprintln(os.Stderr, "Tarkista virtuaalikoneen sammutus:", name)
+		}
+	}
+	actual, e := filepath.EvalSymlinks(cfg.Workdir)
+	if e != nil || cfg.Guest != "/work" || actual != workspace || cfg.Flavor != flavor {
+		down()
+		need(false, "VM:n jako tai profiili poikkeaa")
+	}
+	return name, down
+}
+
+// Fixed Python from the verified release is passed as an argument, outside the writable share.
+func guestCode(tail string) string {
+	return strings.Split(asset("control/guest.py"), "def emit(")[0] + `
+if os.geteuid()==0 or sys.platform!='linux': sys.exit(71)
+environment()
+` + tail
+}
+
 func vm(engine, prompt string, login bool) string {
 	checkEngine(engine)
 	dir := path(state(), "vm")
 	env := vmEnv()
-	flavor := "claude-eng-" + provider(engine)
 	workspace, err := os.MkdirTemp("", "eng-vm-")
 	must(err)
 	defer os.RemoveAll(workspace)
 	workspace, err = filepath.EvalSymlinks(workspace)
 	must(err)
-	name := "eng-" + nonce()
-	cfg := decode[startedVM](run(dir, env, "", 2*time.Minute, "isolagent", "up", "--name", name, "--flavor", flavor, "--no-project-file", "--idle-timeout", "15m", "--json", workspace))
-	need(!cfg.Existing && cfg.Name == name, "Odottamaton virtuaalikone")
-	defer func() {
-		if err := guarded(func() { run(dir, env, "", 45*time.Second, "isolagent", "down", name) }); err != nil {
-			fmt.Fprintln(os.Stderr, "Tarkista virtuaalikoneen sammutus:", name)
-		}
-	}()
-	actual, e := filepath.EvalSymlinks(cfg.Workdir)
-	must(e)
-	need(cfg.Guest == "/work" && actual == workspace && cfg.Flavor == flavor, "VM:n jako tai profiili poikkeaa")
-	// Fixed Python from the verified release is passed as an argument, outside the writable share.
-	code := strings.Split(asset("control/guest.py"), "def emit(")[0] + `
-if os.geteuid()==0 or sys.platform!='linux': sys.exit(71)
-environment()
-if sys.argv[2]=='login':
+	name, down := vmUp(engine, workspace, "15m")
+	defer down()
+	code := guestCode(`if sys.argv[2]=='login':
     command=['claude','auth','login','--claudeai'] if sys.argv[1]=='claude' else ['codex','login','--device-auth']
     os.execvpe(command[0],command,environment())
 else:
@@ -145,7 +160,7 @@ else:
         sys.stdout.write(answer)
     except Exception:
         sys.exit(73)
-`
+`)
 	args := []string{"exec", "--name", name, "--cwd", "/work"}
 	if !login {
 		args = append(args, "--no-tty")
@@ -156,4 +171,27 @@ else:
 		return ""
 	}
 	return run(dir, env, prompt, 11*time.Minute, "isolagent", append(args, "submit", engine)...)
+}
+
+// vmWork lets the model work in several steps inside a VM whose only share is a plain work copy.
+// The copy must hold no Git data: a worktree would point the guest at the host repository.
+func vmWork(engine, prompt, workdir string, turns, minutes int) string {
+	checkEngine(engine)
+	need(provider(engine) == "claude", "Työtila tukee toistaiseksi vain Claude Codea")
+	need(turns >= 1 && turns <= 40 && minutes >= 1 && minutes <= 30, "Rajat: 1–40 vuoroa ja 1–30 minuuttia")
+	actual, e := filepath.EvalSymlinks(workdir)
+	info, statErr := os.Stat(workdir)
+	need(e == nil && statErr == nil && filepath.IsAbs(workdir) && actual == workdir && info.IsDir(), "Anna työkopion koko polku")
+	need(!exists(path(workdir, ".git")), "Git-työpuuta ei viedä virtuaalikoneeseen. Käytä tavallista työkopiota.")
+	name, down := vmUp(engine, workdir, fmt.Sprintf("%dm", minutes+5))
+	defer down()
+	code := guestCode(`import json
+try:
+    result=work(sys.argv[1],sys.stdin.read(),'/work',int(sys.argv[4]),int(sys.argv[5]),sys.argv[3]=="fable")
+    sys.stdout.write(json.dumps(result))
+except Exception:
+    sys.exit(73)
+`)
+	args := []string{"exec", "--name", name, "--cwd", "/work", "--no-tty", "--", "python3", "-I", "-c", code, provider(engine), "work", engine, fmt.Sprint(turns), fmt.Sprint(minutes)}
+	return run(path(state(), "vm"), vmEnv(), prompt, time.Duration(minutes+3)*time.Minute, "isolagent", args...)
 }

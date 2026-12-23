@@ -1081,8 +1081,8 @@
         {
           "id": "M-START",
           "file": "factory/commands.mjs",
-          "before": "      const base = baseOf(copy)\n",
-          "after": "      const base = undefined\n",
+          "before": "    const base = baseOf(copy)\n",
+          "after": "    const base = undefined\n",
           "test": "factory/tests/commands.mjs#a work copy remembers its starting point, so later project edits are neither reverted nor removed and overlapping edits stop the import"
         },
         {
@@ -1098,6 +1098,42 @@
           "before": "  const { data } = snapshot(project(dir))\n  remember(dir, data)",
           "after": "  const { data } = snapshot(project(dir))",
           "test": "factory/tests/commands.mjs#a Git worktree serves as a work copy on its own branch and returns only its own changes"
+        }
+      ]
+    },
+    {
+      "id": "FX-WORK-01",
+      "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita.",
+      "files": [
+        "factory/commands.mjs",
+        "vm.go",
+        "control/guest.py"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#delegated work runs in a fresh copy within limits and comes back only as proposals to verify and approve",
+        "local/fxtive#TestVMWork"
+      ],
+      "mutations": [
+        {
+          "id": "M-LIMITS",
+          "file": "factory/commands.mjs",
+          "before": "turns <= 40",
+          "after": "turns <= 400",
+          "test": "factory/tests/commands.mjs#delegated work runs in a fresh copy within limits and comes back only as proposals to verify and approve"
+        },
+        {
+          "id": "M-VMONLY",
+          "file": "factory/commands.mjs",
+          "before": "a.model.startsWith('vm-') &&",
+          "after": "",
+          "test": "factory/tests/commands.mjs#delegated work runs in a fresh copy within limits and comes back only as proposals to verify and approve"
+        },
+        {
+          "id": "M-NOGIT",
+          "file": "vm.go",
+          "before": "\tneed(!exists(path(workdir, \".git\")), \"Git-työpuuta ei viedä virtuaalikoneeseen. Käytä tavallista työkopiota.\")\n",
+          "after": "",
+          "test": "local/fxtive#TestVMWork"
         }
       ]
     }

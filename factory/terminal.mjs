@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { invoke, auth } from './provider.mjs'
+import { invoke, auth, work } from './provider.mjs'
 process.umask(0o077)
 process.on('exit', () => {
   const d = process.env.FX_RUNTIME
@@ -27,6 +27,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /verify [N] · /repair N · /apply N · /undo N · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
+/delegate [VAATIMUS…] TEHTÄVÄ antaa työn agentille virtuaalikoneessa (--vm) ja tuo tuloksen ehdotuksiksi.
 /worktree KANSIO [HAARA] tekee Git-työpuun omalle haaralleen luotettua paikallista työtä varten.
 /candidate KANSIO [VAATIMUS…] tuo muutosjoukon toisesta työkopiosta. Mitään ei kirjoiteta ennen /apply-komentoa.
 Olemassa oleva testi saa muuttua vain nimetyn vaatimuksen osalta, ja testimuutos hyväksytään erikseen ensin.
@@ -37,7 +38,7 @@ async function main() {
   ensure(
     dirs.length === 1 &&
       args.every(
-        (x) => !x.startsWith('--') || ['--fable', '--codex', '--edit', '--node-tests'].includes(x),
+        (x) => !x.startsWith('--') || ['--fable', '--codex', '--vm', '--edit', '--node-tests'].includes(x),
       ),
     'Katso fxtive chat --help',
   )
@@ -45,12 +46,22 @@ async function main() {
   const models = ['manual']
   if (args.includes('--fable')) models.push('fable')
   if (args.includes('--codex')) models.push('codex')
+  if (args.includes('--vm')) models.push('vm-fable')
   const dir = path.join(homedir(), '.fxtive')
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   const db = store(path.join(dir, 'factory.sqlite'))
   const edit = args.includes('--edit'),
     allowNode = args.includes('--node-tests')
-  const engine = createEngine({ projects: [p], db, models, edit, allowNode, invoke, waitForReply: true })
+  const engine = createEngine({
+    projects: [p],
+    db,
+    models,
+    edit,
+    allowNode,
+    invoke,
+    waitForReply: true,
+    work: args.includes('--vm') ? work : undefined,
+  })
   const rl = createInterface({ input: process.stdin, output: process.stdout, crlfDelay: Infinity })
   const iter = rl[Symbol.asyncIterator]()
   let chat,
@@ -258,6 +269,28 @@ async function main() {
               : (x.last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') +
                   (x.last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'),
           )
+          continue
+        }
+        if (op === '/delegate') {
+          ensure(edit && models.includes('vm-fable'), 'Käynnistä valinnoilla --vm ja --edit.')
+          const words = arg.split(/\s+/),
+            changes = []
+          while (/^[A-Z][A-Z0-9]*-\d+$/.test(words[0])) changes.push(words.shift())
+          const text = words.join(' ')
+          ensure(text, '/delegate [VAATIMUS…] TEHTÄVÄ')
+          await ensureChat()
+          const dir = path.join(path.dirname(p.root), p.name + '-tyo-' + Date.now().toString(36))
+          say('Tehtävä:', text)
+          say('Testit saavat muuttua vaatimuksille:', changes.join(', ') || '(ei millekään)')
+          say('Työkopio:', dir, '· enintään 20 vuoroa ja 15 minuuttia virtuaalikoneessa')
+          say('Agenttityö kuluttaa tilauksen käyttörajaa selvästi enemmän kuin yksi kysymys.')
+          if ((await ask('Aloita kirjoittamalla kyllä > ')) !== 'kyllä') {
+            say('Peruttu.')
+            continue
+          }
+          const from = chat.body.length
+          chat = await api('delegate', { model: 'vm-fable', text, dir, changes })
+          chat.body.slice(from).forEach((m, i) => show(m, from + i))
           continue
         }
         if (op === '/worktree') {

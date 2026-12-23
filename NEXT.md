@@ -1,6 +1,6 @@
 # Fxtive Agentic Factory · jatko 0.12.0
 
-**Aktiivinen suunta on agenttitekijä eristyksessä (ROADMAP E4, DECISIONS D12). Isännän vastaanottopää on valmis, itse agenttiajo odottaa Isolagentin asennusta.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) sen viitteet. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
+**Aktiivinen suunta on agenttitekijä eristyksessä (ROADMAP E4, DECISIONS D12). Koko ketju on toteutettu ja testattu väärennetyllä Isolagentilla; ensimmäinen oikea agenttiajo odottaa Isolagentin asennusta.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) sen viitteet. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
 
 > **Tili ensin.** Ylläpitoistunto ajetaan Kipinä Softwaren Team-tilauksella: `CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable`. Agentti: tarkista istunnon alussa `echo "$CLAUDE_CONFIG_DIR"`. Jos arvo ei pääty `.claude-kipinateam`, kerro se operaattorille heti ja odota ennen muuta työtä.
 
@@ -22,9 +22,10 @@ Kaikki on commitoitu paikallisesti, mitään ei ole pushattu. Yksityiskohdat ova
 - **A2 pilotti `~/code/retkipeli`:** uusi peli-repo starter-pohjasta. RETKI-2 toteutettiin yhdellä Fable-kutsulla Fxtiven kautta. Operaattorin linjaus: peli on keino kehittää Fxtiveä. Operaattorin liitteetön selainviesti "jatka kunnes voin testata selaimessa" näytti, että yhden vuoron tila on liian kömpelö.
 - **Pilotin korjaukset:** tiedostonimet jokaisessa syötteessä (FX-CTX-05), testiprofiilin esimerkki virheilmoituksessa, `starter/fxtive.tests.json`, koodimerkinnät selaimessa.
 - **E4 agenttitekijän vastaanottopää:** ehdotus voi luoda toteutustiedoston (FX-EDIT-04). `/workcopy KANSIO` tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja (FX-EDIT-08). `/candidate KANSIO [VAATIMUS…]` tuo kopion muutokset ehdotuksiksi (FX-EDIT-05): enintään 64 muutosta, toteutustiedoston poisto on kumottavissa. Olemassa oleva testi muuttuu vain nimetyn vaatimuksen osalta omana, ensin hyväksyttävänä ehdotuksenaan, jonka pitää epäonnistua nykyisellä koodilla (FX-EDIT-06). Nimetty uusi vaatimus saa tuoda omat testitiedostonsa ja vain laajentaa profiilia (FX-EDIT-07). Lähtötila muistetaan kopion vieressä (`KANSIO.fxtive-base.json`), joten tuonti tuo vain tekijän omat muutokset ja pysähtyy päällekkäiseen muutokseen; `/worktree KANSIO [HAARA]` tekee Git-työpuun luotettua paikallista työtä varten (FX-EDIT-09). Sama selaimessa painikkeessa Tekijän työkopio.
+- **E4 agenttityö** (FX-WORK-01): `fxtive chat --vm --edit` ja `/delegate [VAATIMUS…] TEHTÄVÄ`. Ketju: `control/guest.py` `work()` → `vm.go` `vmWork` → `fxtive _factory-work` → `provider.mjs` `work` → moottorin `delegate` → tuonti ehdotuksiksi. Kokeiltu oikealla ohjelmalla ja väärennetyllä `isolagent`-komennolla pelin kopiossa: tehtävä, yhteenveto, ehdotus, testit, tallennus, VM:n sammutus.
 - **C5 tilannenäkymä:** `/status` ja selaimen Tilanne (FX-CMD-09).
 
-Viimeisin ajo 24.12.2026: `./dev quick` (56 Node-testiä), `python3 -m unittest discover -s checks` (44 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
+Viimeisin ajo 24.12.2026: `./dev quick` (57 Node-testiä), `python3 -m unittest discover -s checks` (45 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 
 Kokeiltu oikealla ohjelmalla pelin kopioilla ilman mallikutsuja: RETKI-2:n muutos ja uusi RETKI-3 omalla testitiedostollaan oikeassa järjestyksessä, väärä tai puuttuva vaatimuksen nimi hylättiin, kansiot päätyivät identtisiksi.
 
@@ -38,7 +39,7 @@ Riskit ja rajat:
 - Ei omaa testiä: selaimen koodimerkinnät ja poiston näyttö käyttöliittymissä.
 - `/workcopy`- ja poistotestit kirjoitettiin yhdessä toteutuksen kanssa, ei testi edellä.
 - `/status` muistaa viimeisimmän testiajon vain prosessin ajan.
-- Myös vanha VM-polku (control/guest.py) ajaa mallin yhdellä vuorolla ilman työkaluja.
+- Agenttityötä ei ole ajettu oikeassa VM:ssä eikä oikealla mallilla. `/delegate` on vain päätteessä ja odottaa työn loppuun, enintään noin puoli tuntia. Codex-työtila puuttuu. Kiintiö laskee agenttityön yhdeksi kutsuksi.
 - SOURCE-MANIFEST.json:ia ei ole päivitetty 0.12.0:n jälkeen. Seuraamaton Fxtive-0.12.0-handoff-source.zip on operaattorin tiedosto, älä commitoi sitä.
 
 ## Ylläpitoistunnon käynnistys
@@ -55,7 +56,7 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 
 **Operaattorin linjaukset:** vain Claude Kipinä Softwaren Team-tilauksella tilaukseen kuuluvan käytön rajoissa, ei API-avainta. Agenttia ei ajeta isäntäkoneella, vain Isolagentissa, joka asennetaan myöhemmin. D12:n neljä linjausta (testimuutossääntö, aikaraja ja vuorokatto, rajattu verkko, testien ajo vieraassa) on hyväksytty 24.12.2026.
 
-1. Vieraan tehtäväsopimus Isolagentia varten (E4 askel 3): työkopio ja tehtävä vieraaseen, agentti monivaiheisena, työkopio takaisin `/candidate`-polkuun. Suunnittele ensin, toteuta kun Isolagent on asennettu.
+1. Kun Isolagent on asennettu (operaattorin tehtävä): `fxtive vm-init`, `fxtive vm-build claude`, `fxtive login claude`, sitten yksi pieni `/delegate`-tehtävä pelissä operaattorin luvalla. Tarkista oikeassa VM:ssä Claude Coden liput (`--max-turns`, `--tools`, `--dangerously-skip-permissions`), vuororajan täyttymisen paluukoodi, verkon rajaus ja se, ettei vieras näe muuta kuin kopion. Korjaa rajat ja kehote tuloksen perusteella.
 2. Ilman Isolagentia tehtävissä: vaatimuskohtainen testitulos ja keskustelujen liittäminen vaatimukseen tilannenäkymässä (C5); puuttuvat testit yllä listatuille kohdille.
 3. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
 

@@ -57,6 +57,19 @@ function upgrade(p, c) {
     }
   return c
 }
+// What a worker is told. The rules repeat what the import enforces, so honest work is not rejected.
+function taskFor(text, ids) {
+  return (
+    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Only text source files are brought back: images and other binary files are dropped. Do not change fxtive.tests.json, requirements.json, package.json or existing tests' +
+    (ids.length
+      ? ', except for these requirements named by the user: ' +
+        ids.join(', ') +
+        '. Tests linked to them in fxtive.tests.json may change. A new test file for them must be added to "node" and to their "requirements" entry in fxtive.tests.json. Never remove or weaken any other entry.'
+      : '. If the task cannot be done without changing a test, stop and say which requirement is affected.') +
+    ' Finish with a short summary of what you changed and what you could not verify.\n\nTask:\n' +
+    text
+  )
+}
 export function createEngine({
   projects,
   db,
@@ -67,12 +80,14 @@ export function createEngine({
   authenticate,
   waitForReply = false,
   audit,
+  work,
 }) {
   const operations = [
     ...base,
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
     ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree'] : []),
+    ...(db && edit && work ? ['delegate'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -85,6 +100,7 @@ export function createEngine({
     await Promise.allSettled([...pending.values()])
   }
   const used = (c) => c.body.filter((m) => m.charged).length
+  const room = (c) => ensure(used(c) < c.quota, 'Kutsuraja täynnä. Avaa Rajat ja päätä jatkosta.')
   const publicChat = (c) => ({
     ...c,
     used: used(c),
@@ -96,6 +112,48 @@ export function createEngine({
     })),
     busy: running.has(c.id),
   })
+  // Nothing is written here. The change set waits for verify and apply like any proposal.
+  const bring = (p, c, dir, changes) => {
+    const copy = project(dir)
+    ensure(copy.root !== p.root, 'Valitse eri kansio kuin projekti.')
+    const cfg = profile(p),
+      ids = changes || []
+    const open = widened(cfg, profile(copy), ids, new Set(list(p).files))
+    const base = baseOf(copy)
+    const { acceptance, work, skipped } = fromCopy(
+      p,
+      copy,
+      cfg.locked,
+      ids.length ? [...open, configName] : [],
+      base,
+    )
+    const add = (proposal, label) =>
+      proposal &&
+      c.body.push({
+        role: 'assistant',
+        model: 'työkopio',
+        text:
+          label +
+          ' työkopiosta ' +
+          copy.name +
+          ' · ' +
+          proposal.changes.length +
+          ' tiedostoa' +
+          (base ? ', verrattu työkopion lähtötilaan' : '') +
+          (skipped
+            ? '. Työkopiossa on ' +
+              skipped +
+              ' uutta tiedostoa, joita Fxtive ei lue (esimerkiksi kuvat). Ne eivät tule mukaan.'
+            : ''),
+        at: Date.now(),
+        batch: proposal,
+        trail: [],
+      })
+    // The operator named these requirements before the work. Only their tests may change.
+    if (acceptance) acceptance.accept = ids
+    add(acceptance, 'Hyväksymisehdon muutos (' + ids.join(', ') + ')')
+    add(work, 'Muutosjoukko')
+  }
   async function action(a) {
     ensure(!closed, 'Moottori on suljettu.')
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
@@ -203,47 +261,79 @@ export function createEngine({
         running.delete(c.id)
       }
     } else if (a.op === 'candidate') {
-      // Nothing is written here. The change set waits for verify and apply like any proposal.
       ensure(!c.archived && typeof a.dir === 'string' && a.dir.length <= 4000)
-      const copy = project(a.dir)
-      ensure(copy.root !== p.root, 'Valitse eri kansio kuin projekti.')
-      const cfg = profile(p),
-        ids = a.changes || []
-      const open = widened(cfg, profile(copy), ids, new Set(list(p).files))
-      const base = baseOf(copy)
-      const { acceptance, work, skipped } = fromCopy(
-        p,
-        copy,
-        cfg.locked,
-        ids.length ? [...open, configName] : [],
-        base,
+      bring(p, c, a.dir, a.changes)
+    } else if (a.op === 'delegate') {
+      // The worker gets a fresh copy and a task. Whatever it leaves there is untrusted input.
+      ensure(
+        typeof a.model === 'string' && a.model.startsWith('vm-') && models.includes(a.model),
+        'Agenttityö tehdään vain virtuaalikoneessa. Käynnistä valinnalla --vm.',
       )
-      const add = (proposal, label) =>
-        proposal &&
+      const { turns = 20, minutes = 15, changes = [] } = a
+      ensure(
+        Number.isInteger(turns) && turns >= 1 && turns <= 40 && Number.isInteger(minutes) && minutes >= 1 && minutes <= 30,
+        'Rajat: 1–40 vuoroa ja 1–30 minuuttia.',
+      )
+      ensure(
+        !c.archived && typeof a.text === 'string' && a.text.trim() && a.text.length <= 8000,
+        'Kirjoita tehtävä, enintään 8000 merkkiä.',
+      )
+      ensure(
+        Array.isArray(changes) && changes.length <= 8 && changes.every((id) => /^[A-Z][A-Z0-9]*-\d+$/.test(id)),
+        'Tarkista vaatimusten tunnisteet.',
+      )
+      room(c)
+      const made = workCopy(p, a.dir)
+      c.body.push({ role: 'user', text: a.text, model: a.model, at: Date.now(), files: [], charged: true })
+      db.save(c)
+      const controller = new AbortController()
+      running.set(c.id, controller)
+      try {
+        const result = await work(
+          a.model.slice(3),
+          taskFor(a.text, changes),
+          made.dir,
+          { turns, minutes },
+          controller.signal,
+        )
+        const how = result.ok
+          ? ''
+          : result.stopped === 'time'
+            ? '\n\nAikaraja täyttyi. Työkopiossa voi olla keskeneräisiä muutoksia.'
+            : '\n\nTyö päättyi kesken (vuororaja tai virhe). Työkopiossa voi olla keskeneräisiä muutoksia.'
         c.body.push({
           role: 'assistant',
-          model: 'työkopio',
-          text:
-            label +
-            ' työkopiosta ' +
-            copy.name +
-            ' · ' +
-            proposal.changes.length +
-            ' tiedostoa' +
-            (base ? ', verrattu työkopion lähtötilaan' : '') +
-            (skipped
-              ? '. Työkopiossa on ' +
-                skipped +
-                ' uutta tiedostoa, joita Fxtive ei lue (esimerkiksi kuvat). Ne eivät tule mukaan.'
-              : ''),
+          model: a.model,
+          text: (String(result.summary || '').trim() || 'Tekijä ei palauttanut yhteenvetoa.') + how,
           at: Date.now(),
-          batch: proposal,
-          trail: [],
         })
-      // The operator named these requirements before the work. Only their tests may change.
-      if (acceptance) acceptance.accept = ids
-      add(acceptance, 'Hyväksymisehdon muutos (' + ids.join(', ') + ')')
-      add(work, 'Muutosjoukko')
+        try {
+          // A named requirement the worker never created opens nothing.
+          const known = profile(project(made.dir)).requirements
+          bring(
+            p,
+            c,
+            made.dir,
+            changes.filter((id) => Object.hasOwn(known, id)),
+          )
+        } catch (e) {
+          c.body.push({
+            role: 'assistant',
+            model: 'työkopio',
+            text: 'Tuonti ei onnistunut: ' + e.message + ' Työkopio on kansiossa ' + made.dir,
+            at: Date.now(),
+          })
+        }
+      } catch (e) {
+        c.body.push({
+          role: 'error',
+          model: a.model,
+          text: 'Agenttityö epäonnistui: ' + e.message + ' Työtä ei uusita automaattisesti.',
+          at: Date.now(),
+        })
+      } finally {
+        running.delete(c.id)
+      }
     } else if (a.op === 'apply' || a.op === 'undo') {
       const m = c.body[a.index],
         d = m?.batch,
@@ -271,7 +361,7 @@ export function createEngine({
         ensure(a.digest === work.digest, 'Lähde tai keskustelu muuttui. Esikatsele uudelleen.')
       const manual = work.model === 'manual'
       if (!manual && work.mode !== 'note')
-        ensure(used(c) < c.quota, 'Kutsuraja täynnä. Avaa Rajat ja päätä jatkosta.')
+        room(c)
       if (manual && work.mode !== 'note')
         ensure(
           typeof a.answer === 'string' && a.answer.trim() && a.answer.length <= 100000,

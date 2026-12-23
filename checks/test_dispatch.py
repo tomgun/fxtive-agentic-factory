@@ -46,6 +46,36 @@ class Limits(unittest.TestCase):
                 self.assertIn('--strict-mcp-config' if engine=='claude' else 'read-only',cmd)
                 self.assertNotIn('prompt sent over stdin',cmd)
 
+    def test_work_mode_limits_and_flags(self):
+        with tempfile.TemporaryDirectory() as d:
+            calls=[]
+            def fake(cmd,**kw):
+                calls.append((cmd,kw))
+                return SimpleNamespace(stdout=b'changed two files',returncode=0)
+            with patch.dict(os.environ,{},clear=True),patch.object(guest,'authenticate'),patch('subprocess.run',side_effect=fake):
+                self.assertEqual(guest.work('claude','task over stdin',d,turns=7,minutes=3,fable=True),
+                                 {'ok':True,'stopped':'','summary':'changed two files'})
+                cmd,kw=calls[0]
+                self.assertEqual(cmd[cmd.index('--max-turns')+1],'7')
+                self.assertEqual(cmd[cmd.index('--model')+1],'fable')
+                self.assertEqual((kw['timeout'],Path(kw['cwd'])),(180,Path(d)))
+                self.assertNotIn('task over stdin',cmd)
+                for flag in ('--strict-mcp-config','--no-session-persistence'):
+                    self.assertIn(flag,cmd)
+                for bad in ({'turns':0},{'turns':41},{'minutes':31},{'minutes':True},{'turns':'5'}):
+                    with self.assertRaises(ValueError):
+                        guest.work('claude','x',d,**bad)
+                with self.assertRaises(ValueError):
+                    guest.work('codex','x',d)
+                (Path(d)/'.git').write_text('gitdir: /host/repo')
+                with self.assertRaises(ValueError):
+                    guest.work('claude','x',d)
+                self.assertEqual(len(calls),1)
+            (Path(d)/'.git').unlink()
+            late=sp.TimeoutExpired('claude',1)
+            with patch.dict(os.environ,{},clear=True),patch.object(guest,'authenticate'),patch('subprocess.run',side_effect=late):
+                self.assertEqual(guest.work('claude','x',d)['stopped'],'time')
+
     def test_no_actions_no_writes(self):
         for response in ({},{'enabled':True},{'enabled':0},{'enabled':None}):
             with patch.object(github,'api',return_value=response) as call,self.assertRaises(ValueError):

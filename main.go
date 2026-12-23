@@ -160,7 +160,7 @@ func usage() {
 	fmt.Print(`Fxtive Agentic Factory 0.12.0
 
   fxtive serve [--claude] [--vm] [--edit] KANSIO ...
-  fxtive chat [--fable] [--codex] [--edit] [--node-tests] KANSIO   keskustele päätteessä
+  fxtive chat [--fable] [--codex] [--vm] [--edit] [--node-tests] KANSIO   keskustele päätteessä
   fxtive commands [--history] [--edit] [--node-tests] KANSIO   JSON-rivirajapinta
   fxtive verify [--node-tests] KANSIO   projektin testit erilliskopiossa
   fxtive ui-lab KANSIO          luo erillinen käyttöliittymän tyyliprojekti
@@ -228,7 +228,7 @@ func cli(a []string) {
 	}
 	if a[0] == "chat" {
 		if len(a) == 1 || a[1] == "--help" {
-			fmt.Println(`fxtive chat [--fable] [--codex] [--edit] [--node-tests] KANSIO
+			fmt.Println(`fxtive chat [--fable] [--codex] [--vm] [--edit] [--node-tests] KANSIO
 Paikallinen keskustelu. /help näyttää komennot. Kummankin mallin voi sallia.
 Ilman mallivalintaa vastaukset liitetään käsin. --edit sallii vahvistetun kirjoituksen.
 --node-tests sallii projektikoodin suorituksen testien kautta.`)
@@ -258,6 +258,10 @@ JSON Lines v1 · lähetys stdin, vastaus stdout. Aloita rivillä {"v":1,"op":"in
 	}
 	if a[0] == "_factory-vm" {
 		factoryVM(a[1:])
+		return
+	}
+	if a[0] == "_factory-work" {
+		factoryWork(a[1:])
 		return
 	}
 	if a[0] == "studio" {

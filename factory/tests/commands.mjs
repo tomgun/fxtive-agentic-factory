@@ -480,3 +480,50 @@ test('a second process cannot start another model call in a chat while a recent 
   await ask(second)
   assert.equal(calls, 2)
 })
+test('delegated work runs in a fresh copy within limits and comes back only as proposals to verify and approve', async (t) => {
+  const seen = []
+  let act = (dir) => fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7')
+  const { run, file, home } = setup(t, {
+    history: true,
+    edit: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir, limits) => {
+      seen.push({ model, prompt, dir, limits })
+      act(dir)
+      return { ok: true, stopped: '', summary: 'Muutin luvun.' }
+    },
+  })
+  let chat = await run('new')
+  const give = async (extra = {}) =>
+    (chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', dir: path.join(home, 'w' + seen.length), ...extra }))
+  await assert.rejects(give({ turns: 41 }), /Rajat/)
+  await assert.rejects(give({ minutes: 0 }), /Rajat/)
+  await assert.rejects(give({ model: 'manual' }), /virtuaalikone/)
+  assert.equal(seen.length, 0)
+  await give({ changes: ['REQ-1'] })
+  assert.deepEqual([seen[0].model, seen[0].limits], ['fable', { turns: 20, minutes: 15 }])
+  assert.match(seen[0].prompt, /Vaihda luku/)
+  assert.match(seen[0].prompt, /REQ-1/)
+  assert.deepEqual(chat.body.map((m) => [m.role, m.model, !!m.batch]), [
+    ['user', 'vm-fable', false],
+    ['assistant', 'vm-fable', false],
+    ['assistant', 'työkopio', true],
+  ])
+  assert.match(chat.body[1].text, /Muutin luvun/)
+  assert.equal(chat.used, 1)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 42')
+  assert.ok(!fs.existsSync(path.join(seen[0].dir, '.git')))
+  act = (dir) => fs.writeFileSync(path.join(dir, 'example.test.js'), 'export {}\n')
+  await give()
+  assert.match(chat.body.at(-1).text, /Tuonti ei onnistunut/)
+  assert.equal(chat.body.at(-1).batch, undefined)
+  act = () => {
+    throw Error('VM ei vastaa')
+  }
+  await give()
+  assert.deepEqual([chat.body.at(-1).role, chat.used], ['error', 3])
+  await run('quota', { id: chat.id, rev: chat.rev, amount: 0 }).then((c) => (chat = c))
+  await assert.rejects(give(), /Kutsuraja/)
+  const plain = setup(t, { history: true, edit: true, models: ['manual', 'vm-fable'] })
+  await assert.rejects(plain.run('delegate', {}), /estetty/)
+})

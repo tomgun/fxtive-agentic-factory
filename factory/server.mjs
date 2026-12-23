@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { invoke, command, auth } from './provider.mjs'
+import { invoke, command, auth, work } from './provider.mjs'
 process.umask(0o077)
 const flags = process.argv.slice(2)
 const options = flags.filter((x) => x.startsWith('--'))
@@ -61,6 +61,7 @@ const engine = createEngine({
   edit,
   allowNode,
   invoke,
+  work: options.includes('--vm') ? work : undefined,
   async authenticate() {
     const d = fs.mkdtempSync(path.join(tmpdir(), 'fx-auth-'))
     try {

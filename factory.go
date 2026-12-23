@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -21,6 +22,17 @@ func factoryVM(args []string) {
 	must(e)
 	need(len(input) > 0 && len(input) <= 36000, "Virheellinen syöte")
 	fmt.Print(vm(args[0], string(input), false))
+}
+
+func factoryWork(args []string) {
+	need(len(args) == 4, "fxtive _factory-work MALLI TYÖKOPIO VUOROT MINUUTIT")
+	turns, e1 := strconv.Atoi(args[2])
+	minutes, e2 := strconv.Atoi(args[3])
+	need(e1 == nil && e2 == nil, "Virheelliset rajat")
+	input, e := io.ReadAll(io.LimitReader(os.Stdin, 36001))
+	must(e)
+	need(len(input) > 0 && len(input) <= 36000, "Virheellinen syöte")
+	fmt.Print(vmWork(args[0], string(input), args[1], turns, minutes))
 }
 
 func uiLab(dir string) {

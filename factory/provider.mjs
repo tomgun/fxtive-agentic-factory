@@ -151,6 +151,22 @@ async function codex(prompt, dir, signal) {
   )
   return { text, usage, actual: 'Codex CLI' }
 }
+// Multi-step work happens only inside the VM. The host hands over a plain copy and reads it back.
+export async function work(engine, prompt, dir, { turns, minutes }, signal) {
+  const cwd = mkdtempSync(join(tmpdir(), 'fx-call-'))
+  try {
+    const args = ['_factory-work', engine, dir, String(turns), String(minutes)]
+    const raw = await command(process.env.FX_BIN, args, prompt, cwd, signal, (minutes + 4) * 60000)
+    const r = JSON.parse(raw)
+    ensure(
+      typeof r?.ok === 'boolean' && typeof r.summary === 'string',
+      'Virtuaalikoneen vastaus ei kelpaa.',
+    )
+    return r
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+}
 export async function invoke(model, prompt, signal) {
   const dir = mkdtempSync(join(tmpdir(), 'fx-call-'))
   try {

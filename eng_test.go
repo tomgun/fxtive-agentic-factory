@@ -192,3 +192,46 @@ esac
 		}
 	}
 }
+func TestVMWork(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	put(path(dir, "isolagent"), `#!/bin/sh
+set -eu
+case "$1" in
+up)
+  [ "$8" = "12m" ]
+  echo "${10}" > "$HOME/shared"
+  printf '{"name":"%s","flavor":"%s","workdir":"%s","guest_workdir":"/work","already_running":false}' "$3" "$5" "${10}" ;;
+exec)
+  [ "$6" = "--no-tty" ]
+  [ "$(cat)" = "task" ]
+  [ "${12}/${13}/${14}/${15}/${16}" = "claude/work/fable/9/7" ]
+  printf done > "$(cat "$HOME/shared")/made.txt"
+  printf '{"ok":true,"stopped":"","summary":"done"}' ;;
+down) echo stopped > "$HOME/down" ;;
+*) exit 12 ;;
+esac
+`)
+	must(os.Chmod(path(dir, "isolagent"), 0700))
+	vmCommand("vm-init", "")
+	work, e := filepath.EvalSymlinks(t.TempDir())
+	must(e)
+	if vmWork("fable", "task", work, 9, 7) != `{"ok":true,"stopped":"","summary":"done"}` || get(path(work, "made.txt")) != "done" || !exists(path(dir, "down")) {
+		t.Fatal()
+	}
+	put(path(work, ".git"), "gitdir: /host/repo")
+	for _, bad := range []func(){
+		func() { vmWork("fable", "task", work, 9, 7) },
+		func() { vmWork("codex", "task", t.TempDir(), 9, 7) },
+		func() { vmWork("fable", "task", t.TempDir(), 41, 7) },
+		func() { vmWork("fable", "task", t.TempDir(), 9, 31) },
+		func() { vmWork("fable", "task", "relative", 9, 7) },
+	} {
+		must(os.Remove(path(dir, "down")))
+		if guarded(bad) == nil || exists(path(dir, "down")) {
+			t.Fatal("limit or copy check did not stop before the VM")
+		}
+		put(path(dir, "down"), "")
+	}
+}

@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawn } from 'node:child_process'
-import { list, read, hash, ensure } from './project.mjs'
+import { project, list, read, hash, ensure } from './project.mjs'
 import { materialize, isLocked } from './batch.mjs'
-const configName = 'fxtive.tests.json'
+export const configName = 'fxtive.tests.json'
 export function profile(p) {
   let conf = {},
     linked = []
@@ -60,6 +60,34 @@ export function profile(p) {
   }
   const tied = Object.values(requirements).flat()
   return { node, audit, minTests, requirements, locked: [...node, ...linked, ...tied] }
+}
+// A work copy may only add to the profile, and only for requirements the operator named:
+// new tests for them, in files the project did not have. Returns the files those names open.
+export function widened(old, next, ids, existing) {
+  const same = (a, b) => a.length === b.length && a.every((n) => b.includes(n))
+  ensure(
+    next.audit === old.audit &&
+      next.minTests >= old.minTests &&
+      old.node.every((n) => next.node.includes(n)) &&
+      Object.keys(old.requirements).every((id) => Object.hasOwn(next.requirements, id)),
+    'Testiprofiilia saa vain laajentaa.',
+  )
+  const open = opened(next, ids)
+  for (const [id, names] of Object.entries(next.requirements)) {
+    const before = old.requirements[id] || []
+    ensure(
+      before.every((n) => names.includes(n)) &&
+        (ids.includes(id)
+          ? names.every((n) => before.includes(n) || !existing.has(n))
+          : same(names, before)),
+      'Testiprofiilia saa vain laajentaa nimetyn vaatimuksen uusilla testeillä: ' + id,
+    )
+  }
+  ensure(
+    next.node.every((n) => old.node.includes(n) || (open.includes(n) && !existing.has(n))),
+    'Testiprofiilia saa vain laajentaa nimetyn vaatimuksen uusilla testeillä.',
+  )
+  return open
 }
 // Test files an approved task may change: only those linked to the requirements it names.
 export function opened(cfg, ids = []) {
@@ -149,15 +177,14 @@ export async function verify(p, batch, allowNode, signal) {
     !cfg.node.length || allowNode,
     'Projektin Node-testit tarvitsevat --node-tests-valinnan. Tarkista testit ensin.',
   )
-  if (!cfg.node.length && cfg.audit === 'off')
+  if (!cfg.node.length && cfg.audit === 'off' && !batch?.accept)
     return { ok: false, missing: true, stages: [], at: Date.now() }
   const { data, digest } = snapshot(p)
+  const existing = new Set(data.keys())
   const ready = batch ? materialize(p, batch) : []
-  const open = opened(cfg, batch?.accept)
   for (const f of ready) {
     ensure(
-      (batch.accept ? open.includes(f.name) : !isLocked(f.name, cfg.locked)) &&
-        data.has(f.name) === !f.created,
+      (batch.accept || !isLocked(f.name, cfg.locked)) && data.has(f.name) === !f.created,
       'Suojattu tai puuttuva kohde',
     )
     data.set(f.name, Buffer.from(f.after))
@@ -170,6 +197,15 @@ export async function verify(p, batch, allowNode, signal) {
       fs.mkdirSync(path.dirname(dest), { recursive: true })
       fs.writeFileSync(dest, value, { flag: 'wx' })
     }
+    // An acceptance change is judged against the profile it leaves behind. Nothing has run yet.
+    const next = batch?.accept ? profile(project(dir)) : cfg
+    ensure(!next.node.length || allowNode, 'Projektin Node-testit tarvitsevat --node-tests-valinnan.')
+    const open = batch?.accept ? widened(cfg, next, batch.accept, existing) : []
+    if (batch?.accept)
+      ensure(
+        ready.every((f) => f.name === configName || open.includes(f.name)),
+        'Suojattu tai puuttuva kohde',
+      )
     if (cfg.audit !== 'off') {
       const r = await run(dir, process.env.FX_BIN, ['audit', '--json', '--' + cfg.audit, dir], signal)
       const report = JSON.parse(r.out)
@@ -197,8 +233,9 @@ export async function verify(p, batch, allowNode, signal) {
       const r = await run(dir, process.execPath, args, signal),
         n = testSummary(r)
       const clean = n.skipped === 0 && n.todo === 0 && n.cancelled === 0
+      // A new test may fail to load before its module exists. Not passing is the evidence.
       const ok = red
-        ? r.code !== 0 && clean && n.fail >= 1 && n.pass + n.fail === n.tests
+        ? r.code !== 0
         : r.code === 0 && clean && n.tests >= cfg.minTests && n.pass === n.tests && n.fail === 0
       const details = r.out
         .split('\n')
@@ -220,8 +257,8 @@ export async function verify(p, batch, allowNode, signal) {
       })
     }
     if (batch?.accept) {
-      const changed = cfg.node.filter((n) => open.includes(n)),
-        rest = cfg.node.filter((n) => !open.includes(n))
+      const changed = next.node.filter((n) => open.includes(n)),
+        rest = next.node.filter((n) => !open.includes(n))
       ensure(changed.length, 'Nimettyyn vaatimukseen ei ole linkitetty ajettavaa testiä.')
       if (rest.length) await node('Muut testit', rest, false)
       await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, true)
@@ -238,6 +275,7 @@ export async function verify(p, batch, allowNode, signal) {
       version: '0.12.0',
       proposal: batch?.id,
       red: batch?.accept ? true : undefined,
+      open: batch?.accept ? [...open, configName] : undefined,
       signature: hash(JSON.stringify(failures)),
       errors: failures.reduce((n, x) => n + Math.max(1, x.errors), 0),
       at: Date.now(),

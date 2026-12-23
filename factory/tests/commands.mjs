@@ -251,3 +251,56 @@ test('an existing test changes only for a named requirement, is approved separat
   await assert.rejects(step('apply', 2), /Aja testit/)
   assert.match(text('score.test.mjs'), /score\(2\),6/)
 })
+test('a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks', async (t) => {
+  const { run, home, p } = setup(t, { history: true, edit: true, allowNode: true })
+  const write = (dir, name, text) => fs.writeFileSync(path.join(dir, name), text)
+  const check = (name, want) =>
+    `import {test} from 'node:test';import assert from 'node:assert/strict';import {${name}} from './${name}.mjs';test('${name}',()=>assert.equal(${name},${want}))\n`
+  const base = { schema: 1, node: ['other.test.mjs'], minTests: 1, requirements: { 'REQ-2': ['other.test.mjs'] } }
+  write(p.root, 'other.mjs', 'export const other = 1\n')
+  write(p.root, 'other.test.mjs', check('other', 1))
+  write(p.root, 'fxtive.tests.json', JSON.stringify(base))
+  const copy = path.join(home, 'copy')
+  const fresh = (profile) => {
+    fs.rmSync(copy, { recursive: true, force: true })
+    fs.cpSync(p.root, copy, { recursive: true })
+    write(copy, 'bonus.mjs', 'export const bonus = 5\n')
+    write(copy, 'bonus.test.mjs', check('bonus', 5))
+    write(copy, 'fxtive.tests.json', JSON.stringify({ ...base, ...profile }))
+  }
+  const wider = { node: ['other.test.mjs', 'bonus.test.mjs'], requirements: { ...base.requirements, 'REQ-3': ['bonus.test.mjs'] } }
+  let chat = await run('new')
+  const take = (changes) => run('candidate', { id: chat.id, rev: chat.rev, dir: copy, changes })
+  fresh(wider)
+  await assert.rejects(take())
+  await assert.rejects(take(['REQ-2']), /laajentaa/)
+  for (const attack of [
+    { ...wider, node: ['bonus.test.mjs'] },
+    { ...wider, minTests: 0 },
+    { ...wider, requirements: { 'REQ-3': ['bonus.test.mjs'] } },
+    { ...wider, requirements: { ...base.requirements, 'REQ-3': ['bonus.test.mjs', 'other.test.mjs'] } },
+    { ...wider, requirements: { 'REQ-2': ['other.test.mjs', 'bonus.test.mjs'], 'REQ-3': ['bonus.test.mjs'] } },
+  ]) {
+    fresh(attack)
+    await assert.rejects(take(['REQ-3']), /Testiprofiili|testiprofiili/, JSON.stringify(attack))
+  }
+  fresh(wider)
+  write(copy, 'other.test.mjs', check('other', 'other'))
+  await assert.rejects(take(['REQ-3']), /toteutustiedosto/)
+  fresh(wider)
+  chat = await take(['REQ-3'])
+  assert.deepEqual(
+    chat.body.map((m) => [m.batch.accept, m.batch.changes.map((f) => f.name)]),
+    [[['REQ-3'], ['bonus.test.mjs', 'fxtive.tests.json']], [undefined, ['bonus.mjs']]],
+  )
+  const step = async (op, index, extra = {}) =>
+    (chat = await run(op, { id: chat.id, rev: chat.rev, index, digest: chat.body[index].batch.id, ...extra }))
+  await step('verify', 0)
+  assert.deepEqual(chat.body[0].report.stages.map((s) => s.ok), [true, true])
+  await step('apply', 0)
+  await step('verify', 1)
+  await step('apply', 1)
+  const whole = await run('verify')
+  assert.equal(whole.ok, true)
+  assert.equal(whole.stages[0].count, 2)
+})

@@ -874,7 +874,7 @@
         {
           "id": "M-NEWLOCK",
           "file": "factory/batch.mjs",
-          "before": "          !isLocked(file, tests) &&\n          typeof text",
+          "before": "          (!isLocked(file, tests) || open.includes(file)) &&\n          typeof text",
           "after": "          typeof text",
           "test": "factory/tests/workflow.mjs#creation never replaces or deletes a file the user wrote and stays inside unprotected project paths"
         },
@@ -948,6 +948,42 @@
           "before": "input && (!isLocked(file, tests) || open.includes(file)),",
           "after": "input,",
           "test": "factory/tests/commands.mjs#an existing test changes only for a named requirement, is approved separately and must fail on the old code"
+        }
+      ]
+    },
+    {
+      "id": "FX-EDIT-07",
+      "must": "Työkopion tuonti saa lisätä uuden testitiedoston ja laajentaa testiprofiilia vain operaattorin nimeämälle vaatimukselle. Profiilista ei voi poistaa testiä tai linkkiä, vähimmäismäärää ei voi laskea, eikä olemassa olevaa testiä voi linkittää uuteen vaatimukseen.",
+      "files": [
+        "factory/verify.mjs",
+        "factory/batch.mjs",
+        "factory/commands.mjs",
+        "factory/workflow.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks"
+      ],
+      "mutations": [
+        {
+          "id": "M-WIDEN",
+          "file": "factory/verify.mjs",
+          "before": "      old.node.every((n) => next.node.includes(n)) &&\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks"
+        },
+        {
+          "id": "M-RELINK",
+          "file": "factory/verify.mjs",
+          "before": "? names.every((n) => before.includes(n) || !existing.has(n))",
+          "after": "? true",
+          "test": "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks"
+        },
+        {
+          "id": "M-UNNAMED",
+          "file": "factory/verify.mjs",
+          "before": ": same(names, before)),",
+          "after": ": true),",
+          "test": "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks"
         }
       ]
     }

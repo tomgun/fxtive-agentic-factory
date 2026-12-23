@@ -1,7 +1,7 @@
 import { read, list, ensure } from './project.mjs'
 import { rankContext } from './context.mjs'
 import { prepare } from './chat.mjs'
-import { profile, snapshot, opened } from './verify.mjs'
+import { profile, snapshot } from './verify.mjs'
 import { isLocked } from './batch.mjs'
 export function suggest(p, c, a) {
   const names = list(p)
@@ -92,12 +92,14 @@ export function workFor(p, c, a) {
 }
 export function canWrite(p, d, report, untested, allowNode) {
   const cfg = profile(p)
-  const open = opened(cfg, d.accept)
+  // An acceptance change is bound to the files its own verified report opened.
   ensure(
-    d.changes.every((f) => (d.accept ? open.includes(f.name) : !isLocked(f.name, cfg.locked))),
-    'Suojattu tiedosto.',
+    d.changes.every((f) =>
+      d.accept ? report?.open?.includes(f.name) : !isLocked(f.name, cfg.locked),
+    ),
+    d.accept ? 'Aja testit uudelleen ennen hyväksyntää.' : 'Suojattu tiedosto.',
   )
-  if (!cfg.node.length && cfg.audit === 'off') {
+  if (!cfg.node.length && cfg.audit === 'off' && !d.accept) {
     ensure(untested === true && report?.missing, 'Vahvista kirjoitus ilman testiprofiilia.')
     return
   }

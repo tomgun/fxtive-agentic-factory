@@ -56,7 +56,7 @@ export function fromCopy(p, copy, tests = [], open = []) {
   }
   ensure(edits.length, 'Työkopio ei sisällä muutoksia.')
   // Acceptance changes and implementation are separate change sets with separate approvals.
-  const accepts = (e) => !Object.hasOwn(e, 'create') && isLocked(e.file, tests)
+  const accepts = (e) => open.includes(e.file)
   const [first, second] = [edits.filter(accepts), edits.filter((e) => !accepts(e))]
   return {
     acceptance: first.length ? build(first, inputs, p, tests, open) : undefined,
@@ -74,7 +74,7 @@ function build(edits, inputs, p, tests, open = []) {
         before === undefined &&
           after === undefined &&
           !groups.has(file) &&
-          !isLocked(file, tests) &&
+          (!isLocked(file, tests) || open.includes(file)) &&
           typeof text === 'string' &&
           text.trim() &&
           !text.includes('\0') &&

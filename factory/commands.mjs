@@ -1,7 +1,7 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
 import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason } from './workflow.mjs'
-import { verify, profile, opened } from './verify.mjs'
+import { verify, profile, widened, configName } from './verify.mjs'
 import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
 
 export const protocol = 1
@@ -186,7 +186,8 @@ export function createEngine({
       ensure(copy.root !== p.root, 'Valitse eri kansio kuin projekti.')
       const cfg = profile(p),
         ids = a.changes || []
-      const { acceptance, work } = fromCopy(p, copy, cfg.locked, opened(cfg, ids))
+      const open = widened(cfg, profile(copy), ids, new Set(list(p).files))
+      const { acceptance, work } = fromCopy(p, copy, cfg.locked, ids.length ? [...open, configName] : [])
       const add = (proposal, label) =>
         proposal &&
         c.body.push({

@@ -1,6 +1,6 @@
 # Fxtive Agentic Factory · jatko 0.12.0
 
-**Aktiivinen tehtävä on A2:n pilotti projektissa `~/code/retkipeli`, joka odottaa operaattorin ensimmäistä tehtävää ja lupaa mallikutsuun.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) D02 ja D07. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
+**Aktiivinen tehtävä on A2:n pilotti projektissa `~/code/retkipeli`. Ensimmäinen kierros (RETKI-2) onnistui 23.12.2026, seuraava kierros odottaa operaattorin tehtävää ja lupaa mallikutsuun.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) D02 ja D07. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
 
 > **Tili ensin.** Ylläpitoistunto ajetaan Kipinä Softwaren Team-tilauksella: `CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable`. Agentti: tarkista istunnon alussa `echo "$CLAUDE_CONFIG_DIR"`. Jos arvo ei pääty `.claude-kipinateam`, kerro se operaattorille heti ja odota ennen muuta työtä.
 
@@ -49,7 +49,7 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 
 **Operaattorin linjaus 23.12.2026:** nyt käytetään vain Claudea Kipinä Softwaren Team-tilauksella ja tilaukseen kuuluvan käytön rajoissa. Ei API-avainta eikä maksullista lisäkäyttöä. Codex-kokeilu on siirretty myöhemmäksi.
 
-1. Käynnistä pilotti oikeassa projektissa erillisessä Git-työkopiossa: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable KANSIO`. Pilottiprojekti on `~/code/retkipeli`, uusi oma Git-reponsa starter-pohjasta (peli, alkutilassa sääntö RETKI-1 ja 8 läpäisevää testiä, idea tiedostossa docs/idea.md). Mallikutsut vain operaattorin luvalla.
+1. Käynnistä pilotti oikeassa projektissa erillisessä Git-työkopiossa: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable KANSIO`. Pilottiprojekti on `~/code/retkipeli`, uusi oma Git-reponsa starter-pohjasta (peli, alkutilassa sääntö RETKI-1 ja 8 läpäisevää testiä, idea tiedostossa docs/idea.md). Mallikutsut vain operaattorin luvalla. Ensimmäinen kierros päätteessä: `/context RETKI-2`, neljä `/add`-liitettä, `/edit`, `/verify 2`, `/apply 2`. Yksi Fable-kutsu, 4274/12000 tavua, ehdotus meni läpi ensimmäisellä kerralla (15 testiä). Havainnot: (1) muutosehdotus ei voi luoda tiedostoja eikä muuttaa testejä, joten operaattori loi rungon `src/domain/mission.ts`, hyväksymistestit ja `fxtive.tests.json`-profiilin käsin ennen kutsua; (2) ilman profiilia `/verify` vastaa vain "Testiprofiili puuttuu" eikä neuvo, miten profiili tehdään; (3) `/context` löysi uudesta projektista vain speksin, toteutus- ja testitiedostot piti liittää käsin; (4) starter/ ei sisällä `fxtive.tests.json`-profiilia.
 2. Kysy operaattorilta A3:n avoimet valinnat ennen niiden toteutusta.
 3. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto kesken keskustelun.
 

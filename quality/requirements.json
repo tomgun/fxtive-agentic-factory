@@ -783,6 +783,32 @@
           "test": "quality/architecture.test.mjs#impact follows reverse imports once with stable shortest paths through cycles and missing files"
         }
       ]
+    },
+    {
+      "id": "FX-DEV-03",
+      "must": "./dev history vertaa kahta laaturaporttia paikallisesti. Poistunut vaatimus, testi tai mutaatio, pienentynyt määrä ja muuttunut mittausjoukko nostetaan esiin. Mittaamatonta vaihetta ei esitetä tuloksena.",
+      "files": [
+        "dev"
+      ],
+      "tests": [
+        "factory/tests/maintainer.mjs#dev history compares two reports and flags removed evidence and a changed measurement set"
+      ],
+      "mutations": [
+        {
+          "id": "M-REMOVED",
+          "file": "dev",
+          "before": "'removed': sorted(set(a) - set(b))}",
+          "after": "'removed': []}",
+          "test": "factory/tests/maintainer.mjs#dev history compares two reports and flags removed evidence and a changed measurement set"
+        },
+        {
+          "id": "M-SCOPE",
+          "file": "dev",
+          "before": "for k in ('browser', 'docker') if old.get(k) != new.get(k)]",
+          "after": "for k in ('browser', 'docker') if k in new and old.get(k) != new.get(k)]",
+          "test": "factory/tests/maintainer.mjs#dev history compares two reports and flags removed evidence and a changed measurement set"
+        }
+      ]
     }
   ]
 }

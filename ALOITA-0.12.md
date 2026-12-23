@@ -81,9 +81,10 @@ build tekee ohjelman polkuun .fxtive-dev/fxtive. demo kääntää ohjelman, luo 
 ```sh
 ./dev impact factory/provider.mjs
 ./dev impact
+./dev history
 ```
 
-Ensimmäinen listaa suoraan kyseiseen tiedostoon liittyvät vaatimukset, testit ja mutaatiot. Niiden alla näkyvät erikseen factory-moduulit, jotka tuovat tiedoston suoraan tai välillisesti, sekä lyhin tuontipolku. Jälkimmäinen käyttää nykyisiä Git-muutoksia. `--json` tulostaa saman tiedon ohjelmalliseen käyttöön. Täysi julkaisutarkistus ajetaan tästä riippumatta.
+Ensimmäinen listaa suoraan kyseiseen tiedostoon liittyvät vaatimukset, testit ja mutaatiot. Niiden alla näkyvät erikseen factory-moduulit, jotka tuovat tiedoston suoraan tai välillisesti, sekä lyhin tuontipolku. Toinen käyttää nykyisiä Git-muutoksia. `--json` tulostaa saman tiedon ohjelmalliseen käyttöön. Täysi julkaisutarkistus ajetaan tästä riippumatta. `./dev history` vertaa kahta uusinta laaturaporttia ja nostaa esiin poistuneet vaatimukset, testit ja mutaatiot sekä muuttuneen mittausjoukon. Kaksi raporttia voi antaa myös polkuina.
 
 ## 2. Haluan käyttää Fxtiveä omassa projektissa
 

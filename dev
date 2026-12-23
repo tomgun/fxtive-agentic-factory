@@ -25,6 +25,7 @@ help_text = """Fxtive · työkalun kehittäminen
 ./dev check             Julkaisutarkistus ja mutaatiot ilman selainta
 ./dev full              Sama selaimella ja raportilla
 ./dev impact [--json] [POLKU…]  Suorat vaatimus- ja testilinkit sekä tuontien kautta mahdollinen vaikutus
+./dev history [--json] [VANHA UUSI]  Vertaa kahta laaturaporttia paikallisesti
 ./dev handoff           Tiivis työtilanne ja seuraava tehtävä
 ./dev fable [TEHTÄVÄ]   Käynnistä interaktiivinen Claude Code Fablella
 ./dev codex [TEHTÄVÄ]   Käynnistä interaktiivinen Codex CLI
@@ -151,6 +152,82 @@ def impact(args):
         print('Ei paikallisia tiedostomuutoksia.')
 
 
+def history(args):
+    as_json = '--json' in args
+    files = [Path(a) for a in args if a != '--json'] or sorted(build.glob('quality-*.json'))[-2:]
+    if len(files) != 2:
+        raise SystemExit('Tarvitaan kaksi laaturaporttia. Aja ./dev full kahdesti tai anna VANHA.json UUSI.json.')
+    old, new = (json.loads(f.read_text()) for f in files)
+    if old.get('schema') != 1 or new.get('schema') != 1:
+        raise SystemExit('Tuntematon raporttimuoto.')
+
+    def delta(a, b):
+        return {'added': sorted(set(b) - set(a)), 'removed': sorted(set(a) - set(b))}
+
+    def edges(data):
+        return {k + ' → ' + v for k, vs in data.get('graph', {}).items() for v in vs}
+
+    rows = [{r['id']: r for r in d.get('requirements', [])} for d in (old, new)]
+    requirements = delta(*rows)
+    requirements['changed'] = []
+    for key in sorted(set(rows[0]) & set(rows[1])):
+        a, b = ({'must': r['must'], 'files': r['files'], 'tests': r['tests'],
+                 'mutations': [m['id'] for m in r['mutations']]} for r in (rows[0][key], rows[1][key]))
+        fields = [f for f in a if a[f] != b[f]]
+        if fields:
+            requirements['changed'].append({'id': key, 'fields': fields})
+    tests = delta(old.get('tests', []), new.get('tests', []))
+    mutations = delta(old.get('mutations', {}), new.get('mutations', {}))
+    mutations['not_killed'] = sorted(k for k, v in new.get('mutations', {}).items() if v != 'killed')
+    sums = [d.get('sha256', {}) for d in (old, new)]
+    changed = delta(*sums)
+    changed['changed'] = sorted(k for k in set(sums[0]) & set(sums[1]) if sums[0][k] != sums[1][k])
+    # Only stages and counts that a report actually contains are compared.
+    scope = [{'name': k, 'old': old.get(k), 'new': new.get(k)}
+             for k in ('browser', 'docker') if old.get(k) != new.get(k)]
+    counts = []
+    for group in ('python', 'pulse'):
+        a, b = old.get(group, {}), new.get(group, {})
+        for k in sorted(set(a) & set(b)):
+            if a[k] != b[k]:
+                counts.append({'name': group + '.' + k, 'old': a[k], 'new': b[k]})
+    attention = []
+    if scope:
+        attention.append('Mittausjoukko muuttui: ' + ', '.join(s['name'] for s in scope))
+    for label, names in [('Poistuneita vaatimuksia', requirements['removed']), ('Poistuneita testejä', tests['removed']),
+                         ('Poistuneita mutaatioita', mutations['removed']), ('Selvinneitä mutaatioita', mutations['not_killed'])]:
+        if names:
+            attention.append(label + ': ' + ', '.join(names))
+    for c in counts:
+        if isinstance(c['old'], int) and isinstance(c['new'], int) and not isinstance(c['old'], bool) and c['new'] < c['old']:
+            attention.append(f"Pienentynyt määrä: {c['name']} {c['old']} → {c['new']}")
+    result = {'schema': 1, 'old': files[0].name, 'new': files[1].name, 'attention': attention,
+              'requirements': requirements, 'tests': tests, 'mutations': mutations, 'files': changed,
+              'graph': delta(edges(old), edges(new)), 'scope': scope, 'counts': counts}
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+    state = {True: 'läpäisty', False: 'ei ajettu', None: 'ei mitattu'}
+    print('Laaturaportit ·', result['old'], '→', result['new'])
+    print('Huomioitavaa' if attention else 'Ei poistunutta näyttöä.')
+    for line in attention:
+        print(' ', line)
+    for s in scope:
+        print(f"  {s['name']}: {state.get(s['old'], s['old'])} → {state.get(s['new'], s['new'])}")
+    for title, part in [('Vaatimukset', requirements), ('Testit', tests), ('Mutaatiot', mutations),
+                        ('Tiedostot', changed), ('Tuonnit', result['graph'])]:
+        print(title, '· lisätty', len(part['added']), '· poistettu', len(part['removed']),
+              *(['· muuttunut', len(part['changed'])] if 'changed' in part else []))
+        for name in part['added']:
+            print('  +', name)
+        for name in part['removed']:
+            print('  −', name)
+        for item in part.get('changed', []):
+            print('  ~', item if isinstance(item, str) else item['id'] + ' (' + ', '.join(item['fields']) + ')')
+    for c in counts:
+        print(f"{c['name']}: {c['old']} → {c['new']}")
+
+
 def main(action, args):
     if action in ('help', '--help', '-h'):
         print(help_text)
@@ -165,6 +242,8 @@ def main(action, args):
             run('git', 'status', '-sb')
     elif action == 'impact':
         impact(args)
+    elif action == 'history':
+        history(args)
     elif action in ('fable', 'codex'):
         if not local_git():
             raise SystemExit('Käynnistä ensin ./dev init tai käytä omaa Git-kloonia.')
@@ -172,7 +251,8 @@ def main(action, args):
         prompt = ('Kehitämme Fxtive Agentic Factorya tässä ylläpitäjän lähderepossa. '
                   'Lue AGENTS.md ja NEXT.md. Aja ./dev handoff. Tarkista työpuu ennen muutoksia. '
                   'Säilytä käyttäjän muutokset ja käytä pieniä kohdistettuja konteksteja. '
-                  'Älä käynnistä muita malleja, julkaise, tee committeja tai vaihda haaraa omatoimisesti. '
+                  'Tee paikallinen commit valmiista, tarkistetusta kokonaisuudesta. '
+                  'Älä käynnistä muita malleja, julkaise, pushaa tai vaihda haaraa omatoimisesti. '
                   'Päivitä NEXT.md työn lopuksi. Vastaa suomeksi. ')
         prompt += ('Tehtävä: ' + task if task else
                    'Kerro lyhyesti nykytila ja ensimmäisen tehtävän suunnitelma. Odota valintaani ennen muokkauksia.')

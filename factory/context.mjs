@@ -8,7 +8,7 @@ const words = (s) =>
       ?.slice(0, 100) || [],
   )
 const common = new Set(
-  'the this and for with from tässä että lisää myös tämä miten mitä muuta korjaa tee test testit testi testaa tutki tiedosto file function export return const src tests json'.split(
+  'the this and for with from tässä että lisää myös tämä miten mitä muuta korjaa tee test testit testi testaa tutki tiedosto file function export return const src tests json mjs cjs jsx tsx css html yaml yml toml'.split(
     ' ',
   ),
 )
@@ -74,8 +74,9 @@ export function rankContext(paths, load, query, manual, budget, byteCount) {
   const targets = order()
     .slice(0, 16)
     .map((r) => r.name)
-  for (const name of targets) {
-    const text = source(name)
+  // Relative imports of a file as candidate project paths.
+  function imports(name, text) {
+    const found = []
     for (const match of text.matchAll(/(?:from\s+|import\s*\(?|require\s*\()\s*['"](\.[^'"]+)['"]/g)) {
       const stack = name.split('/').slice(0, -1)
       for (const part of match[1].split('/')) {
@@ -83,9 +84,12 @@ export function rankContext(paths, load, query, manual, budget, byteCount) {
         else if (part !== '.') stack.push(part)
       }
       for (const ext of ['', '.ts', '.tsx', '.js', '.mjs', '/index.ts', '/index.js'])
-        add(stack.join('/') + ext, 62, 'Tuonti · ' + name)
+        found.push(stack.join('/') + ext)
     }
+    return found
   }
+  for (const name of targets)
+    for (const dep of imports(name, source(name))) add(dep, 62, 'Tuonti · ' + name)
   for (const x of order().slice(0, 24)) source(x.name)
   for (const name of paths) {
     if (scanned >= 400 || total > 4e6) break
@@ -93,12 +97,16 @@ export function rankContext(paths, load, query, manual, budget, byteCount) {
     if (!text) continue
     const hits = terms.filter((t) => text.includes(t))
     if (hits.length) add(name, 25 + hits.length, 'Tekstiosuma · ' + hits[0], hits[0])
-    if (
-      name !== 'fxtive.tests.json' &&
-      /(?:test|spec)/i.test(name) &&
-      targets.some((n) => text.includes(n.split('/').pop().split('.')[0].toLowerCase()))
-    )
-      add(name, 69, 'Liittyvä testi')
+    // A direct importer may break when the target changes. A test that only mentions
+    // a target by name is a weaker link than one that imports it.
+    const isTest = name !== 'fxtive.tests.json' && /(?:test|spec)/i.test(name)
+    const used = targets.includes(name)
+      ? undefined
+      : imports(name, source(name)).find((n) => targets.includes(n))
+    const stem = (n) => n.split('/').pop().split('.')[0].toLowerCase()
+    const mention = isTest && !used && targets.find((n) => text.includes(stem(n)))
+    if (used) add(name, isTest ? 69 : 58, isTest ? 'Liittyvä testi' : 'Käyttää · ' + used)
+    else if (mention) add(name, 56, 'Testi mainitsee · ' + stem(mention))
   }
   if (!ranks.size)
     for (const n of ['README.md', 'requirements.json', 'package.json']) add(n, 10, 'Projektin yleiskuva')

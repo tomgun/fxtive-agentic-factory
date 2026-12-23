@@ -219,3 +219,33 @@ test('ranking is independent of enumeration and respects all three bounds', asyn
   assert.equal(run(files, files.slice(0, 11)).picks.length, 1)
   assert.equal(run(files, [], 100).picks.length, 0)
 })
+test('context ranks importing tests, imports and direct importers above tests that only mention a target', async () => {
+  const { rankContext } = await import('../context.mjs')
+  const sources = {
+    'src/price.ts': "import { round } from './round'\nexport const price = (n: number) => round(n)",
+    'src/round.ts': 'export const round = Math.round',
+    'src/cart.ts': "import { price } from './price'\nexport const cart = price(2)",
+    'src/view/total.ts': "import { price } from '../price.ts'\nexport const total = price(3)",
+    'src/page.ts': "import { cart } from './cart'\nexport const page = cart",
+    'src/unrelated.ts': 'export const unrelated = 1',
+    'tests/billing.test.ts': "import { price } from '../src/price'\nprice(1)",
+    'tests/notes.test.ts': '// price rounding is covered elsewhere',
+  }
+  const run = (names) =>
+    rankContext(names, (n) => sources[n], 'muuta price.ts pyöristys', [], 8000, (s) =>
+      Buffer.byteLength(s),
+    )
+  const r = run(Object.keys(sources))
+  assert.deepEqual(
+    r.picks.map((x) => [x.name, x.reason]),
+    [
+      ['src/price.ts', 'Tehtävässä nimetty'],
+      ['tests/billing.test.ts', 'Liittyvä testi'],
+      ['src/round.ts', 'Tuonti · src/price.ts'],
+      ['src/cart.ts', 'Käyttää · src/price.ts'],
+      ['src/view/total.ts', 'Käyttää · src/price.ts'],
+      ['tests/notes.test.ts', 'Testi mainitsee · price'],
+    ],
+  )
+  assert.deepEqual(run(Object.keys(sources).reverse()), r)
+})

@@ -45,6 +45,16 @@ Toistettu vika: kun toinen prosessi muokkasi keskustelua mallikutsun aikana, vas
 - Ajettu macOS:llä: `./dev quick`, `python3 -m unittest discover -s checks` (44 ok), `./dev full` selaimella (33 vaatimusta, 45 mutaatiota tapettu) ja `python3 checks/integration.py` (läpi).
 - Avoimet valinnat ovat ROADMAP.md:n A3-kohdassa. Ne vaativat operaattorin päätöksen ennen toteutusta.
 
+## Valmistunut · kontekstivalinta käyttää tuontisuhteita (23.12.2026, Fable)
+
+A1:n avoin jatko. Kiinteä vertailu (neljä tehtävää factory/-lähteiden kopiossa, kaksi Pulsessa) näytti, että käänteiset tuonnit eivät yksin muuttaneet mitään: nimen pelkkä maininta testissä (pisteet 69) täytti kuuden liitteen rajan.
+
+- Muutos tiedostossa factory/context.mjs: kohteen tuova testi 69 "Liittyvä testi", tuonti 62, suora käyttäjä 58 "Käyttää · X", pelkkä maininta testissä 56 "Testi mainitsee · X". Tiedostopäätteet (mjs, tsx, css ja muut) eivät ole enää hakusanoja. Aiemmin `store.mjs` tehtävässä antoi nimiosuman kaikille .mjs-tiedostoille.
+- Vertailun tulos: esimerkiksi tehtävä "lisää context.mjs rankContext uusi peruste" sai ennen viiden asiaan liittymättömän testin alun. Nyt mukana ovat tests/workflow.mjs ja workflow.mjs. Pulsen ehdotukset eivät muuttuneet. Tavumäärä pieneni tai pysyi samana jokaisessa tapauksessa.
+- Tarkoituksellinen rajamuutos: pelkän maininnan pisteet laskivat 69 → 56. Vanhat testit ja mutaatiot menevät läpi muuttamatta. Uusi vaatimus FX-CTX-04, mutaatiot M-IMPORTER ja M-MENTION. `quality/architecture.test.mjs` odottaa nyt context.mjs:lle myös FX-CTX-04:n.
+- Ajettu macOS:llä: `./dev quick`, `python3 -m unittest discover -s checks` (44 ok), `./dev full` selaimella (34 vaatimusta, 47 mutaatiota tapettu) ja `python3 checks/integration.py` (läpi).
+- Rajat: vain yksi askel käänteisiä tuonteja. Lyhyt hakusana osuu yhä tiedostonimen osaan (esimerkiksi "eri" nimeen verify.mjs). Vertailu on pieni eikä mittaa mallin vastausten laatua.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.
@@ -76,6 +86,5 @@ Lue ROADMAP.md:n A2 ja DECISIONS.md:n D02 ja D07.
 
 ## Myöhempi järjestys
 
-- Kokeile vaikutushaun tietoa kontekstivalinnassa (A1:n avoin jatko).
 - Tuo Studio-vertailu yhteiseen komentorajapintaan. Lisää laaturaporttien kehityshistoria paikallisesti.
 - Suunnittele erillisen luotetun tarkistimen valvoma omakehitys. Pidä tuotantotyöntekijöiden ohjainreporajaus voimassa.

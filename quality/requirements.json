@@ -190,6 +190,32 @@
       ]
     },
     {
+      "id": "FX-CTX-04",
+      "must": "Kontekstiehdotus nostaa kohteen tuovan testin, kohteen tuonnit ja kohdetta suoraan käyttävät tiedostot pelkän nimen mainitsevien testien edelle. Tiedostopääte ei ole hakusana.",
+      "files": [
+        "factory/context.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#context ranks importing tests, imports and direct importers above tests that only mention a target"
+      ],
+      "mutations": [
+        {
+          "id": "M-IMPORTER",
+          "file": "factory/context.mjs",
+          "before": "if (used) add(name, isTest ? 69 : 58",
+          "after": "if (used && isTest) add(name, isTest ? 69 : 58",
+          "test": "factory/tests/workflow.mjs#context ranks importing tests, imports and direct importers above tests that only mention a target"
+        },
+        {
+          "id": "M-MENTION",
+          "file": "factory/context.mjs",
+          "before": "else if (mention) add(name, 56,",
+          "after": "else if (mention) add(name, 69,",
+          "test": "factory/tests/workflow.mjs#context ranks importing tests, imports and direct importers above tests that only mention a target"
+        }
+      ]
+    },
+    {
       "id": "FX-CTX-03",
       "must": "Pieni budjetti rajaa UTF-8-syötteen ja lähihistorian neljään viestiin. Mallin vaihtuessa oletus säilyttää vain kiinnitykset.",
       "files": [

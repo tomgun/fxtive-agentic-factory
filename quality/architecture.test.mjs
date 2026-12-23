@@ -73,7 +73,7 @@ test('dev impact separates direct links from possible impact in text and JSON', 
   assert.equal(report.graph_error, null)
   const [context, gone] = report.files
   assert.deepEqual([context.path, context.exists], ['factory/context.mjs', true])
-  assert.deepEqual(context.direct.map((row) => row.id), ['FX-CTX-01', 'FX-CTX-02'])
+  assert.deepEqual(context.direct.map((row) => row.id), ['FX-CTX-01', 'FX-CTX-02', 'FX-CTX-04'])
   assert.deepEqual(context.possible[0], {
     module: 'factory/workflow.mjs',
     path: ['factory/context.mjs', 'factory/workflow.mjs'],

@@ -1,8 +1,8 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
-import { list, read, ensure, hash } from './project.mjs'
+import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason } from './workflow.mjs'
 import { verify, profile } from './verify.mjs'
-import { batch, visible, commitBatch, materialize } from './batch.mjs'
+import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
 
 export const protocol = 1
 const base = ['init', 'list', 'read', 'profile', 'context', 'verify']
@@ -63,7 +63,7 @@ export function createEngine({
     ...base,
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
-    ...(db && edit ? ['apply', 'undo'] : []),
+    ...(db && edit ? ['apply', 'undo', 'candidate'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -179,6 +179,20 @@ export function createEngine({
       } finally {
         running.delete(c.id)
       }
+    } else if (a.op === 'candidate') {
+      // Nothing is written here. The change set waits for verify and apply like any proposal.
+      ensure(!c.archived && typeof a.dir === 'string' && a.dir.length <= 4000)
+      const copy = project(a.dir)
+      ensure(copy.root !== p.root, 'Valitse eri kansio kuin projekti.')
+      const proposal = fromCopy(p, copy, profile(p).locked)
+      c.body.push({
+        role: 'assistant',
+        model: 'työkopio',
+        text: 'Muutosjoukko työkopiosta ' + copy.name + ' · ' + proposal.changes.length + ' tiedostoa',
+        at: Date.now(),
+        batch: proposal,
+        trail: [],
+      })
     } else if (a.op === 'apply' || a.op === 'undo') {
       const m = c.body[a.index],
         d = m?.batch,

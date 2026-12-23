@@ -25,6 +25,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N] · /repair N · /apply N · /undo N · /quit
+/candidate KANSIO tuo muutosjoukon toisesta työkopiosta tarkistettavaksi. Mitään ei kirjoiteta ennen /apply-komentoa.
 N on viestin numero alkaen yhdestä. Käsin-tilassa lopeta vastaus omalle riville kirjoitetulla pisteellä.`
 async function main() {
   const args = process.argv.slice(2),
@@ -238,6 +239,13 @@ async function main() {
         }
         if (op === '/edit' || op === '/note') {
           await send(arg, op.slice(1))
+          continue
+        }
+        if (op === '/candidate') {
+          ensure(edit, 'Käynnistä valinnalla --edit.')
+          await ensureChat()
+          chat = await api('candidate', { dir: path.resolve(arg) })
+          show(chat.body.at(-1), chat.body.length - 1)
           continue
         }
         if (op === '/repair') {

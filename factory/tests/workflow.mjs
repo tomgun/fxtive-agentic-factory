@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { project, read, apply } from '../project.mjs'
-import { batch, commitBatch, visible, materialize } from '../batch.mjs'
+import { batch, fromCopy, commitBatch, visible, materialize } from '../batch.mjs'
 import { verify, profile } from '../verify.mjs'
 import { suggest, workFor, canWrite, stopReason } from '../workflow.mjs'
 import { prepare } from '../chat.mjs'
@@ -334,4 +334,28 @@ test('creation never replaces or deletes a file the user wrote and stays inside 
   assert.throws(() => commitBatch(p, d, true), /muuttunut/)
   assert.match(fs.readFileSync(at(created), 'utf8'), /mine/)
   assert.match(fs.readFileSync(at(a), 'utf8'), /bonus/)
+})
+test('a changed file from a copy becomes one unambiguous replacement that reproduces the copy exactly', (t) => {
+  const { p, put } = fixture(t)
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'fx-copy-'))
+  t.after(() => fs.rmSync(dir, { force: true, recursive: true }))
+  const base = 'a\n}\nb\n}\nc\n}\n'
+  for (const next of ['a\n}\nb\nc\n}\n', 'a\n}\nb\n}\n}\nc\n}\n', '}\n', 'a\n}\nb\n}\nc\n}\nd', 'x' + base, 'a\n}\nB\n}\nc\n}\n']) {
+    put('shape.mjs', base)
+    fs.cpSync(p.root, dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'shape.mjs'), next)
+    const d = fromCopy(p, project(dir), profile(p).locked)
+    assert.deepEqual(d.changes.map((f) => [f.name, f.parts.length]), [['shape.mjs', 1]])
+    commitBatch(p, d)
+    assert.equal(fs.readFileSync(path.join(p.root, 'shape.mjs'), 'utf8'), next)
+  }
+  put('shape.mjs', 'a\nb\nc\n')
+  fs.cpSync(p.root, dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'shape.mjs'), 'a\nc\n')
+  commitBatch(p, fromCopy(p, project(dir)))
+  assert.equal(fs.readFileSync(path.join(p.root, 'shape.mjs'), 'utf8'), 'a\nc\n')
+  put('shape.mjs', 'a\nb\nc\nd\ne\nf\ng\n')
+  fs.cpSync(p.root, dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'shape.mjs'), 'a\nb\nc\nD\ne\nf\ng\n')
+  assert.deepEqual(fromCopy(p, project(dir)).changes[0].parts.map((e) => [e.before, e.after, e.line]), [['d', 'D', 4]])
 })

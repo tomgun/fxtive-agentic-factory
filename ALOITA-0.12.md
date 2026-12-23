@@ -124,6 +124,7 @@ Suorita yksi komento kerrallaan. Selain ja pääte jakavat saman absoluuttisen p
 | /edit TEHTÄVÄ | Pyydä muutosehdotus valituille lähteille |
 | /verify, /verify N | Testaa nykyinen projekti tai vastausviestin N ehdotus |
 | /repair N | Pyydä korjaus epäonnistuneen testin perusteella |
+| /candidate KANSIO | Tuo toisen työkopion muutokset ehdotukseksi. Testaa ja hyväksy kuten muutkin |
 | /apply N, /undo N | Tarkista ja vahvista kirjoitus tai kumoaminen |
 | /quit | Sulje istunto |
 

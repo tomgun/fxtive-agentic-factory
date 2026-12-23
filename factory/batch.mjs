@@ -1,4 +1,4 @@
-import { read, absent, hash, ensure, apply } from './project.mjs'
+import { read, list, absent, hash, ensure, apply } from './project.mjs'
 export function isLocked(name, tests = []) {
   return (
     tests.includes(name) ||
@@ -11,7 +11,53 @@ export function batch(reply, inputs, p, tests = []) {
   const blocks = reply.replaceAll('\r\n', '\n').split('~~~fxtive\n')
   ensure(blocks.length === 2 && blocks[1].includes('\n~~~'), 'Muutoslohko puuttuu tai niitä on useita.')
   const parsed = JSON.parse(blocks[1].split('\n~~~')[0])
-  const edits = Object.hasOwn(parsed, 'edits') ? parsed.edits : [parsed]
+  return build(Object.hasOwn(parsed, 'edits') ? parsed.edits : [parsed], inputs, p, tests)
+}
+// The smallest line-aligned replacement that is nonempty on both sides and unique in the source.
+function hunk(from, to) {
+  const a = from.split('\n'),
+    b = to.split('\n')
+  let head = 0,
+    tail = 0
+  while (head < a.length && head < b.length && a[head] === b[head]) head++
+  while (tail < a.length - head && tail < b.length - head && a.at(-1 - tail) === b.at(-1 - tail)) tail++
+  for (;;) {
+    const before = a.slice(head, a.length - tail).join('\n'),
+      after = b.slice(head, b.length - tail).join('\n')
+    const whole = a.length - head - tail > 0 && b.length - head - tail > 0
+    if (whole && before.trim() && from.indexOf(before) === from.lastIndexOf(before))
+      return { before, after }
+    if (!head && !tail) return { before: from, after: to }
+    if (head) head--
+    if (tail) tail--
+  }
+}
+// A copy of the project, such as a worker's result, is untrusted input to the same rules.
+export function fromCopy(p, copy, tests = []) {
+  const mine = list(p),
+    theirs = list(copy)
+  ensure(!mine.limited && !theirs.limited, 'Rajaa projekti pienempään kansioon.')
+  const known = new Set(mine.files),
+    kept = new Set(theirs.files)
+  const gone = mine.files.filter((n) => !kept.has(n))
+  ensure(!gone.length, 'Työkopio poistaa tiedoston, poistoa ei tueta: ' + gone[0])
+  const edits = [],
+    inputs = []
+  for (const name of theirs.files) {
+    const next = read(copy, name)
+    if (!known.has(name)) {
+      edits.push({ file: name, create: next.text })
+      continue
+    }
+    const src = read(p, name)
+    if (src.digest === next.digest) continue
+    inputs.push(src)
+    edits.push({ file: name, ...hunk(src.text, next.text) })
+  }
+  ensure(edits.length, 'Työkopio ei sisällä muutoksia.')
+  return build(edits, inputs, p, tests)
+}
+function build(edits, inputs, p, tests) {
   ensure(Array.isArray(edits) && edits.length >= 1 && edits.length <= 16, 'Tarvitaan 1–16 korvausta.')
   const groups = new Map()
   for (const e of edits) {

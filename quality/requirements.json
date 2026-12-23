@@ -1,0 +1,684 @@
+{
+  "schema": 1,
+  "requirements": [
+    {
+      "id": "FX-CMD-01",
+      "must": "Perustila sallii vain paikalliset projektitoiminnot. Tuntematon komento, versio ja projekti hylätään.",
+      "files": [
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#commands default to local project reads without storage"
+      ],
+      "mutations": [
+        {
+          "id": "M-VERSION",
+          "file": "factory/commands.mjs",
+          "before": "a.v === protocol",
+          "after": "true",
+          "test": "factory/tests/commands.mjs#commands default to local project reads without storage"
+        },
+        {
+          "id": "M-CLOSED",
+          "file": "factory/commands.mjs",
+          "before": "ensure(!closed,",
+          "after": "ensure(true,",
+          "test": "factory/tests/commands.mjs#commands default to local project reads without storage"
+        }
+      ]
+    },
+    {
+      "id": "FX-CMD-02",
+      "must": "JSON-riviprotokolla käsittelee virheellisen ja liian suuren rivin jatkaen seuraavaan pyyntöön ilman oletustietokantaa.",
+      "files": [
+        "factory/stdio.mjs",
+        "main.go",
+        "factory.go"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#stdio frames are bounded, versioned and recover after errors"
+      ],
+      "mutations": [
+        {
+          "id": "M-FRAME",
+          "file": "factory/stdio.mjs",
+          "before": "a && a.v === protocol",
+          "after": "a",
+          "test": "factory/tests/commands.mjs#stdio frames are bounded, versioned and recover after errors"
+        }
+      ]
+    },
+    {
+      "id": "FX-CMD-03",
+      "must": "Historia ei anna kirjoitus- tai mallioikeuksia. Tuodut viestit eivät voi sisältää hyväksyttävää muutosehdotusta.",
+      "files": [
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#history access does not imply write permission or remote model access"
+      ],
+      "mutations": [
+        {
+          "id": "M-WRITE",
+          "file": "factory/commands.mjs",
+          "before": "db && edit ?",
+          "after": "db ? ",
+          "test": "factory/tests/commands.mjs#history access does not imply write permission or remote model access"
+        }
+      ]
+    },
+    {
+      "id": "FX-CMD-04",
+      "must": "Vanhentunut keskusteluversio tai esikatselun jälkeen muuttunut sisältö estää lähetyksen.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/chat.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#commands reject stale revision, replaced preview and changed files",
+        "factory/tests/check.mjs#context changes invalidate consent"
+      ],
+      "mutations": [
+        {
+          "id": "M-REV",
+          "file": "factory/commands.mjs",
+          "before": "c.rev === a.rev",
+          "after": "true",
+          "test": "factory/tests/commands.mjs#commands reject stale revision, replaced preview and changed files"
+        },
+        {
+          "id": "M-PREVIEW",
+          "file": "factory/commands.mjs",
+          "before": "a.digest === work.digest",
+          "after": "true",
+          "test": "factory/tests/commands.mjs#commands reject stale revision, replaced preview and changed files"
+        }
+      ]
+    },
+    {
+      "id": "FX-CMD-05",
+      "must": "Täysi kutsukiintiö pysäyttää lähetyksen ennen mallikutsua.",
+      "files": [
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#commands enforce quota before a provider invocation"
+      ],
+      "mutations": [
+        {
+          "id": "M-QUOTA",
+          "file": "factory/commands.mjs",
+          "before": "used(c) < c.quota",
+          "after": "used(c) <= c.quota",
+          "test": "factory/tests/commands.mjs#commands enforce quota before a provider invocation"
+        }
+      ]
+    },
+    {
+      "id": "FX-CMD-06",
+      "must": "Muutos vaatii oikean ehdotustunnisteen ja ilman testiprofiilia nimenomaisen vahvistuksen.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/workflow.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#commands bind approval to proposal, opt-in and explicit untested confirmation",
+        "factory/tests/workflow.mjs#absent profile is explicitly unverified"
+      ],
+      "mutations": [
+        {
+          "id": "M-APPROVAL",
+          "file": "factory/commands.mjs",
+          "before": "a.digest === d.id",
+          "after": "true",
+          "test": "factory/tests/commands.mjs#commands bind approval to proposal, opt-in and explicit untested confirmation"
+        },
+        {
+          "id": "M-CONSENT",
+          "file": "factory/workflow.mjs",
+          "before": "untested === true && report?.missing",
+          "after": "report?.missing",
+          "test": "factory/tests/workflow.mjs#absent profile is explicitly unverified"
+        }
+      ]
+    },
+    {
+      "id": "FX-CTX-01",
+      "must": "Vaatimuksesta löytyvät toteutus, testit, dokumentaatio ja suhteellinen tuonti. Pitkästä tiedostosta valitaan osuma.",
+      "files": [
+        "factory/context.mjs",
+        "factory/workflow.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#stable bounded requirement, test, doc and import context, with exclusions",
+        "factory/tests/workflow.mjs#long sources use local matching lines, manual attachments never duplicated"
+      ],
+      "mutations": [
+        {
+          "id": "M-LINK",
+          "file": "factory/context.mjs",
+          "before": "add(r.test, score - 2",
+          "after": "add(r.test, 1",
+          "test": "factory/tests/workflow.mjs#stable bounded requirement, test, doc and import context, with exclusions"
+        }
+      ]
+    },
+    {
+      "id": "FX-CTX-02",
+      "must": "Järjestys on toistettava. Haku lukee enintään 400 tiedostoa ja ehdottaa enintään kuutta liitettä kokonaisrajan ja tavubudjetin sisällä.",
+      "files": [
+        "factory/context.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#ranking is independent of enumeration and respects all three bounds"
+      ],
+      "mutations": [
+        {
+          "id": "M-PICKS",
+          "file": "factory/context.mjs",
+          "before": "Math.min(6,",
+          "after": "Math.min(7,",
+          "test": "factory/tests/workflow.mjs#ranking is independent of enumeration and respects all three bounds"
+        },
+        {
+          "id": "M-ORDER",
+          "file": "factory/context.mjs",
+          "before": "[...paths].sort(cmp)",
+          "after": "[...paths].reverse()",
+          "test": "factory/tests/workflow.mjs#ranking is independent of enumeration and respects all three bounds"
+        }
+      ]
+    },
+    {
+      "id": "FX-CTX-03",
+      "must": "Pieni budjetti rajaa UTF-8-syötteen ja lähihistorian neljään viestiin. Mallin vaihtuessa oletus säilyttää vain kiinnitykset.",
+      "files": [
+        "factory/chat.mjs"
+      ],
+      "tests": [
+        "factory/tests/check.mjs#small budget omits old messages, selects lines",
+        "factory/tests/check.mjs#pins, notes, no automatic code replay",
+        "factory/tests/check.mjs#switching models shares only pins by default"
+      ],
+      "mutations": [
+        {
+          "id": "M-HISTORY",
+          "file": "factory/chat.mjs",
+          "before": "'recent' ? 4 :",
+          "after": "'recent' ? 5 :",
+          "test": "factory/tests/check.mjs#small budget omits old messages, selects lines"
+        },
+        {
+          "id": "M-SWITCH",
+          "file": "factory/chat.mjs",
+          "before": "prior.model !== model",
+          "after": "prior.model === model",
+          "test": "factory/tests/check.mjs#switching models shares only pins by default"
+        }
+      ]
+    },
+    {
+      "id": "FX-DATA-01",
+      "must": "Yksityiset polut, linkit ja ohjainrepo on rajattava projektin ulkopuolelle.",
+      "files": [
+        "factory/project.mjs"
+      ],
+      "tests": [
+        "factory/tests/check.mjs#ignore private paths, traversal, links and control workspace"
+      ],
+      "mutations": [
+        {
+          "id": "M-PRIVATE",
+          "file": "factory/project.mjs",
+          "before": "!privateName.test(n)",
+          "after": "true",
+          "test": "factory/tests/check.mjs#ignore private paths, traversal, links and control workspace"
+        }
+      ]
+    },
+    {
+      "id": "FX-DATA-02",
+      "must": "Historia eristää projektit, säilyy uudelleenavauksessa ja torjuu vanhentuneen tallennuksen.",
+      "files": [
+        "factory/store.mjs"
+      ],
+      "tests": [
+        "factory/tests/check.mjs#SQLite persists history, isolates projects and rejects stale updates"
+      ],
+      "mutations": [
+        {
+          "id": "M-STALE",
+          "file": "factory/store.mjs",
+          "before": "result.changes === 1",
+          "after": "result.changes >= 0",
+          "test": "factory/tests/check.mjs#SQLite persists history, isolates projects and rejects stale updates"
+        }
+      ]
+    },
+    {
+      "id": "FX-EDIT-01",
+      "must": "Korvaukset ovat yksikäsitteisiä, valitulla alueella ja erillisiä. Testidataan ei saa kirjoittaa.",
+      "files": [
+        "factory/batch.mjs",
+        "factory/verify.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#overlap, ambiguity, test changes, outside selection and excessive edits rejected",
+        "factory/tests/workflow.mjs#adding Node tests keeps implicit requirement checks and linked test data protected"
+      ],
+      "mutations": [
+        {
+          "id": "M-OVERLAP",
+          "file": "factory/batch.mjs",
+          "before": "index + before.length <= limit",
+          "after": "true",
+          "test": "factory/tests/workflow.mjs#overlap, ambiguity, test changes, outside selection and excessive edits rejected"
+        },
+        {
+          "id": "M-UNIQUE",
+          "file": "factory/batch.mjs",
+          "before": "src.text.indexOf(before, index + 1) < 0",
+          "after": "true",
+          "test": "factory/tests/workflow.mjs#overlap, ambiguity, test changes, outside selection and excessive edits rejected"
+        }
+      ]
+    },
+    {
+      "id": "FX-EDIT-02",
+      "must": "Koko joukon lähtötila tarkistetaan, virhe palauttaa aiemmat muutokset eikä samanaikaista muokkausta ylikirjoiteta.",
+      "files": [
+        "factory/batch.mjs",
+        "factory/project.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#multi-file apply, literal replacement, undo and private backup",
+        "factory/tests/workflow.mjs#preflight rejects stale second file before first write",
+        "factory/tests/workflow.mjs#injected second write error rolls back, preserves concurrent user edits",
+        "factory/tests/check.mjs#one reviewed replacement, undo and stale rejection"
+      ],
+      "mutations": [
+        {
+          "id": "M-ROLLBACK",
+          "file": "factory/batch.mjs",
+          "before": "done.reverse()",
+          "after": "[]",
+          "test": "factory/tests/workflow.mjs#injected second write error rolls back, preserves concurrent user edits"
+        }
+      ]
+    },
+    {
+      "id": "FX-EDIT-03",
+      "must": "Sama lopputulos tuottaa saman tunnisteen tiedostojen järjestyksestä riippumatta.",
+      "files": [
+        "factory/batch.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#same final proposal in opposite file order has the same ID"
+      ],
+      "mutations": [
+        {
+          "id": "M-IDENTITY",
+          "file": "factory/batch.mjs",
+          "before": "changes.sort(",
+          "after": "changes.map(",
+          "test": "factory/tests/workflow.mjs#same final proposal in opposite file order has the same ID"
+        }
+      ]
+    },
+    {
+      "id": "FX-TEST-01",
+      "must": "Node-testit vaativat käynnistysluvan. Hyväksytty tulos on sidottu ehdotukseen ja projektisisältöön.",
+      "files": [
+        "factory/verify.mjs",
+        "factory/workflow.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#trusted Node verification requires consent, binds green evidence to files and proposal"
+      ],
+      "mutations": [
+        {
+          "id": "M-SNAPSHOT",
+          "file": "factory/workflow.mjs",
+          "before": "report.digest === snapshot(p).digest,",
+          "after": "true,",
+          "test": "factory/tests/workflow.mjs#trusted Node verification requires consent, binds green evidence to files and proposal"
+        },
+        {
+          "id": "M-PROPOSAL",
+          "file": "factory/workflow.mjs",
+          "before": "report.proposal === d.id",
+          "after": "true",
+          "test": "factory/tests/workflow.mjs#trusted Node verification requires consent, binds green evidence to files and proposal"
+        }
+      ]
+    },
+    {
+      "id": "FX-TEST-02",
+      "must": "Vähimmäismäärän alitus ja ohitetut testit eivät kelpaa onnistumiseksi. Node-testien lisääminen säilyttää oletusvaatimustarkistuksen.",
+      "files": [
+        "factory/verify.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#skipped and insufficient tests never pass, unknown settings rejected",
+        "factory/tests/workflow.mjs#adding Node tests keeps implicit requirement checks and linked test data protected"
+      ],
+      "mutations": [
+        {
+          "id": "M-MINIMUM",
+          "file": "factory/verify.mjs",
+          "before": "n.tests >= cfg.minTests",
+          "after": "n.tests >= 1",
+          "test": "factory/tests/workflow.mjs#skipped and insufficient tests never pass, unknown settings rejected"
+        }
+      ]
+    },
+    {
+      "id": "FX-FIX-01",
+      "must": "Korjaussyöte rajataan virhetietoihin, tehtävään, muutokseen ja lähdeotteisiin. Sama virhe, edistymisen puute tai kaksi korjausta pysäyttää ketjun.",
+      "files": [
+        "factory/workflow.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#failure is reproducible and repair input excludes history",
+        "factory/tests/workflow.mjs#stops on plateau, success, missing profile and hard cap"
+      ],
+      "mutations": [
+        {
+          "id": "M-CAP",
+          "file": "factory/workflow.mjs",
+          "before": "trail.length >= 2",
+          "after": "trail.length > 2",
+          "test": "factory/tests/workflow.mjs#stops on plateau, success, missing profile and hard cap"
+        },
+        {
+          "id": "M-PLATEAU",
+          "file": "factory/workflow.mjs",
+          "before": "errors <= report.errors",
+          "after": "errors < report.errors",
+          "test": "factory/tests/workflow.mjs#stops on plateau, success, missing profile and hard cap"
+        },
+        {
+          "id": "M-REPLAY",
+          "file": "factory/workflow.mjs",
+          "before": "history: 'none'",
+          "after": "history: 'recent'",
+          "test": "factory/tests/workflow.mjs#failure is reproducible and repair input excludes history"
+        }
+      ]
+    },
+    {
+      "id": "FX-ARCH-01",
+      "must": "HTTP, JSON-rivit ja verify käyttävät samaa komentomoottoria. Jokainen tuotantomoduuli ja suora tuonti tarvitsee sallitun paikan.",
+      "files": [
+        "quality/architecture.mjs",
+        "factory/server.mjs",
+        "factory/stdio.mjs",
+        "factory/verify-cli.mjs",
+        "factory/web/app.js",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "quality/architecture.test.mjs#architecture classifies production modules and routes adapters through commands",
+        "quality/architecture.test.mjs#architecture rejects storage, provider, re-export, dynamic imports and new files"
+      ],
+      "mutations": [
+        {
+          "id": "M-SQLITE",
+          "file": "factory/commands.mjs",
+          "before": "export const protocol = 1",
+          "after": "import 'node:sqlite'\nexport const protocol = 1",
+          "test": "quality/architecture.test.mjs#architecture classifies production modules and routes adapters through commands"
+        }
+      ]
+    },
+    {
+      "id": "FX-ARCH-02",
+      "must": "Go-pakettien tuonnit ovat hyväksyttyjä ja itsenäinen tarkistin toimii ilman ohjainta.",
+      "files": [
+        "architecture_test.go",
+        "cmd/eng-check/main.go"
+      ],
+      "tests": [
+        "local/fxtive#TestPackageEdges",
+        "local/fxtive#TestCheckerBoundary",
+        "local/fxtive#TestIndependentProject"
+      ],
+      "mutations": [
+        {
+          "id": "M-NETWORK",
+          "file": "cmd/eng-check/main.go",
+          "before": "import (",
+          "after": "import (\n\t_ \"net/http\"",
+          "test": "local/fxtive#TestPackageEdges"
+        }
+      ]
+    },
+    {
+      "id": "FX-RUN-01",
+      "must": "Aliprosessin tulosteraja koskee yhteenlaskettua tavumäärää. Täsmälleen rajan verran sallitaan.",
+      "files": [
+        "internal/process/process.go"
+      ],
+      "tests": [
+        "local/fxtive/internal/process#TestCumulativeBound",
+        "local/fxtive/internal/process#TestBounded"
+      ],
+      "mutations": [
+        {
+          "id": "M-BYTES",
+          "file": "internal/process/process.go",
+          "before": "len(p) > b.remaining",
+          "after": "len(p) >= b.remaining",
+          "test": "local/fxtive/internal/process#TestCumulativeBound"
+        },
+        {
+          "id": "M-TOTAL",
+          "file": "internal/process/process.go",
+          "before": "b.remaining -= len(p)",
+          "after": "b.remaining -= 0",
+          "test": "local/fxtive/internal/process#TestCumulativeBound"
+        }
+      ]
+    },
+    {
+      "id": "FX-REQ-01",
+      "must": "Go-tarkistus hylkää toistuvat JSON-avaimet, ylimääräiset arvot ja liian syvän rakenteen.",
+      "files": [
+        "internal/strictjson/json.go"
+      ],
+      "tests": [
+        "local/fxtive#TestAuditUntrustedFiles"
+      ],
+      "mutations": [
+        {
+          "id": "M-DUPLICATE",
+          "file": "internal/strictjson/json.go",
+          "before": "ok && !seen[key]",
+          "after": "ok",
+          "test": "local/fxtive#TestAuditUntrustedFiles"
+        }
+      ]
+    },
+    {
+      "id": "FX-REQ-02",
+      "must": "Vaatimuksen dokumenttirivi esiintyy kerran. Vertailu tunnistaa toteutuksen, testin ja dokumentin poikkeamat.",
+      "files": [
+        "goal.go",
+        "internal/audit/audit.go"
+      ],
+      "tests": [
+        "local/fxtive#TestGoal",
+        "local/fxtive#TestAuditPolicyAndTraceability",
+        "local/fxtive#TestPlanBeforeImplementation"
+      ],
+      "mutations": [
+        {
+          "id": "M-DOC",
+          "file": "goal.go",
+          "before": "count == 1",
+          "after": "count >= 1",
+          "test": "local/fxtive#TestGoal"
+        }
+      ]
+    },
+    {
+      "id": "FX-QUEUE-01",
+      "must": "Suunnittelupyyntö ei kutsu mallia. Muutettu tehtävä tai väärä hyväksyjä ei käynnistä toteutusta.",
+      "files": [
+        "queue.go"
+      ],
+      "tests": [
+        "local/fxtive#TestPlanNoModel",
+        "local/fxtive#TestStale",
+        "local/fxtive#TestApprovalIdentity"
+      ],
+      "mutations": [
+        {
+          "id": "M-EDITED",
+          "file": "queue.go",
+          "before": "x.Created == x.Updated",
+          "after": "true",
+          "test": "local/fxtive#TestApprovalIdentity"
+        }
+      ]
+    },
+    {
+      "id": "FX-QUEUE-02",
+      "must": "Projektit käyttävät eri tilapolkuja. Virheellinen projektinimi hylätään.",
+      "files": [
+        "main.go"
+      ],
+      "tests": [
+        "local/fxtive#TestProjectSeparation"
+      ],
+      "mutations": [
+        {
+          "id": "M-PROJECT",
+          "file": "main.go",
+          "before": "return path(root, \"projects\", name)",
+          "after": "return path(root, \"projects\")",
+          "test": "local/fxtive#TestProjectSeparation"
+        }
+      ]
+    },
+    {
+      "id": "FX-CMD-07",
+      "must": "Selainpalvelin ja JSON-rivit tuottavat samat kontekstit ja esikatselut. Toisessa tallennettu keskustelu vastaa ensimmäisen lukemaa sisältöä ja aikaleimaa.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/server.mjs",
+        "factory/stdio.mjs",
+        "factory/store.mjs"
+      ],
+      "tests": [
+        "factory/tests/adapters.mjs#HTTP and stdio share context, revisions, history and preview consent"
+      ],
+      "mutations": [
+        {
+          "id": "M-UPDATED",
+          "file": "factory/store.mjs",
+          "before": "c.updated = updated",
+          "after": "c.updated = 0",
+          "test": "factory/tests/adapters.mjs#HTTP and stdio share context, revisions, history and preview consent"
+        }
+      ]
+    },
+    {
+      "id": "FX-MODEL-01",
+      "must": "Suora Fable-pyyntö sallii yhden vuoron, poistaa työkalut ja istunnon tallennuksen sekä torjuu kirjautumisen ohitukset.",
+      "files": [
+        "factory/provider.mjs"
+      ],
+      "tests": [
+        "factory/tests/adapters.mjs#provider sets a single turn and disables tools and session persistence"
+      ],
+      "mutations": [
+        {
+          "id": "M-TURNS",
+          "file": "factory/provider.mjs",
+          "before": "'--max-turns',\n      '1'",
+          "after": "'--max-turns',\n      '2'",
+          "test": "factory/tests/adapters.mjs#provider sets a single turn and disables tools and session persistence"
+        }
+      ]
+    },
+    {
+      "id": "FX-CLI-01",
+      "must": "Pääte pyytää vahvistuksen ennen jokaista mallikutsua ja jatkaa tallennettua keskustelua mallin vaihtuessa.",
+      "files": [
+        "factory/terminal.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/terminal.mjs#terminal confirms every call and resumes the same thread across engines"
+      ],
+      "mutations": [
+        {
+          "id": "M-CONFIRM",
+          "file": "factory/terminal.mjs",
+          "before": "!== 'kyllä') return say('Peruttu.')",
+          "after": "=== 'kyllä') return say('Peruttu.')",
+          "test": "factory/tests/terminal.mjs#terminal confirms every call and resumes the same thread across engines"
+        }
+      ]
+    },
+    {
+      "id": "FX-MODEL-02",
+      "must": "Codex-sovitin edellyttää ChatGPT-kirjautumista ja valmistunutta vastausta. Käynnistys rajaa työkalut ja tiedostokirjoituksen.",
+      "files": [
+        "factory/provider.mjs",
+        "factory.go"
+      ],
+      "tests": [
+        "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
+      ],
+      "mutations": [
+        {
+          "id": "M-COMPLETE",
+          "file": "factory/provider.mjs",
+          "before": "complete && typeof text",
+          "after": "typeof text",
+          "test": "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
+        }
+      ]
+    },
+    {
+      "id": "FX-CLI-02",
+      "must": "Päätteen käyttäjä hyväksyy kirjoituksen erikseen ja voi kumota hyväksytyn muutoksen.",
+      "files": [
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/terminal.mjs#terminal approval is explicit and undo restores original content"
+      ],
+      "mutations": [
+        {
+          "id": "M-APPLY",
+          "file": "factory/terminal.mjs",
+          "before": "kirjoittamalla kyllä > ')) === 'kyllä'",
+          "after": "kirjoittamalla kyllä > ')) !== 'kyllä'",
+          "test": "factory/tests/terminal.mjs#terminal approval is explicit and undo restores original content"
+        }
+      ]
+    },
+    {
+      "id": "FX-DEV-01",
+      "must": "Fable ja Codex saavat yhteiset jatko-ohjeet. Tehtävä välitetään sellaisenaan ilman komentotulkin laajennuksia.",
+      "files": [
+        "dev"
+      ],
+      "tests": [
+        "factory/tests/maintainer.mjs#maintainer launchers use the same local handoff and preserve a task literally"
+      ],
+      "mutations": [
+        {
+          "id": "M-HANDOFF",
+          "file": "dev",
+          "before": "Lue AGENTS.md ja NEXT.md",
+          "after": "Lue README.md",
+          "test": "factory/tests/maintainer.mjs#maintainer launchers use the same local handoff and preserve a task literally"
+        }
+      ]
+    }
+  ]
+}

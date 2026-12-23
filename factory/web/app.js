@@ -1,0 +1,1011 @@
+'use strict'
+const $ = (id) => document.getElementById(id)
+const shapes = {
+  plus: 'M12 5v14M5 12h14',
+  search: 'M18 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 16l5 5',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  panel: 'M3 4h18v16H3zM14 4v16',
+  archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+  arrow: 'M12 20V4m-7 7 7-7 7 7',
+  folder: 'M2 6v14h20V7H11L9 4H2Z',
+  plan: 'M5 4h14v16H5zM9 8h6M9 12h6M9 16h3',
+  pen: 'M4 16 17 3l4 4L8 20H4zM14 6l4 4',
+  check: 'M4 12l5 5L20 6',
+  clip: 'M20 11 11 20a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l9-9',
+  refresh: 'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
+  settings: 'M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6M16 14v6',
+  chat: 'M3 5h18v13H9l-6 4z',
+  fork: 'M5 4v16M5 15c10 0 13-3 13-10m-4 4 4-4 4 4',
+}
+const icons = () =>
+  document.querySelectorAll('i[data-i]:empty').forEach((e) => {
+    e.innerHTML =
+      '<svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="' +
+      shapes[e.dataset.i] +
+      '"/></svg>'
+  })
+const el = (tag, text, cls) => {
+  const e = document.createElement(tag)
+  if (text != null) e.textContent = text
+  if (cls) e.className = cls
+  return e
+}
+function btn(label, fn, cls) {
+  const b = el('button', label, cls)
+  b.onclick = fn
+  return b
+}
+function option(id, name) {
+  return new Option(name, id)
+}
+const names = {
+  manual: 'Käsin',
+  fable: 'Fable',
+  codex: 'Codex',
+  claude: 'Claude',
+  local: 'Paikallinen',
+  'vm-fable': 'Fable · VM',
+  'vm-claude': 'Claude · VM',
+  'vm-codex': 'Codex · VM',
+}
+const key = location.hash.slice(1) || sessionStorage.getItem('fx')
+if (key) {
+  sessionStorage.setItem('fx', key)
+  history.replaceState(null, '', location.pathname)
+}
+let conf,
+  p,
+  c,
+  items = [],
+  chats = [],
+  arch = false,
+  selected = new Set(),
+  timer,
+  queryID = 0,
+  waiting = false
+const drafts = new Map()
+let ranges = new Map(),
+  historyMode = 'recent',
+  budget = 'small'
+function limits() {
+  const history = el('select'),
+    size = el('select'),
+    quota = el('input')
+  for (const [id, title] of [
+    ['none', 'Ei historiaa'],
+    ['pinned', 'Vain kiinnitetyt'],
+    ['recent', 'Kiinnitetyt + 4 viimeistä (enintään 4 kt)'],
+    ['extended', 'Kiinnitetyt + enintään 24 viestiä'],
+  ])
+    history.add(option(id, title))
+  for (const [id, title] of [
+    ['small', 'Pieni · 12 kt'],
+    ['normal', 'Vakio · 32 kt'],
+    ['large', 'Laaja · 96 kt (VM 36 kt)'],
+  ])
+    size.add(option(id, title))
+  history.value = historyMode
+  size.value = budget
+  quota.type = 'number'
+  quota.min = 0
+  quota.max = 12
+  quota.value = c ? c.quota - c.used : 4
+  dialog(
+    'Konteksti ja kutsuraja',
+    el('b', 'Historia'),
+    history,
+    el(
+      'p',
+      'Kiinnitä vain tarvittavat päätökset. Aiemmat tiedostoliitteet ja muutosehdotusten koodilohkot jäävät pois. Pitkä viesti voi katkaista lähihistorian. Kun vaihdat mallia, oletustila välittää vain kiinnitetyt viestit.',
+    ),
+    el('b', 'Koko syötteen yläraja'),
+    size,
+    el(
+      'p',
+      'Historiavalinta ja koko koskevat tätä keskustelua tässä ikkunassa. Tiedostosta voi liittää vain valitut rivit.',
+    ),
+  )
+  if (c) $('body').append(el('b', 'Jäljellä olevat suorat mallikutsut (0–12)'), quota)
+  $('body').append(
+    el(
+      'p',
+      'Yksi lähetys, yksi kutsu. Epäonnistuminenkin lasketaan. Oletus on 4 kutsua keskustelua kohden. Käsin-tila ja paikalliset tarkistukset eivät kuluta rajaa. Raja ei mittaa palvelun laskutusta.',
+    ),
+  )
+  action(
+    'Tallenna',
+    async () => {
+      if (c && Number(quota.value) !== c.quota - c.used)
+        c = await api('quota', { amount: Number(quota.value) })
+      budget = size.value
+      historyMode = history.value
+      close()
+      render()
+      hint()
+    },
+    true,
+  )
+}
+$('limits').onclick = limits
+
+async function api(op, args = {}) {
+  const r = await fetch('/api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Fxtive': key || '' },
+    body: JSON.stringify({ v: 1, op, project: p?.id, id: c?.id, rev: c?.rev, ...args }),
+  })
+  if (r.status === 403) throw Error('Avaa koko käynnistysosoite terminaalista.')
+  const data = await r.json()
+  if (!r.ok) throw Error(data.error || 'Pyyntö epäonnistui')
+  return data
+}
+let timerToast
+function toast(s) {
+  clearTimeout(timerToast)
+  if ($('modal').open) {
+    $('notice')?.remove()
+    const n = el('p', s, 'warning')
+    n.id = 'notice'
+    $('body').prepend(n)
+  } else {
+    $('toast').textContent = s
+    $('toast').hidden = false
+    timerToast = setTimeout(() => ($('toast').hidden = true), 5500)
+  }
+}
+window.addEventListener('unhandledrejection', (e) => {
+  e.preventDefault()
+  toast(
+    e.reason.message === 'Failed to fetch'
+      ? 'Yhteys katkesi. Tarkista paikallinen palvelin.'
+      : e.reason.message,
+  )
+})
+function dialog(title, ...children) {
+  $('heading').textContent = title
+  $('body').replaceChildren(...children)
+  $('buttons').replaceChildren()
+  if (!$('modal').open) $('modal').showModal()
+}
+const close = () => $('modal').close()
+$('close').onclick = close
+function action(label, fn, primary = false) {
+  const b = btn(
+    label,
+    async () => {
+      b.disabled = true
+      try {
+        await fn()
+      } finally {
+        b.disabled = false
+      }
+    },
+    primary ? 'primary' : '',
+  )
+  $('buttons').append(b)
+  return b
+}
+async function copy(text) {
+  await navigator.clipboard.writeText(text)
+  toast('Kopioitu')
+}
+function drawer(side) {
+  $('left').hidden = innerWidth <= 760 && side !== 'left'
+  $('right').hidden = innerWidth <= 1100 && side !== 'right'
+  $('shade').hidden = !(
+    (side === 'left' && innerWidth <= 760) ||
+    (side === 'right' && innerWidth <= 1100)
+  )
+}
+$('shade').onclick = () => drawer()
+$('menu').onclick = () => drawer('left')
+$('panel').onclick = () => {
+  if (innerWidth > 1100) $('right').hidden = !$('right').hidden
+  else drawer('right')
+}
+$('attach').onclick = () => {
+  drawer('right')
+  $('filter').focus()
+}
+window.addEventListener('resize', () => drawer())
+function drawFiles() {
+  const q = $('filter').value.toLowerCase(),
+    all = items.filter((x) => x.toLowerCase().includes(q))
+  $('tree').replaceChildren()
+  $('count').textContent =
+    selected.size +
+    ' valittu · ' +
+    all.length +
+    ($('count').dataset.limited === 'true' ? '+' : '') +
+    ' tiedostoa'
+  let prev
+  for (const name of all.slice(0, 250)) {
+    const parent = name.slice(0, name.lastIndexOf('/') + 1)
+    if (parent !== prev) $('tree').append(el('div', parent || p.name + '/', 'path'))
+    prev = parent
+    const line = el('div', null, 'file'),
+      box = el('input')
+    box.type = 'checkbox'
+    box.checked = selected.has(name)
+    box.setAttribute('aria-label', name)
+    box.onchange = () => toggle(name)
+    const view = btn(null, async () => {
+      const data = await api('read', { name })
+      const lines = data.text.split('\n'),
+        range = el('input')
+      range.placeholder = 'Rivit, esim. 5-18 (tyhjä = koko tiedosto)'
+      if (ranges.has(name)) range.value = ranges.get(name).start + '-' + ranges.get(name).end
+      dialog(name, el('pre', lines.map((l, i) => i + 1 + '  ' + l).join('\n')), range)
+      action('Liitä rivit', () => {
+        const match = range.value.trim().match(/^(\d+)[-–](\d+)$/)
+        if (!match || +match[1] < 1 || +match[1] > +match[2] || +match[2] > lines.length)
+          throw Error('Anna kelvollinen riviväli.')
+        if (!selected.has(name) && selected.size >= 12) throw Error('Enintään 12 tiedostoa')
+        ranges.set(name, { start: +match[1], end: +match[2] })
+        selected.add(name)
+        drawFiles()
+        close()
+      })
+
+      action(
+        selected.has(name) ? 'Poista valinta' : 'Liitä viestiin',
+        () => {
+          toggle(name)
+          close()
+        },
+        true,
+      )
+    })
+    view.title = name
+    view.append(el('span', name.slice(parent.length), 'fname'))
+    line.append(box, view)
+    $('tree').append(line)
+  }
+  if (!all.length || all.length > 250)
+    $('tree').append(
+      el('div', all.length ? 'Rajaa hakua. Näytetään 250 ensimmäistä.' : 'Ei tiedostoja.', 'empty'),
+    )
+  $('files').replaceChildren(
+    ...[...selected].map((n) =>
+      btn(n + (ranges.has(n) ? ' · ' + ranges.get(n).start + '–' + ranges.get(n).end : '') + '  ×', () =>
+        toggle(n),
+      ),
+    ),
+  )
+}
+function toggle(name) {
+  const pos = $('tree').scrollTop
+  if (selected.has(name)) {
+    selected.delete(name)
+    ranges.delete(name)
+  } else if (selected.size < 12) selected.add(name)
+  else toast('Enintään 12 tiedostoa')
+  drawFiles()
+  $('tree').scrollTop = pos
+}
+$('clear').onclick = () => {
+  selected.clear()
+  ranges.clear()
+  drawFiles()
+}
+$('filter').oninput = drawFiles
+async function refresh() {
+  const id = p.id,
+    data = await api('list')
+  if (id !== p.id) return
+  chats = data.chats
+  items = data.files
+  $('count').dataset.limited = data.limited
+  drawFiles()
+  await sidebar()
+}
+$('refresh').onclick = refresh
+async function sidebar() {
+  const token = ++queryID,
+    q = $('find').value.trim(),
+    hits = q ? await api('find', { query: q }) : null
+  if (token !== queryID) return
+  const visible = chats.filter((t) => Boolean(t.archived) === arch && (!hits || hits.includes(t.id)))
+  $('archiveList').textContent = arch ? 'Aktiiviset' : 'Arkisto'
+  $('chats').replaceChildren()
+  for (const t of visible) {
+    const b = btn(null, () => openChat(t.id), c?.id === t.id ? 'current' : '')
+    b.title = t.title + ' · ' + new Date(t.updated).toLocaleString('fi')
+    const i = el('i')
+    i.dataset.i = 'chat'
+    b.append(i, el('span', t.title))
+    $('chats').append(b)
+  }
+  if (!visible.length)
+    $('chats').append(
+      el(
+        'div',
+        q ? 'Ei hakutuloksia' : arch ? 'Arkisto on tyhjä.' : 'Keskustelusi näkyvät täällä.',
+        'empty',
+      ),
+    )
+  icons()
+}
+$('find').oninput = sidebar
+$('archiveList').onclick = () => {
+  arch = !arch
+  sidebar()
+}
+function remember() {
+  if (p) drafts.set(c?.id || p.id, [$('text').value, [...selected], ranges, historyMode, budget])
+}
+function show(chat) {
+  remember()
+  c = chat
+  clearTimeout(timer)
+  const [text, files, parts, hist, cap] = drafts.get(c?.id || p.id) || ['', []]
+  $('text').value = text
+  selected = new Set(files)
+  ranges = parts || new Map()
+  historyMode = hist || 'recent'
+  budget = cap || 'small'
+  drawer()
+  drawFiles()
+  render()
+  sidebar()
+}
+async function openChat(id) {
+  const project = p.id,
+    chat = await api('get', { id })
+  if (p.id === project) show(chat)
+}
+$('new').onclick = () => {
+  arch = false
+  $('find').value = ''
+  show(null)
+  $('text').focus()
+}
+async function projectChange() {
+  remember()
+  clearTimeout(timer)
+  c = null
+  ranges = new Map()
+  historyMode = 'recent'
+  budget = 'small'
+  p = conf.projects.find((x) => x.id === $('projects').value)
+  selected.clear()
+  $('text').value = ''
+  $('projects').title = p.root
+  $('subtitle').textContent = p.name + ' · Valitse tiedostot tai aloita kysymyksellä.'
+  arch = false
+  $('filter').value = ''
+  $('find').value = ''
+  await refresh()
+  const last = chats.find((t) => !t.archived)
+  if (last) await openChat(last.id)
+  else show(null)
+}
+$('projects').onchange = projectChange
+function message(m, index) {
+  const a = el('article', null, m.role)
+  const h = el('div', null, 'who')
+  h.append(
+    el(
+      'b',
+      { user: 'Sinä', note: 'Muistiinpano', pending: 'Kesken', error: 'Virhe' }[m.role] ||
+        m.actual ||
+        names[m.model] ||
+        'Vastaus',
+    ),
+    el('span', new Date(m.at).toLocaleString('fi', { dateStyle: 'short', timeStyle: 'short' })),
+  )
+  if (!c.busy && ['user', 'assistant', 'note'].includes(m.role))
+    h.append(
+      btn(m.pinned ? 'Irrota' : 'Kiinnitä', async () => {
+        const pos = $('scroll').scrollTop
+        c = await api('pin', { index })
+        render()
+        $('scroll').scrollTop = pos
+      }),
+    )
+  h.append(btn('Kopioi', () => copy(m.text)))
+  if (!c.busy)
+    h.append(
+      btn('Haarauta', async () => {
+        const chat = await api('fork', { index })
+        arch = false
+        show(chat)
+        await refresh()
+      }),
+    )
+  a.append(h)
+  if (m.files?.length) a.append(el('small', m.files.join(' · ')))
+  const content = el('div', null, 'bubble')
+  let text = m.batch ? m.text.split('~~~fxtive')[0] : m.text
+  if (m.role === 'pending' && c.busy) text = 'Vastaus on tekeillä…'
+  for (const [j, chunk] of text.split('```').entries()) {
+    if (j % 2) content.append(el('pre', chunk.replace(/^\w*\n/, '')))
+    else
+      for (const [i, t] of chunk.split('**').entries()) content.append(el(i % 2 ? 'strong' : 'span', t))
+  }
+  a.append(content)
+  if (m.usage) {
+    const u = m.usage
+    a.append(
+      el(
+        'small',
+        'CLI · tokenit sisään ' +
+          u.input +
+          ' · ulos ' +
+          u.output +
+          (Number.isSafeInteger(u.read) ? ' · välimuistista ' + u.read : '') +
+          (Number.isSafeInteger(u.created) ? ' · välimuistiin ' + u.created : ''),
+      ),
+    )
+  }
+
+  if (m.rejected)
+    a.append(el('p', typeof m.rejected === 'string' ? m.rejected : 'Tarkista muutos.', 'warning'))
+  if (m.batch) {
+    const d = m.batch,
+      r = m.report
+    const diff = () =>
+      d.changes.flatMap((f) =>
+        f.parts
+          .map((e) => [
+            el('b', f.name + ' · rivi ' + e.line),
+            el('pre', (d.applied ? e.after : e.before) || '(tyhjä)', 'minus'),
+            el('pre', (d.applied ? e.before : e.after) || '(poista)', 'plus'),
+          ])
+          .flat(),
+      )
+    a.append(
+      el(
+        'p',
+        d.changes.length +
+          ' tiedostoa · korjauksia ' +
+          (m.trail?.length || 0) +
+          '/2' +
+          (d.applied ? ' · tallennettu, alla kumoaminen' : ''),
+      ),
+      ...diff(),
+    )
+    if (r) a.append(...testResult(r))
+    if (m.superseded) a.append(el('small', 'Korvattu uudella kierroksella.'))
+    else if (!c.busy) {
+      if (!d.applied) {
+        const test = btn('Testaa ehdotus', async () => {
+          const id = c.id
+          test.disabled = true
+          test.textContent = 'Testataan…'
+          try {
+            const next = await api('verify', { index })
+            if (c?.id === id) {
+              c = next
+              render()
+            }
+          } finally {
+            test.disabled = false
+            test.textContent = 'Testaa ehdotus'
+          }
+        })
+        a.append(test)
+        if (conf.allowNode)
+          a.append(
+            el('small', 'Testit voivat suorittaa ehdotettua koodia. Tarkista muutos ennen testiä.'),
+          )
+        if (r && !r.ok && !r.missing) {
+          if (m.stop) a.append(el('p', m.stop, 'warning'))
+          else a.append(btn('Korjaa rajatusti', () => submit(index)))
+        }
+      }
+      if (!conf.edit) a.append(el('small', 'Kirjoitus vaatii --edit-valinnan käynnistyksessä.'))
+      else if (d.applied || r?.ok || r?.missing)
+        a.append(
+          btn(d.applied ? 'Kumoa muutos' : 'Tarkista ja hyväksy', () => {
+            dialog(
+              d.applied ? 'Kumotaanko muutos?' : 'Kirjoitetaanko muutos?',
+              el('p', p.root),
+              ...diff(),
+              el(
+                'p',
+                r?.missing && !d.applied
+                  ? 'Testiprofiili puuttuu. Hyväksyt muutoksen ilman testejä.'
+                  : 'Tämä muuttaa paikallisia tiedostoja.',
+                r?.missing ? 'warning' : '',
+              ),
+            )
+            action('Peruuta', close)
+            action(
+              'Vahvista kirjoitus',
+              async () => {
+                const next = await api(d.applied ? 'undo' : 'apply', {
+                  index,
+                  digest: d.id,
+                  untested: r?.missing === true,
+                })
+                if (next.id === c?.id) {
+                  c = next
+                  close()
+                  render()
+                  toast('Tallennettu')
+                }
+              },
+              true,
+            )
+          }),
+        )
+    }
+  }
+  return a
+}
+function render() {
+  clearTimeout(timer)
+  hint()
+  $('limits').textContent = c ? 'Rajat · ' + (c.quota - c.used) : 'Rajat'
+  $('messages').replaceChildren(...(c?.body || []).map(message))
+  $('welcome').hidden = !!c?.body.length
+  $('title').textContent = c?.title || 'Uusi keskustelu'
+  $('status').textContent = c?.busy
+    ? 'Käynnissä'
+    : c?.archived
+      ? 'Arkistoitu'
+      : c
+        ? 'Tallennettu'
+        : 'Paikallinen'
+  for (const id of ['rename', 'archive', 'export']) $(id).hidden = !c || c.busy
+  $('busy').hidden = !c?.busy
+  $('send').disabled = !!(c?.busy || c?.archived || waiting)
+  $('scroll').scrollTop = $('scroll').scrollHeight
+  if (c?.busy) {
+    const id = c.id
+    timer = setTimeout(async () => {
+      const next = await api('get')
+      if (c?.id !== id) return
+      if (next.busy) {
+        timer = setTimeout(() => {
+          if (c?.id === id) render()
+        }, 900)
+        return
+      }
+      c = next
+      render()
+      await refresh()
+    }, 650)
+  }
+}
+$('stop').onclick = () => api('stop')
+$('rename').onclick = () => {
+  const field = el('input')
+  field.value = c.title
+  field.maxLength = 100
+  dialog('Keskustelun nimi', field)
+  action(
+    'Tallenna',
+    async () => {
+      c = await api('rename', { title: field.value })
+      close()
+      render()
+      await refresh()
+    },
+    true,
+  )
+}
+$('archive').onclick = async () => {
+  c = await api('archive')
+  arch = !!c.archived
+  render()
+  await refresh()
+}
+$('export').onclick = () => {
+  dialog(
+    'Vie keskustelu',
+    el(
+      'p',
+      'Tallenna luettava kopio tai siirrä viestit toiseen Fxtive-työtilaan. Tarkista yksityiset tiedot ennen jakamista.',
+    ),
+  )
+  action('Siirrettävä JSON', () => {
+    const messages = c.body
+      .filter((m) => ['note', 'user', 'assistant'].includes(m.role))
+      .map(({ role, text, at }) => ({ role, text, at }))
+    const file = new Blob([JSON.stringify({ format: 'fxtive-chat-v1', title: c.title, messages })], {
+      type: 'application/json',
+    })
+    if (file.size > 550000) throw Error('Keskustelu on liian suuri siirtoon. Käytä Markdown-vientiä.')
+    const link = el('a')
+    link.href = URL.createObjectURL(file)
+    link.download = 'fxtive-' + c.id + '.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000)
+  })
+  action(
+    'Markdown',
+    () => {
+      const a = el('a')
+      a.href = URL.createObjectURL(
+        new Blob(
+          [
+            '# ' +
+              c.title +
+              '\n\n' +
+              c.body.map((m) => '## ' + m.role + ' · ' + names[m.model] + '\n\n' + m.text).join('\n\n'),
+          ],
+          { type: 'text/markdown' },
+        ),
+      )
+      a.download = 'fxtive-' + c.id + '.md'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+    },
+    true,
+  )
+}
+function hint() {
+  const note = $('mode').value === 'note'
+  $('model').disabled = note
+  $('hint').textContent = note
+    ? 'Tallennetaan vain tälle koneelle.'
+    : 'Syöte ≤ ' +
+      { small: 12, normal: 32, large: 96 }[budget] +
+      ' kt · Esikatselu ennen lähetystä · ⌘ / Ctrl + Enter'
+}
+$('mode').onchange = hint
+document.querySelectorAll('[data-start]').forEach(
+  (b) =>
+    (b.onclick = () => {
+      $('text').value = b.dataset.start
+      $('text').focus()
+    }),
+)
+$('text').onkeydown = (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('send').click()
+}
+
+function testResult(r) {
+  return [
+    el('b', r.missing ? 'Testiprofiili puuttuu' : r.ok ? 'Testit läpi' : 'Testi epäonnistui'),
+    ...r.stages.flatMap((t) => [
+      el(
+        'p',
+        t.name +
+          ' · ' +
+          (t.ok ? 'läpi' : 'hylätty') +
+          ' · ' +
+          t.count +
+          ' hyväksyttyä tai tarkistettua syötettä',
+      ),
+      ...(t.detail ? [el('pre', t.detail, 'minus')] : []),
+    ]),
+  ]
+}
+$('context').onclick = async () => {
+  const text = $('text').value.trim()
+  if (!text) return toast('Kuvaile ensin tehtävä viestikentässä.')
+  const id = c?.id,
+    project = p.id
+  const x = await api('context', {
+    text,
+    files: [...selected].map((name) => ({ name, ...ranges.get(name) })),
+    model: $('model').value,
+    history: historyMode,
+    budget,
+  })
+  if (id !== c?.id || p.id !== project) return
+  dialog(
+    'Kokoa konteksti',
+    el(
+      'p',
+      'Paikallinen haku · ' +
+        x.scanned +
+        ' tiedostoa tutkittu. ' +
+        (x.limited ? 'Hakua rajattiin. ' : '') +
+        (x.picks.length
+          ? 'Tarkista ehdotukset. Omat valintasi säilyvät.'
+          : 'Ei lisäehdotuksia. Valitse tiedostot itse tai muuta rajaa.'),
+    ),
+  )
+  const options = x.picks.map((f) => {
+    const label = el('label'),
+      box = el('input')
+    box.type = 'checkbox'
+    box.checked = true
+    label.className = 'suggestion'
+    label.append(
+      box,
+      el('b', f.name + (f.start ? ' · ' + f.start + '–' + f.end : '')),
+      el('small', f.reason + ' · noin ' + f.bytes + ' tavua'),
+    )
+    $('body').append(label)
+    return { f, box }
+  })
+  action('Peruuta', close)
+  if (options.length)
+    action(
+      'Liitä valitut',
+      () => {
+        for (const { box, f } of options)
+          if (box.checked) {
+            selected.add(f.name)
+            if (f.start) ranges.set(f.name, { start: f.start, end: f.end })
+          }
+        drawFiles()
+        close()
+      },
+      true,
+    )
+}
+async function submit(repair = null) {
+  const mode = repair == null ? $('mode').value : 'edit'
+
+  const text = repair == null ? $('text').value.trim() : 'Korjaa ehdotus'
+  if (!text) {
+    $('text').focus()
+    return
+  }
+  if (waiting) return
+  waiting = true
+  $('send').disabled = true
+  const project = p.id
+  try {
+    if (c && c.used >= c.quota && mode !== 'note' && $('model').value !== 'manual') {
+      limits()
+      return
+    }
+    if (!c) {
+      const fresh = await api('new')
+      if (p.id !== project) return
+      c = fresh
+      drafts.delete(p.id)
+    }
+    const args = {
+      mode,
+      repair,
+      model: $('model').value,
+      text,
+      files: repair != null ? [] : [...selected].map((name) => ({ name, ...ranges.get(name) })),
+      history: historyMode,
+      budget,
+      id: c.id,
+      rev: c.rev,
+      project,
+    }
+    async function send() {
+      const next = await api('send', args)
+      if (next.id !== c?.id) return
+      if (repair == null) {
+        $('text').value = ''
+        selected.clear()
+        ranges = new Map()
+        drafts.delete(next.id)
+      }
+      drawFiles()
+      close()
+      c = next
+      render()
+      await refresh()
+    }
+    if (args.mode === 'note') {
+      await send()
+      return
+    }
+    const manual = args.model === 'manual'
+    const info = el('p'),
+      included = el('p'),
+      payload = el('pre'),
+      details = el('details')
+    details.append(el('summary', 'Näytä koko syöte'), payload)
+    const check = el('input')
+    check.type = 'checkbox'
+    check.checked = repair == null && historyMode !== 'none'
+    const label = el('label')
+    label.append(check, ' Käytä tämän keskustelun aiempia viestejä')
+    dialog(
+      manual ? 'Siirrä keskustelu käsin' : 'Lähetä · ' + names[args.model],
+      info,
+      included,
+      repair == null
+        ? label
+        : el(
+            'p',
+            'Korjaus käyttää alkuperäistä tehtävää, lähdeotteita, ehdotusta ja virhetietoja. Tarkista syöte ennen lähetystä.',
+          ),
+      details,
+    )
+    const reply = el('textarea')
+    reply.rows = 5
+    reply.placeholder = 'Liitä mallin vastaus tähän'
+    if (manual) {
+      $('body').append(el('p', 'Kopioi syöte omaan tekoälypalveluusi ja tuo vastaus takaisin.'), reply)
+      action('Kopioi syöte', () => copy(payload.textContent))
+    } else
+      $('body').append(
+        el(
+          'p',
+          args.model === 'codex'
+            ? 'Codex käyttää ChatGPT-kirjautumista ja tilisi käyttörajaa. Yksi käynnistys voi sisältää useita mallivaiheita. Tarkista syöte ennen lähetystä.'
+            : 'Kutsu kuluttaa tilauksen käyttörajaa. Fable voi käyttää maksullisia krediittejä ilman lisäkysymystä. Tarkista käyttörajat ennen lähetystä.',
+          'warning',
+        ),
+      )
+    const ok = action(
+      manual ? 'Tallenna vastaus' : 'Lähetä nyt',
+      () => {
+        args.answer = reply.value
+        return send()
+      },
+      true,
+    )
+    async function preview() {
+      ok.disabled = true
+      payload.textContent = ''
+      args.history = check.checked ? (historyMode === 'none' ? 'recent' : historyMode) : 'none'
+      const x = await api('preview', args)
+      if (c?.id !== args.id || p.id !== args.project) {
+        close()
+        return
+      }
+      args.digest = x.digest
+      payload.textContent = x.prompt
+      included.textContent =
+        (x.selected || args.files)
+          .map((f) => f.name + (f.start ? ' (' + f.start + '–' + f.end + ')' : ''))
+          .join(', ') + (x.history === 'pinned' ? ' · Vain kiinnitetty historia' : '')
+      info.textContent =
+        p.name +
+        ' · ' +
+        (x.selected || args.files).length +
+        ' tiedostoa · ' +
+        x.sent +
+        ' lähiviestiä · ' +
+        x.pins +
+        ' kiinnitettyä · ' +
+        x.bytes +
+        ' / ' +
+        x.max +
+        ' tavua · arviolta ' +
+        x.estimate +
+        ' syötetokenia (karkea arvio)'
+      ok.disabled = false
+    }
+    check.onchange = async () => {
+      check.disabled = true
+      try {
+        await preview()
+      } finally {
+        check.disabled = false
+      }
+    }
+    check.disabled = true
+    try {
+      await preview()
+    } finally {
+      check.disabled = false
+    }
+  } finally {
+    waiting = false
+    $('send').disabled = !!(c?.busy || c?.archived)
+  }
+}
+$('send').onclick = () => submit()
+$('settings').onclick = () => {
+  dialog(
+    'Yhteydet ja tallennus',
+    el('b', p.name),
+    el('p', p.root),
+    el('b', 'Käytössä · ' + conf.models.map((x) => names[x]).join(', ')),
+    el(
+      'p',
+      'Käsin-tilassa voit käyttää omaa tekoälypalveluasi. Suora yhteys vaatii käynnistysvalinnan --claude, --codex tai --vm.',
+    ),
+    el(
+      'p',
+      'Historia ja hyväksyttyjen muutosten varmuuskopiot ovat paikallisesti tiedostossa ~/.fxtive/factory.sqlite. Arkistointi säilyttää tiedot.',
+    ),
+    el(
+      'p',
+      conf.edit
+        ? 'Muokkaus sallittu vahvistuksella.'
+        : 'Vain luku. Käynnistä --edit-valinnalla salliaksesi kirjoitukset.',
+    ),
+  )
+  action('Tuo keskustelu', () => {
+    const file = el('input')
+    file.type = 'file'
+    file.accept = '.json'
+    file.onchange = async () => {
+      const src = file.files[0]
+      if (!src) return
+      if (src.size > 550000) throw Error('Liian suuri tiedosto')
+      const chat = await api('import', { data: JSON.parse(await src.text()) })
+      close()
+      arch = false
+      show(chat)
+      await refresh()
+    }
+    file.click()
+  })
+  if (conf.models.includes('fable'))
+    action('Tarkista Claude-kirjautuminen', async () => {
+      await api('auth')
+      toast('Claude.ai-kirjautuminen löytyi. Mallia ei kutsuttu.')
+    })
+}
+$('audit').onclick = () => {
+  dialog(
+    'Paikallinen tarkistus',
+    el(
+      'p',
+      'Valitse tarkistus projektin rakenteen mukaan. Koodia ei lähetetä mallille. Täysi tarkistus edellyttää Fxtiven TypeScript-profiilia sekä requirements.json-, src-, docs- ja tests-aineistoa.',
+    ),
+  )
+  action('Aja projektitestit', async () => {
+    const id = p.id
+    $('result').textContent = 'Testataan projektikopiota…'
+    try {
+      const r = await api('verify', { id: null })
+      if (id !== p.id) return
+      $('result').textContent = r.ok
+        ? 'Testit läpi'
+        : r.missing
+          ? 'Testiprofiili puuttuu'
+          : 'Testi epäonnistui'
+      dialog(
+        'Projektitestit',
+        ...testResult(r),
+        el(
+          'p',
+          r.missing
+            ? 'Lisää projektin juureen fxtive.tests.json. Katso aloitusohje.'
+            : 'Tarkistettu projektin nykyinen sisältö.',
+        ),
+      )
+    } catch (e) {
+      $('result').textContent = 'Testaus keskeytyi'
+      throw e
+    }
+  })
+  if (conf.allowNode)
+    $('body').append(el('p', 'Projektitestit voivat suorittaa projektin omaa Node-koodia.', 'warning'))
+  for (const [level, title] of [
+    ['plan', 'Vaatimusten järjestys'],
+    ['sources', 'Vain src/*.ts'],
+    ['strict', 'Täysi tarkistus'],
+  ]) {
+    action(
+      title,
+      async () => {
+        $('result').textContent = 'Tarkistetaan…'
+        try {
+          const r = await api('audit', { level })
+          const s = (r.ok ? 'Läpi' : 'Havaintoja') + ' · ' + title
+          $('result').textContent = s
+          dialog(
+            s,
+            el(
+              'p',
+              (r.requirements?.length || 0) +
+                ' vaatimusta · ' +
+                (r.summary?.inputs || 0) +
+                ' vertailusyötettä',
+            ),
+            el('pre', JSON.stringify(r, null, 2)),
+          )
+        } catch (e) {
+          $('result').textContent = 'Tarkistus ei onnistunut'
+          throw e
+        }
+      },
+      level === 'strict',
+    )
+  }
+}
+async function init() {
+  icons()
+  drawer()
+  hint()
+  conf = await api('init')
+  for (const item of conf.projects) $('projects').add(option(item.id, item.name))
+  for (const m of conf.models) $('model').add(option(m, names[m]))
+  if (conf.models.includes('fable')) $('model').value = 'fable'
+  else if (conf.models.includes('codex')) $('model').value = 'codex'
+  else if (conf.models.includes('vm-fable')) $('model').value = 'vm-fable'
+  await projectChange()
+}
+init()

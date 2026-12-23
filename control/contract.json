@@ -1,0 +1,20 @@
+{
+  "code": "src/domain/seat.ts",
+  "cases": "tests/seat.json",
+  "spec": "docs/seat.md",
+  "signature": "export function available(free: number, reserved: number): number {",
+  "function": "available",
+  "calls": [],
+  "specBefore": "At least one seat is always shown.",
+  "specAfter": "Never show a negative seat count. Zero is allowed.",
+  "examples": [
+    {"args":[2,1],"before":1,"after":1},
+    {"args":[2,2],"before":1,"after":0},
+    {"args":[1,2],"before":1,"after":0},
+    {"args":[7,0],"before":7,"after":7},
+    {"args":[10,9],"before":1,"after":1},
+    {"args":[0,0],"before":1,"after":0},
+    {"args":[64,0],"before":64,"after":64}
+  ],
+  "requiredNew": [[2,2],[1,2]]
+}

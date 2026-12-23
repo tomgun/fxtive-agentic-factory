@@ -1,0 +1,58 @@
+[
+  {
+    "args": [
+      -1,
+      true
+    ],
+    "expected": 0
+  },
+  {
+    "args": [
+      -1,
+      false
+    ],
+    "expected": 0
+  },
+  {
+    "args": [
+      0,
+      true
+    ],
+    "expected": 0
+  },
+  {
+    "args": [
+      0,
+      false
+    ],
+    "expected": 0
+  },
+  {
+    "args": [
+      50,
+      true
+    ],
+    "expected": 50
+  },
+  {
+    "args": [
+      50,
+      false
+    ],
+    "expected": 0
+  },
+  {
+    "args": [
+      100,
+      true
+    ],
+    "expected": 100
+  },
+  {
+    "args": [
+      100,
+      false
+    ],
+    "expected": 0
+  }
+]

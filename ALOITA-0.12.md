@@ -1,0 +1,138 @@
+# Fxtive Agentic Factory 0.12.0 · aloita tästä
+
+**Ylläpitäjän jatko** · [Aktiivinen tehtävä](NEXT.md) · [Pidempi työjono](ROADMAP.md) · [Arkkitehtuurivalintojen perustelut](DECISIONS.md). Versioitujen vanhojen ohjeiden jatkoehdotukset ovat historiallisia.
+
+Fxtive on paikallinen työkalu ohjelmistoprojektien suunnitteluun, keskusteluihin, muutosehdotuksiin ja laadunvarmistukseen. Voit jatkaa sen kehitystä omalla koneellasi ilman alkuperäistä ChatGPT-keskustelua.
+
+## 1. Haluan kehittää Fxtiveä Fablella tai Codexilla
+
+Lataa **Fxtive-0.12.0-handoff-source.zip**. Pura se uuteen kansioon muiden Git-repojen ulkopuolelle. Sisällä on Fxtive-kansio. Avaa Terminal, kirjoita `cd `, raahaa Fxtive-kansio ikkunaan ja paina Enter.
+
+Tarvitset Gitin, Go 1.24+ (testattu 1.26.6), Node.js 24:n, npm:n ja Python 3.11+:n. Vain valitsemasi agentin CLI tarvitaan. GitHub-tiliä, Isolagentia, Dockeria, VPS:ää tai API-avaimia ei tarvita tähän työnkulkuun. Jos macOS estää tiedoston käynnistyksen, tarkista paketti. Voit käyttää komentoa `python3 dev` kaikkialla `./dev`-komennon sijaan.
+
+```sh
+./dev doctor
+./dev init
+./dev quick
+```
+
+- doctor tarkistaa työkalujen löytymisen. Claude, Codex ja Docker näkyvät valinnaisina. Testiriippuvuuksien puuttuminen ennen setupia on normaalia. Jos jokin työkalu puuttuu, katso [Go](https://go.dev/doc/install), [Node.js](https://nodejs.org/), [Python](https://www.python.org/downloads/macos/) ja [Git](https://git-scm.com/downloads/mac).
+- init vertaa paketin lähteiden tiivisteitä tiedostoluetteloon, luo paikallisen main-haaran ja yhden lähtötilacommitin. Muut koneella olevat tiedostot jätetään pois. Ei verkkoyhteyttä eikä etärepoa. Tee tämä ennen ensimmäisiä omia muutoksia. Omassa valmiissa Git-kloonissa init on tarpeeton.
+- quick ajaa paikalliset Node-testit, Go-arkkitehtuuritarkistukset ja laadunvarmistuksen omat Python-testit. Se ei asenna riippuvuuksia, lähetä koodia tai kuluta mallikutsuja.
+
+Jos käytät molempia malleja, tarkista kummankin kirjautuminen erikseen. Asennusohjeet löytyvät [Claude Coden ohjeesta](https://code.claude.com/docs/en/setup) ja [Codex CLI:n ohjeesta](https://developers.openai.com/codex/cli/). Tarkista tilaus, laskutus ja organisaatiosi käytännöt ennen lähdekoodin käsittelyä. Käytä ChatGPT-kirjautumista Codexissa ja Claude.ai-kirjautumista Claude Codessa. Fable voi kuluttaa maksullisia hyvityksiä. Fxtive ei näe tilisi jäljellä olevaa käyttöä.
+
+```sh
+claude --version
+claude auth status
+codex --version
+codex login status
+```
+
+### Ensimmäinen työistunto
+
+Valitse **yksi** käynnistyskomento.
+
+```sh
+./dev fable
+```
+
+tai
+
+```sh
+./dev codex
+```
+
+Tämä avaa interaktiivisen CLI:n samassa lähdekansiossa ja lähettää lyhyen aloituspyynnön. Se voi siis jo kuluttaa mallikiintiötä. Ilman tehtävää agenttia pyydetään ensin tutkimaan tilanne ja esittämään suunnitelma. Halutessasi anna suoraan ensimmäinen tehtävä.
+
+```sh
+./dev fable "Toteuta NEXT.md:n ensimmäinen tehtävä hyväksymisehtoineen. Aja kohdistetut testit ja päivitä jatkotilanne."
+```
+
+Ensimmäinen tehtävä laajentaa vaikutusanalyysin suorista vaatimuslinkeistä välillisiin moduuliriippuvuuksiin. Tehtävän voi vaihtaa omaksi antamalla sen samassa paikassa. Käynnistin käyttää Fablelle komentoa `claude --model fable` ja Codexille komentoa `codex --sandbox workspace-write --ask-for-approval on-request` sekä yhteistä aloituspyyntöä. Nämä ovat tavallisia ylläpitäjän koodausistuntoja. Fxtiven tuotantoprojektin esikatselu-, työkalu- ja kutsurajat eivät ohjaa niitä. Käytä CLI:n omia hyväksyntöjä ja tarkista muutokset. Älä hyväksy tuntemattomia hookeja tai palvelimia vain projektin avaamiseksi.
+
+### Jatka toisella mallilla
+
+Päätä edellinen istunto ja pyydä sitä ensin päivittämään NEXT.md. Tiedostoon riittävät tehty muutos, testattu toiminta, keskeneräiset kohdat ja seuraava täsmällinen tehtävä. Jos istunto katkesi, tarkista työpuu ennen jatkamista.
+
+```sh
+./dev handoff
+git diff --stat
+./dev codex "Jatka NEXT.md:n ja työpuun perusteella. Tarkista ensin jo tehdyt muutokset ja viimeistele keskeneräiset testit."
+```
+
+Käytä yhtä kirjoittavaa agenttia kerrallaan. Samalla koneella työtä voi jatkaa myös ennen committia. Toiselle koneelle tarvitset lähteet ja muutokset esimerkiksi yksityisessä Git-repossa. CLI-työkalujen omat keskustelut eivät siirry automaattisesti. Älä lisää Git-repoon tilitietoja, käyttäjän keskustelutietokantaa tai suuria testivideoita.
+
+### Testit ja ensimmäinen käännös
+
+```sh
+./dev setup
+./dev full
+./dev build
+./dev demo
+```
+
+setup asentaa lukitun TypeScript 5.9.3:n ja selainkokeen riippuvuudet capture-kansioon sekä lataa Playwrightin Chromiumin. Ensiasennus vaatii verkon. Jos selaimen asennus ei onnistu mutta npm-asennus valmistui, voit ajaa `./dev check` ilman selainta. full ajaa lisäksi selainkokeen. HTML- ja JSON-raportit löytyvät .fxtive-dev-kansiosta. Docker-integraatio ajetaan erikseen komennolla `python3 checks/integration.py` Docker-ympäristössä.
+
+build tekee ohjelman polkuun .fxtive-dev/fxtive. demo kääntää ohjelman, luo tarvittaessa harjoitusprojektin ~/Fxtive/Pulse ja käynnistää käyttöliittymän käsin-tilassa. Macilla selain avautuu automaattisesti. Lopeta Ctrl-C:llä.
+
+```sh
+./dev impact factory/provider.mjs
+./dev impact
+```
+
+Ensimmäinen listaa suoraan kyseiseen tiedostoon liittyvät vaatimukset, testit ja mutaatiot. Jälkimmäinen käyttää nykyisiä Git-muutoksia. Täysi julkaisutarkistus ajetaan tästä riippumatta.
+
+## 2. Haluan käyttää Fxtiveä omassa projektissa
+
+Tähän riittävät Node.js 24 ja Mac- tai Linux-jakelupaketti. Pura ZIP ja avaa fxtive-mac-kansio terminaalissa. Mac-ohjelma on ristiinkäännetty Intelille ja Apple Siliconille eikä ole Applen notarisoima. Tarkista lähde ja paketti. Linuxissa käytä ./fxtive-amd64 tai ./fxtive-arm64. Lähteestä käännettyä versiota käyttäessäsi korvaa ./fxtive polulla ./.fxtive-dev/fxtive.
+
+```sh
+shasum -a 256 -c SHA256SUMS
+./fxtive version
+./fxtive quality-demo harjoitus
+./fxtive chat harjoitus
+```
+
+quality-demo tarvitsee uuden kansion. Myöhemmin riittää chat-komento. Kokeile ensin ilman mallikutsuja.
+
+```text
+/note Harjoitus alkaa tästä
+/context PULSE-01
+```
+
+Vastaa liitekysymykseen kyllä. Kirjoita sitten tavallinen kysymys. Käsin-tilassa näkyviin tulee valmis syöte, jonka voi siirtää haluamaansa palveluun. Liitä vastaus ja kirjoita piste omalle rivilleen. Kokeile myös /verify ja /list. /quit sulkee päätteen.
+
+Kun haluat suorat malliyhteydet, valitse vain tarvitsemasi valinnat.
+
+```sh
+./fxtive chat --fable --codex --edit harjoitus
+./fxtive serve --open --claude --codex --edit harjoitus
+```
+
+Suorita yksi komento kerrallaan. Selain ja pääte jakavat saman absoluuttisen projektipolun historian tiedostossa ~/.fxtive/factory.sqlite. Päätteessä /list näyttää tunnisteet. /open TUNNUS hyväksyy myös yksikäsitteisen alkuosan. Vaihda mallia komennolla /model codex tai /model fable. Viestien numerointi alkaa yhdestä. Kokeile ensin harjoitusta ja sitten omaa projektiasi esimerkiksi vaihtamalla harjoitus polkuun "$HOME/Projects/RELID". Tee ennen muutoksia Git-tarkistuspiste tai käytä erillistä työkopiota.
+
+| Komento | Mitä tapahtuu |
+|---|---|
+| /help, /list, /open TUNNUS, /new, /log | Ohjeet, avaus ja keskusteluhistoria |
+| /note TEKSTI, /pin N | Paikallinen muistiinpano ja viestin kiinnitys tai irrotus |
+| /context TEHTÄVÄ, /add POLKU, /files, /clear | Seuraavan viestin liitteet. Kirjoita tehtävä vielä varsinaiseen viestiin |
+| /budget small, /history pinned, /quota 2 | Budjetti, historian rajaus ja jäljellä olevat suorat kutsut |
+| /edit TEHTÄVÄ | Pyydä muutosehdotus valituille lähteille |
+| /verify, /verify N | Testaa nykyinen projekti tai vastausviestin N ehdotus |
+| /repair N | Pyydä korjaus epäonnistuneen testin perusteella |
+| /apply N, /undo N | Tarkista ja vahvista kirjoitus tai kumoaminen |
+| /quit | Sulje istunto |
+
+Syöte näytetään ennen jokaista suoraa mallikutsua. Kirjoita kyllä vain, jos haluat lähettää sen. Vaihtaessa mallia oletushistoriasta siirtyvät vain kiinnitetyt viestit. Fxtive laskee CLI-käynnistyksiä. Oletus on neljä keskustelua kohti. Codex-käynnistys voi sisältää useita sisäisiä vaiheita. Se ei ole tarkka laskutusraja.
+
+Fable-sovitin käyttää Claude Codea ilman omia työkaluja yhdellä vuorolla. Suora Codex-sovitin edellyttää ChatGPT-tilan tunnistamista komennon codex login status englanninkielisestä tuloksesta. Se käyttää väliaikaista työkansiota, read-only-tilaa, --ephemeral- ja --ignore-user-config-valintoja sekä pyytää komentotyökalun ja verkkohaun pois käytöstä. Jos CLI on liian vanha tai tunnistaminen epäonnistuu, päivitä se tai käytä /model manual. Tarkista mahdolliset API-avain- ja kotihakemistoylikirjoitukset. Epäonnistunutta kutsua ei uusita automaattisesti eikä siirretä toiselle maksutavalle.
+
+Valinnainen --node-tests sallii projektikoodin ja ehdotetun koodin suorituksen ennen kirjoitusta. Käytä sitä vain luotettavassa projektissa tarkastettuasi muutokset. Paikallinen työtila ei takaa eristystä. Tuotantoprojektin käyttäminen ei edellytä Isolagentia. Fxtiven oma lähdekansio pysyy rajattuna ulos tuotantoprojekteista.
+
+## 3. Mistä tieto löytyy
+
+- Lähdepaketissa NEXT.md on työjono, ARCHITECTURE.md kartta ja AGENTS.md yhteinen ylläpito-ohje. CLAUDE.md tuo saman ohjeen Claude Codeen.
+- [Komentorajapinta ja laatu](ALOITA-0.11.md) kuvaa JSON-rivit ja vaatimusten tarkistamisen. JSON-sovitin toimii edelleen manual-tilassa.
+- [Harjoitus virheestä korjaukseen](ALOITA-0.10.md) sisältää kaksi valmista vastausta ja projektitestien asetukset.
+- [Codex CLI](https://developers.openai.com/codex/cli/reference/) ja [Claude Coden mallivalinta](https://code.claude.com/docs/en/model-config) kuvaavat käytettyjä ulkoisia komentoja.

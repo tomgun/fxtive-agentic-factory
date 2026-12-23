@@ -1,0 +1,5 @@
+[
+  {"capacity":2,"players":["a"],"locked":false,"player":"b","expected":"join"},
+  {"capacity":1,"players":["a"],"locked":false,"player":"b","expected":"full"},
+  {"capacity":3,"players":[],"locked":true,"player":"a","expected":"locked"}
+]

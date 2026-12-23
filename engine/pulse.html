@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulse · Playtest</title>
+<style>
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at 50% 20%,#193345,#07121c 68%);margin:0;color:#e3fcfa;min-height:100svh;display:grid;place-items:center;font:17px system-ui}main{width:min(88vw,640px)}header,footer{display:flex;justify-content:space-between;align-items:center;font:13px monospace;color:#98c2ce}header{letter-spacing:.18em}b{color:#70fac2}h1{font-size:clamp(48px,12vw,88px);letter-spacing:-.06em;margin:.4em 0;line-height:1}p{line-height:1.55}section{margin:55px 0 42px;position:relative;background:linear-gradient(90deg,#2c465c 40%,#248565 40% 60%,#2c465c 60%);height:44px;border-radius:12px}section:before{content:"";position:absolute;left:50%;height:100%;border-left:1px dashed #b6f8de}i{position:absolute;background:white;top:-9px;height:62px;width:7px;box-shadow:0 0 20px #90e7ff;border-radius:8px;transform:translateX(-50%)}button{width:100%;background:#79faca;color:#081d27;font:bold 20px system-ui;border:none;border-radius:14px;padding:20px;touch-action:manipulation;cursor:pointer}button:active{transform:translateY(2px)}output{display:block;min-height:70px;padding-top:16px;color:#99cfdd}footer{border-top:1px solid #395361;padding-top:16px}
+</style>
+<main><header><b>● PULSE</b><span id="turn">1 / 5</span></header>
+<h1><span id="sum">0</span> pistettä</h1>
+<p>Osu keskelle. Napauta painiketta tai paina välilyöntiä, kun valkoinen viiva on vihreällä.</p>
+<section><i></i></section><button>Ota osuma</button><output aria-live="polite"></output>
+<footer><span>PELIKOKEILU</span><span>BUILD · __BUILD__</span></footer></main>
+<script type="module">
+import {score} from './score.js'
+const el=q=>document.querySelector(q),button=el('button')
+let n=0,total=0,x=0,start=performance.now()
+function frame(now){
+ if(n<5){x=50-50*Math.cos((now-start)*.003);el('i').style.left=x+'%'}
+ requestAnimationFrame(frame)
+}
+function hit(){
+ if(n===5){n=total=0;start=performance.now();button.textContent='Ota osuma';el('output').textContent=''}
+ else{
+ const d=Math.round(Math.abs(x-50)),v=score(d);total+=v;n++
+ el('output').textContent='Etäisyys '+d+'  ·  '+v+' pistettä'+(n===5?'  ·  Peli päättyi':'')
+ if(n===5)button.textContent='Pelaa uudelleen'
+ }
+ el('#sum').textContent=total;el('#turn').textContent=Math.min(5,n+1)+' / 5'
+}
+button.onclick=hit
+window.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)hit()}}
+requestAnimationFrame(frame)
+</script></html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'">
+<title>Studio · Ehdotukset</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ef;color:#212a28;font:15px/1.45 system-ui,sans-serif;--accent:#116447}
+main{width:min(1640px,94%);margin:auto;padding:26px 0 42px}header,.row,.top,.actions,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #d5dad3;padding-bottom:19px}.brand{font-weight:750;letter-spacing:-.4px;font-size:19px}.brand b{color:#fff;background:#124e3c;border-radius:8px;padding:5px 8px;margin-right:8px;font:700 14px monospace}
+h1{font-size:clamp(30px,3vw,48px);letter-spacing:-.055em;font-weight:650;margin:27px 0 5px}p{margin:0;color:#51605b;max-width:80ch;white-space:pre-wrap;overflow-wrap:anywhere}
+button,textarea{font:inherit;color:inherit}button{border:1px solid #d2d7d0;background:white;cursor:pointer;border-radius:9px;padding:9px 14px;font-weight:560;font-size:14px}button:hover{border-color:var(--accent);color:var(--accent)}button:disabled{opacity:.42;cursor:default}
+button[aria-pressed=true],.primary{background:#154f3e;color:white;border-color:#154f3e}.primary:hover{color:white;background:#0d392d}.muted,small{color:#5c6e66;font-size:13px}
+nav{margin:24px 0 14px;justify-content:flex-start;gap:6px}nav button{padding:7px 12px}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:16px;align-items:start}
+article{min-width:0;background:white;border-radius:16px;padding:12px;border:1px solid #d9ddd6;overflow:hidden}article.chosen{box-shadow:0 0 0 2px var(--accent)}
+.top{padding:4px 3px 14px;font-weight:650;font-size:16px}.top span{overflow-wrap:anywhere}.stage{position:relative;background:#e8ebe6;display:grid;place-items:center;min-height:110px;border-radius:8px;overflow:hidden}.stage img,.stage video{display:block;width:100%;max-height:58vh;object-fit:contain;cursor:zoom-in}.actions{margin-top:13px}.actions button:last-child{flex:1}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;max-height:54vh;overflow:auto;line-height:1.55;padding:12px;font-size:13px;background:#f6f7f5}
+footer{padding:18px 0;margin-top:24px;border-top:1px solid #d5dad3}textarea{flex:1;min-width:200px;border:1px solid #cdd5cb;border-radius:9px;padding:10px;resize:vertical;min-height:48px;height:48px}#status{font-weight:620}dialog{border:none;background:#fff;border-radius:15px;width:min(1500px,96vw);max-height:96vh;padding:14px}dialog::backdrop{background:#101615da}dialog img,dialog video{display:block;max-height:79vh;width:100%;object-fit:contain}dialog pre{max-height:78vh}.row{margin-bottom:10px}#brief{max-height:9em;overflow:auto}.hide{display:none!important}.bad{color:#9e3b18}
+@media(max-width:680px){footer{align-items:stretch;flex-direction:column}main{padding-top:16px}.brand{font-size:16px}}
+</style></head>
+<body><main>
+<header><div class="brand"><b>Fx</b> Studio</div><div class="actions" style="margin:0"><span id="count" class="muted"></span><button id="reveal">Näytä tekijät</button></div></header>
+<h1>Valitse jatkoon</h1><p id="brief"></p>
+<nav id="views"></nav><div id="grid"></div>
+<footer><span id="status" role="status">Valinta avoinna</span><textarea rows="1" id="note" placeholder="Mikä ratkaisi valinnan? (valinnainen)" aria-label="Perustelu" maxlength="450"></textarea><button disabled class="primary" id="save">Lataa valinta ↓</button></footer>
+<p class="muted">Valinta tallentuu tiedostoon selection.json. Alkuperäiset tiedostot säilyvät vertailukansiossa.</p>
+<dialog id="detail"><div class="row"><button id="prev">← Edellinen</button><strong id="who"></strong><button id="next">Seuraava →</button><button id="close">Sulje ×</button></div><div id="large"></div></dialog>
+</main><script>
+const board=/*BOARD*/;
+const $=id=>document.getElementById(id),items=board.Items;
+let chosen='',shown=false,active=0,zoom=0;
+const el=(tag,text)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;return a}
+const button=(txt,fn)=>{const b=el('button',txt);b.onclick=fn;return b}
+const label=i=>'Vaihtoehto '+String.fromCharCode(65+i)+(shown?' · '+items[i].Label:'')
+for(const it of items){
+ it.Media=it.Media.filter(m=>{
+  if(m.Type!=='video/webm')return true
+  const other=it.Media.find(x=>x.Name===m.Name.replace(/\.webm$/i,'.mp4')&&x.Type==='video/mp4')
+  if(other)other.fallback=m
+  return !other
+ })
+}
+const views=[...new Set(items.flatMap(it=>it.Media.map(m=>m.Name)))].sort()
+const same=views.filter(v=>items.every(it=>it.Media.some(m=>m.Name===v)))
+const pages=same.length?same: [null]
+if(items.some(it=>it.Text))pages.push('text')
+if(!views.length)pages.splice(0,1)
+if(!pages.length)pages.push(null)
+let override={}
+function media(i){
+ const it=items[i],slot=pages[active]
+ if(slot==='text')return el('pre',it.Text||'Ei tekstiä')
+ const m=override[i]||it.Media.find(x=>x.Name===slot)||it.Media[0]
+ if(!m)return el('p','Esikatselu puuttuu')
+ const v=el(m.Type.startsWith('video/')?'video':'img')
+ if(v.tagName==='VIDEO'){for(const data of [m,m.fallback].filter(Boolean)){const src=el('source');src.type=data.Type;src.src=data.URL;v.append(src)}v.controls=true;v.muted=true;v.loop=true;v.playsInline=true}
+ else{v.src=m.URL;v.alt=label(i);v.onclick=()=>openDetail(i)}
+ return v
+}
+function openDetail(i){
+ zoom=(i+items.length)%items.length;$('who').textContent=label(zoom)
+ $('large').replaceChildren(media(zoom));if(!$('detail').open)$('detail').showModal()
+}
+$('next').onclick=()=>openDetail(zoom+1);$('prev').onclick=()=>openDetail(zoom-1)
+$('close').onclick=()=>$('detail').close()
+$('detail').onclose=()=>$('large').replaceChildren()
+$('detail').onkeydown=e=>{if(e.key==='ArrowRight')openDetail(zoom+1);if(e.key==='ArrowLeft')openDetail(zoom-1)}
+function mark(){
+ const i=items.findIndex(v=>v.ID===chosen)
+ $('status').textContent=i<0?'Valinta avoinna':'Valittu · '+label(i)
+ $('save').disabled=i<0
+ ;[...$('grid').children].forEach((a,k)=>{a.classList.toggle('chosen',k===i);const b=a.querySelector('.pick');b.setAttribute('aria-pressed',k===i);if(!b.disabled)b.textContent=k===i?'✓ Valittu':'Valitse'})
+}
+function draw(){
+ $('grid').replaceChildren();$('views').replaceChildren()
+ pages.forEach((v,k)=>{const b=button(v==='text'?'Teksti':v? v.replace(/^\d+[-_]/,'').replace(/\.[^.]+$/,''):'Yleiskuva',()=>{active=k;override={};draw()});b.setAttribute('aria-pressed',active===k);$('views').append(b)})
+ items.forEach((it,i)=>{
+ const a=el('article'),top=el('div');top.className='top'
+ const badge=el('small',({passed:'Audit OK',failed:'Audit hylätty',missing:'Puuttuu',ready:''})[it.State])
+ if(['failed','missing'].includes(it.State))badge.className='bad'
+ top.append(el('span',label(i)),badge);a.append(top)
+ const stage=el('div');stage.className='stage';stage.append(media(i));a.append(stage);if(it.Stats)a.append(el("small",it.Stats))
+ if(it.Media.length>1&&pages[active]!=='text'&&same.length!==it.Media.length){
+ const sel=el('select');sel.setAttribute('aria-label','Näkymä '+label(i))
+ it.Media.forEach((m,k)=>sel.add(new Option('Näkymä '+(k+1),k)))
+ sel.selectedIndex=Math.max(0,it.Media.findIndex(m=>m.Name===(override[i]?.Name||pages[active])))
+ sel.onchange=()=>{override[i]=it.Media[+sel.value];stage.replaceChildren(media(i))};a.append(sel)}
+ const row=el('div');row.className='actions'
+ const pick=button('Ei valittavissa',()=>{chosen=chosen===it.ID?'':it.ID;mark()})
+ pick.className='pick';pick.disabled=!['passed','ready'].includes(it.State)
+ row.append(button('Suurenna',()=>openDetail(i)),pick);a.append(row);$('grid').append(a)
+ })
+ if(document.querySelectorAll('article video').length>1)$('views').append(button('Toista alusta yhdessä',()=>document.querySelectorAll('article video').forEach(v=>{v.currentTime=0;v.play().catch(()=>{})})))
+ mark()
+}
+$('brief').textContent=board.Brief;$('count').textContent=items.length+' ehdotusta'
+$('reveal').onclick=()=>{shown=!shown;$('reveal').textContent=shown?'Piilota tekijät':'Näytä tekijät';draw()}
+$('save').onclick=()=>{if(!chosen)return;const a=el('a');a.download='selection.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({Board:board.Digest,ID:chosen,Note:$('note').value})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+draw()
+</script></body></html>

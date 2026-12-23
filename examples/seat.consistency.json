@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "mode": "enforce",
+  "requirements": [
+    {"id":"SEAT-COUNT","inputs":[[2,1],[2,2],[1,2],[0,0],[64,0]]}
+  ]
+}

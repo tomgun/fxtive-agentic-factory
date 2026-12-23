@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.DS_Store
+.env*
+answer.json
+!/engine/answer.json
+
+/capture/node_modules/
+/.fxtive-dev/
+/SOURCE-MANIFEST.json

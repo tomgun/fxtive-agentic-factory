@@ -1,0 +1,159 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+func interactive(dir string, env []string, name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = env
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd
+}
+
+const vmBase = `FROM node:24.14.0-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends python3 git zsh ca-certificates curl && rm -rf /var/lib/apt/lists/*
+RUN usermod -l claude -d /home/claude -m -s /bin/zsh node
+RUN npm install --global --no-audit --no-fund %s && %s --version
+USER claude
+WORKDIR /home/claude
+RUN mkdir -p /home/claude/.claude-data && touch /home/claude/.zshrc
+ENV CLAUDE_CONFIG_DIR=/home/claude/.claude-data
+ENV CODEX_HOME=/home/claude/.claude-data/codex
+ENV LANG=C.UTF-8
+WORKDIR /work
+ENTRYPOINT ["/usr/bin/env"]
+CMD ["zsh"]
+`
+
+func vmFiles() Files {
+	root := path(state(), "vm")
+	files := Files{"config.toml": fmt.Sprintf("flavors_dir = %s\nhost_claude_dir = %s\np10k_file = %s\ntunnel_ports = []\nmodel_access = \"subscription\"\n", encode(path(root, "flavors")), encode(path(root, "empty")), encode(path(root, "empty", "blank"))), "empty/blank": ""}
+	// Managed empty sources suppress Isolagent's automatic keychain/gh fallback.
+	files["config.toml"] += "\n[secrets]\n"
+	for _, key := range []string{"GH_TOKEN", "LINEAR_API_KEY", "CURSOR_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "AWS_BEARER_TOKEN_BEDROCK"} {
+		files["config.toml"] += key + " = { command = [\"/usr/bin/true\"] }\n"
+	}
+	for _, engine := range []string{"claude", "codex"} {
+		pkg := "@anthropic-ai/claude-code@2.1.353"
+		hosts := []string{".anthropic.com", ".claude.ai", ".claude.com"}
+		if engine == "codex" {
+			pkg = "@openai/codex@0.179.0"
+			hosts = []string{"chatgpt.com", "auth.openai.com", "api.openai.com"}
+		}
+		pref := "flavors/claude-eng-" + engine + "/"
+		files[pref+"Dockerfile"] = fmt.Sprintf(vmBase, pkg, engine)
+		files[pref+"isolagent.toml"] = "allow = " + encode(hosts) + "\nmodel_access = \"subscription\"\ntunnel_ports = []\n"
+	}
+	return files
+}
+func vmEnv() []string {
+	dir := path(state(), "vm")
+	for k, v := range vmFiles() {
+		need(get(path(dir, k)) == v, "VM-asetus muuttunut: %s", k)
+	}
+	return append(cleanEnv(), "ISOLAGENT_CONFIG="+path(dir, "config.toml"), "GH_CONFIG_DIR="+path(dir, "empty"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+}
+func checkEngine(s string) {
+	need(s == "claude" || s == "fable" || s == "codex", "Valitse claude, fable tai codex")
+}
+func provider(engine string) string {
+	checkEngine(engine)
+	if engine == "fable" {
+		return "claude"
+	}
+	return engine
+}
+func vmCommand(action, engine string) {
+	dir := path(state(), "vm")
+	mkdir(state())
+	if action == "vm-init" {
+		for k, v := range vmFiles() {
+			dest := path(dir, k)
+			if !exists(dest) {
+				put(dest, v)
+			} else {
+				need(get(dest) == v, "En korvaa omaa tiedostoa: %s", dest)
+			}
+		}
+		fmt.Println("Tarkasta ennen rakentamista:", dir, "\nSeuraavaksi fxtive vm-build claude tai fxtive vm-build codex")
+		return
+	}
+	if engine == "" && action == "vm-build" {
+		engine = "claude"
+	}
+	checkEngine(engine)
+	if action == "vm-build" {
+		must(interactive(dir, vmEnv(), "isolagent", "build", "claude-eng-"+provider(engine)).Run())
+		return
+	}
+	if action == "login" {
+		vm(engine, "", true)
+		return
+	}
+	reply := vm(engine, `Return exactly this JSON without Markdown: {"question":"ok"}`, false)
+	_, q := parseReply(Config{}, reply)
+	need(q == "ok", "Odottamaton vastaus")
+	fmt.Println(engine, "OK")
+}
+
+type startedVM struct {
+	Name, Flavor, Workdir string
+	Guest                 string `json:"guest_workdir"`
+	Existing              bool   `json:"already_running"`
+}
+
+func vm(engine, prompt string, login bool) string {
+	checkEngine(engine)
+	dir := path(state(), "vm")
+	env := vmEnv()
+	flavor := "claude-eng-" + provider(engine)
+	workspace, err := os.MkdirTemp("", "eng-vm-")
+	must(err)
+	defer os.RemoveAll(workspace)
+	workspace, err = filepath.EvalSymlinks(workspace)
+	must(err)
+	name := "eng-" + nonce()
+	cfg := decode[startedVM](run(dir, env, "", 2*time.Minute, "isolagent", "up", "--name", name, "--flavor", flavor, "--no-project-file", "--idle-timeout", "15m", "--json", workspace))
+	need(!cfg.Existing && cfg.Name == name, "Odottamaton virtuaalikone")
+	defer func() {
+		if err := guarded(func() { run(dir, env, "", 45*time.Second, "isolagent", "down", name) }); err != nil {
+			fmt.Fprintln(os.Stderr, "Tarkista virtuaalikoneen sammutus:", name)
+		}
+	}()
+	actual, e := filepath.EvalSymlinks(cfg.Workdir)
+	must(e)
+	need(cfg.Guest == "/work" && actual == workspace && cfg.Flavor == flavor, "VM:n jako tai profiili poikkeaa")
+	// Fixed Python from the verified release is passed as an argument, outside the writable share.
+	code := strings.Split(asset("control/guest.py"), "def emit(")[0] + `
+if os.geteuid()==0 or sys.platform!='linux': sys.exit(71)
+environment()
+if sys.argv[2]=='login':
+    command=['claude','auth','login','--claudeai'] if sys.argv[1]=='claude' else ['codex','login','--device-auth']
+    os.execvpe(command[0],command,environment())
+else:
+    try:
+        answer=invoke(sys.argv[1],sys.stdin.read(),sys.argv[3]=="fable")
+        sys.stdout.write(answer)
+    except Exception:
+        sys.exit(73)
+`
+	args := []string{"exec", "--name", name, "--cwd", "/work"}
+	if !login {
+		args = append(args, "--no-tty")
+	}
+	args = append(args, "--", "python3", "-I", "-c", code, provider(engine))
+	if login {
+		must(interactive(dir, env, "isolagent", append(args, "login")...).Run())
+		return ""
+	}
+	return run(dir, env, prompt, 11*time.Minute, "isolagent", append(args, "submit", engine)...)
+}

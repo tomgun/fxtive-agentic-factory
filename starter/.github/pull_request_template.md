@@ -1,0 +1,4 @@
+- [ ] Issue ja speksi vastaavat muutosta.
+- [ ] Vähintään yksi testi erottaa väärän toteutuksen oikeasta.
+- [ ] Riippuvuuksien suunta, virhepolut ja suorituskyky tarkistettu.
+- [ ] Tarkistin oikean commitin ja kävin läpi testaamatta jääneet asiat.

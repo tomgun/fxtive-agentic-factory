@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "mode": "enforce",
+  "requirements": [
+    {"id":"ROOM-RETURN","prefix":"1. Mukana oleva tunnus","resultIndex":0,"inputs":[
+      {"capacity":2,"players":["a"],"locked":false,"player":"a"},
+      {"capacity":1,"players":["a"],"locked":false,"player":"a"},
+      {"capacity":1,"players":["a"],"locked":true,"player":"a"}
+    ]},
+    {"id":"ROOM-LOCK","prefix":"2. Uudelle pelaajalle","resultIndex":0,"inputs":[
+      {"capacity":1,"players":["a"],"locked":true,"player":"b"}
+    ]},
+    {"id":"ROOM-FULL","prefix":"3. Täysi huone","resultIndex":0,"inputs":[
+      {"capacity":1,"players":["a"],"locked":false,"player":"b"}
+    ]},
+    {"id":"ROOM-JOIN","prefix":"3. Täysi huone","resultIndex":1,"inputs":[
+      {"capacity":2,"players":["a"],"locked":false,"player":"b"}
+    ]}
+  ]
+}

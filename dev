@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Local maintainer entry point. Uses only Python's standard library."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+root = Path(__file__).resolve().parent
+os.chdir(root)
+build = root / '.fxtive-dev'
+ts = root / 'capture/node_modules/typescript/lib/typescript.js'
+tools = ['git', 'go', 'node', 'npm']
+help_text = """Fxtive · työkalun kehittäminen
+./dev doctor            Tarkista asennus paikallisesti
+./dev init              Luo puhtaasta lähdepaketista oma paikallinen Git-repo
+./dev setup             Asenna lukitut testiriippuvuudet ja Playwrightin Chromium
+./dev quick             Nopeat paikalliset tarkistukset, ei mallikutsuja
+./dev build             Käännä .fxtive-dev/fxtive
+./dev demo              Käynnistä Pulse selaimessa (käsin-tila)
+./dev check             Julkaisutarkistus ja mutaatiot ilman selainta
+./dev full              Sama selaimella ja raportilla
+./dev impact [POLKU…]   Muuttuneiden tiedostojen suorat vaatimus- ja testilinkit
+./dev handoff           Tiivis työtilanne ja seuraava tehtävä
+./dev fable [TEHTÄVÄ]   Käynnistä interaktiivinen Claude Code Fablella
+./dev codex [TEHTÄVÄ]   Käynnistä interaktiivinen Codex CLI
+Aloitusohje on ALOITA-0.12.md. Vain kaksi viimeistä komentoa käynnistävät mallin."""
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def output(*args):
+    return run(*args, stdout=subprocess.PIPE, text=True).stdout
+
+
+def local_git():
+    p = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+    return p.returncode == 0 and Path(p.stdout.strip()).resolve() == root
+
+
+def doctor():
+    missing = []
+    print(root, '· Python', sys.version.split()[0])
+    if sys.version_info < (3, 11):
+        missing.append('Python 3.11+')
+    for exe in tools + ['claude', 'codex', 'docker']:
+        location = shutil.which(exe)
+        ok = bool(location)
+        version = ''
+        if location and exe in tools:
+            result = subprocess.run([exe, 'version' if exe == 'go' else '--version'],
+                                    text=True, capture_output=True)
+            version = result.stdout.strip().split('\n')[0]
+            ok = result.returncode == 0
+            if exe == 'go':
+                match = re.search(r'go(\d+)\.(\d+)', version)
+                ok = bool(match and tuple(map(int, match.groups())) >= (1, 24))
+            if exe == 'node':
+                ok = bool(re.match(r'v(24|2[5-9]|[3-9]\d)\.', version))
+        print('OK' if ok else ('PUUTTUU' if exe in tools else 'Valinnainen'), exe, version or location or '')
+        if not ok and exe in tools:
+            missing.append(exe)
+    print('TypeScript 5.9.3' if ts.exists() else 'Testiriippuvuudet puuttuvat · ./dev setup')
+    if shutil.which('git'):
+        print('Oma Git-repo' if local_git() else 'Lähdekopio · ./dev init')
+    if missing:
+        raise SystemExit('Tarkista ALOITA-0.12.md · ' + ', '.join(missing))
+
+
+def init():
+    if local_git():
+        print('Git on jo käytössä. Nykyiseen historiaan ei koskettu.')
+        return
+    if (root / '.git').exists() or subprocess.run(['git', 'rev-parse', '--git-dir'], capture_output=True).returncode == 0:
+        raise SystemExit('Pura lähdepaketti omaan kansioonsa Git-repojen ulkopuolelle.')
+    manifest = root / 'SOURCE-MANIFEST.json'
+    if not manifest.exists():
+        raise SystemExit('Alkuperäinen lähdepaketti tarvitaan. Oma Git-klooni ei tarvitse init-komentoa.')
+    files = json.loads(manifest.read_text())
+    for name, digest in files.items():
+        p = root / name
+        if not p.is_file() or p.resolve() != p or not p.is_relative_to(root) or hashlib.sha256(p.read_bytes()).hexdigest() != digest:
+            raise SystemExit('Lähde poikkeaa paketista · ' + name)
+    run('git', 'init', '-b', 'main')
+    run('git', '--literal-pathspecs', 'add', '--', *files)
+    run('git', '-c', 'user.name=Fxtive release', '-c', 'user.email=snapshot@fxtive.invalid',
+        'commit', '-q', '-m', 'Fxtive Agentic Factory 0.12.0 · local release baseline')
+    print('Paikallinen main luotu. Etäpalvelua ei määritetty.')
+
+
+def impact(args):
+    paths = set(args)
+    if not paths:
+        if not local_git():
+            raise SystemExit('Anna tiedostopolku tai alusta Git.')
+        paths.update(output('git', 'diff', '--name-only', '--no-renames', '-z', 'HEAD').strip('\0').split('\0'))
+        paths.update(output('git', 'ls-files', '-o', '--exclude-standard', '-z').strip('\0').split('\0'))
+    paths.discard('')
+    rows = json.loads((root / 'quality/requirements.json').read_text())['requirements']
+    for name in sorted(paths):
+        path = (root / name).resolve().relative_to(root).as_posix()
+        print(path)
+        matches = [r for r in rows if path in r['files'] or any(t.split('#')[0] == path for t in r['tests'])]
+        if not matches:
+            print('  Ei suoraa linkkiä. Arvioi vaikutus käsin.')
+        for row in matches:
+            print(' ', row['id'], row['must'])
+            print('   ', ' · '.join(row['tests']))
+            print('   ', ', '.join(m['id'] for m in row['mutations']))
+    if not paths:
+        print('Ei paikallisia tiedostomuutoksia.')
+
+
+def main(action, args):
+    if action in ('help', '--help', '-h'):
+        print(help_text)
+    elif action == 'doctor':
+        doctor()
+    elif action == 'init':
+        init()
+    elif action == 'handoff':
+        print((root / 'NEXT.md').read_text(), flush=True)
+        if local_git():
+            run('git', 'log', '-3', '--oneline')
+            run('git', 'status', '-sb')
+    elif action == 'impact':
+        impact(args)
+    elif action in ('fable', 'codex'):
+        if not local_git():
+            raise SystemExit('Käynnistä ensin ./dev init tai käytä omaa Git-kloonia.')
+        task = ' '.join(args).strip()
+        prompt = ('Kehitämme Fxtive Agentic Factorya tässä ylläpitäjän lähderepossa. '
+                  'Lue AGENTS.md ja NEXT.md. Aja ./dev handoff. Tarkista työpuu ennen muutoksia. '
+                  'Säilytä käyttäjän muutokset ja käytä pieniä kohdistettuja konteksteja. '
+                  'Älä käynnistä muita malleja, julkaise, tee committeja tai vaihda haaraa omatoimisesti. '
+                  'Päivitä NEXT.md työn lopuksi. Vastaa suomeksi. ')
+        prompt += ('Tehtävä: ' + task if task else
+                   'Kerro lyhyesti nykytila ja ensimmäisen tehtävän suunnitelma. Odota valintaani ennen muokkauksia.')
+        cmd = ['claude', '--model', 'fable'] if action == 'fable' else ['codex', '--sandbox', 'workspace-write', '--ask-for-approval', 'on-request']
+        if not shutil.which(cmd[0]):
+            raise SystemExit(cmd[0] + ' puuttuu. Katso ALOITA-0.12.md.')
+        print('Käynnistetään', cmd[0], 'kansiossa', root, '· käyttää omaa CLI-tiliäsi.', flush=True)
+        os.execvp(cmd[0], cmd + [prompt])
+    elif action == 'setup':
+        doctor()
+        run('npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund', cwd='capture')
+        run('node', 'capture/node_modules/playwright/cli.js', 'install', 'chromium', '--only-shell')
+        print('Valmis. Seuraavaksi ./dev quick')
+    elif action == 'quick':
+        run('node', '--test', *sorted(Path('factory/tests').glob('*.mjs')), 'quality/architecture.test.mjs')
+        run('go', 'test', '-run', 'TestPackageEdges|TestCheckerBoundary|TestCumulativeBound', './...')
+        run(sys.executable, '-m', 'unittest', 'discover', '-s', 'quality')
+    elif action in ('build', 'demo'):
+        build.mkdir(exist_ok=True)
+        exe = build / 'fxtive'
+        run('go', 'build', '-trimpath', '-o', exe, '.')
+        run(exe, 'version')
+        if action == 'demo':
+            demo = Path.home() / 'Fxtive' / 'Pulse'
+            demo.parent.mkdir(parents=True, exist_ok=True)
+            if not demo.exists():
+                run(exe, 'quality-demo', demo)
+            os.execv(exe, [str(exe), 'serve', '--open', '--edit', str(demo)])
+    elif action in ('check', 'full'):
+        build.mkdir(exist_ok=True)
+        if ts.is_file():
+            os.environ['ENG_FIXTURE_TSC'] = str(ts)
+        report = build / ('quality-' + time.strftime('%Y%m%d-%H%M%S'))
+        extra = ['--browser'] if action == 'full' else []
+        run(sys.executable, 'release/check.py', *extra, '--report', report)
+        print(str(report) + '.html')
+    else:
+        raise SystemExit(help_text)
+
+
+if __name__ == '__main__':
+    try:
+        main(sys.argv[1] if len(sys.argv) > 1 else 'help', sys.argv[2:])
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(e.returncode)
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(e))

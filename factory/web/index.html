@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fxtive Agentic Factory</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
+<body>
+<aside id="left">
+<div class="brand"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#125944"/><path d="M8 11 16 7H30L22 11ZM8 15H25L18 19H8ZM8 23H17L8 30Z" fill="#b9f4ad"/></svg><div>Fxtive<small>Agentic Factory</small></div></div>
+<label class="caption" for="projects">Projekti</label><select id="projects"></select>
+<button class="primary" id="new"><i data-i="plus"></i>Uusi keskustelu</button>
+<label class="search"><i data-i="search"></i><input id="find" placeholder="Hae keskusteluista" aria-label="Hae keskusteluista"></label>
+<div class="row"><span class="caption">Keskustelut</span><button id="archiveList">Arkisto</button></div>
+<div id="chats"></div>
+<button id="settings"><i data-i="settings"></i>Yhteydet ja tallennus</button>
+</aside>
+<main>
+<header><button id="menu" aria-label="Keskustelut"><i data-i="menu"></i></button><strong id="title">Uusi keskustelu</strong><button id="rename" title="Nimeä" aria-label="Nimeä"><i data-i="pen"></i></button>
+<button id="archive" title="Arkistoi tai palauta" aria-label="Arkistoi tai palauta"><i data-i="archive"></i></button>
+<button id="export" title="Lataa keskustelu" aria-label="Lataa keskustelu"><i data-i="download"></i></button>
+<span id="status">Paikallinen</span><button id="panel" title="Projektitiedostot" aria-label="Projektitiedostot"><i data-i="panel"></i></button></header>
+<div id="scroll">
+<div id="welcome">
+<svg class="art" viewBox="0 0 240 138" aria-hidden="true">
+<defs><pattern id="dot" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="1" fill="#b5cec3"/></pattern>
+<linearGradient id="top" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#f0ffd7"/><stop offset="1" stop-color="#9ce6b6"/></linearGradient>
+<g id="sheet"><path d="M-59 0 0-28 59 0 0 28Z" stroke="#22684f" stroke-linejoin="round"/><path d="M-59 0v7L0 35l59-28V0L0 28Z" fill="#398467" stroke="#22684f" stroke-linejoin="round"/></g></defs>
+<rect x="12" y="12" width="216" height="108" fill="url(#dot)"/>
+<g transform="translate(120 84)"><use href="#sheet" fill="#14543f"/><use href="#sheet" y="-20" fill="#6ec391"/><use href="#sheet" y="-40" fill="url(#top)"/>
+<g fill="none" stroke="#20694e" stroke-width="2.6" stroke-linejoin="round"><path d="M-17-40l12-6m-12 6 12 6M17-40 5-46m12 6L5-34M-6-31 6-49"/></g></g>
+<path d="M41 32v14m-7-7h14m143 49v14m-7-7h14" stroke="#397b59" stroke-width="2"/>
+</svg>
+<h1>Mitä rakennetaan?</h1><p id="subtitle"></p>
+<div class="ideas">
+<button data-start="Tutki valittuja tiedostoja. Miten projekti toimii ja mistä kehitys kannattaa aloittaa?"><i data-i="folder"></i>Tutki projektia</button>
+<button data-start="Suunnitellaan muutos yhdessä. Kysy ensin tarkentavat kysymykset ja ehdota hyväksymistestejä. Tavoitteeni on "><i data-i="plan"></i>Suunnittele</button>
+<button data-start="Katselmoi valitut tiedostot. Etsi virheet ja puuttuvat rajatestit. Perustele löydökset."><i data-i="check"></i>Katselmoi</button>
+</div></div>
+<div id="messages"></div></div>
+<section id="dock">
+<div id="busy" hidden>Odotetaan vastausta… <button id="stop">Keskeytä</button></div>
+<div class="composer">
+<button id="context" type="button">Kokoa konteksti</button><div id="files"></div>
+<textarea id="text" rows="3" placeholder="Kysy projektista tai kerro, mitä haluat tehdä…" aria-label="Viesti"></textarea>
+<div class="controls"><button id="attach" aria-label="Liitä tiedosto" title="Liitä tiedosto"><i data-i="clip"></i></button>
+<select id="model" aria-label="Malli"></select>
+<select id="mode" aria-label="Työtapa"><option value="talk">Keskustele</option><option value="edit">Ehdota muutosta</option><option value="note">Muistiinpano</option></select>
+<button id="limits" title="Konteksti ja kutsuraja">Rajat</button><button id="send" class="primary" title="Esikatsele ennen lähetystä" aria-label="Jatka"><i data-i="arrow"></i></button>
+</div></div><div class="foot" id="hint"></div></section>
+</main>
+<aside id="right">
+<div class="row"><b>Projektitiedostot</b><button id="refresh" title="Päivitä" aria-label="Päivitä"><i data-i="refresh"></i></button></div>
+<label class="search"><i data-i="search"></i><input id="filter" placeholder="Etsi tiedosto…" aria-label="Etsi tiedosto"></label>
+<div class="row"><span id="count"></span><button id="clear">Tyhjennä</button></div>
+<div id="tree"></div>
+<div class="checks"><div class="caption">Laadunvarmistus</div><button id="audit"><i data-i="check"></i>Tarkista projekti</button><small id="result">TypeScript ja vaatimukset</small></div>
+</aside>
+<button id="shade" hidden aria-label="Sulje paneeli"></button>
+<dialog id="modal"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Sulje">✕</button></div><div id="body"></div><div id="buttons"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body></html>

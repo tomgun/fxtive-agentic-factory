@@ -1,0 +1,159 @@
+import http from 'node:http'
+import fs from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { homedir, tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { spawn } from 'node:child_process'
+import { project, ensure } from './project.mjs'
+import { createEngine } from './commands.mjs'
+import { store } from './store.mjs'
+import { invoke, command, auth } from './provider.mjs'
+process.umask(0o077)
+const flags = process.argv.slice(2)
+const options = flags.filter((x) => x.startsWith('--'))
+ensure(
+  options.every(
+    (x) =>
+      x.startsWith('--theme=') ||
+      ['--codex', '--node-tests', '--edit', '--claude', '--vm', '--open'].includes(x),
+  ),
+  'Tuntematon valinta',
+)
+const projects = flags.filter((x) => !x.startsWith('--')).map(project)
+ensure(
+  projects.length && new Set(projects.map((p) => p.id)).size === projects.length,
+  'Anna vähintään yksi eri projektihakemisto.',
+)
+const allowNode = options.includes('--node-tests')
+const edit = options.includes('--edit'),
+  models = ['manual']
+if (options.includes('--claude')) models.push('fable', 'claude')
+if (options.includes('--codex')) models.push('codex')
+if (options.includes('--vm')) models.push('vm-fable', 'vm-claude', 'vm-codex')
+const dir = path.join(homedir(), '.fxtive')
+fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+const db = store(path.join(dir, 'factory.sqlite'))
+const root = fileURLToPath(new URL('.', import.meta.url))
+const pages = new Map(
+  ['index.html', 'app.js', 'style.css'].map((n) => [
+    '/' + n,
+    fs.readFileSync(path.join(root, 'web', n)),
+  ]),
+)
+const theme = options.find((x) => x.startsWith('--theme='))
+if (theme) {
+  const name = theme.slice(8)
+  ensure(
+    name.endsWith('.css') && fs.lstatSync(name).isFile() && fs.statSync(name).size <= 128000,
+    'Valitse tarkistettu .css-tiedosto',
+  )
+  pages.set(
+    '/style.css',
+    Buffer.concat([pages.get('/style.css'), Buffer.from('\n'), fs.readFileSync(name)]),
+  )
+}
+const key = randomBytes(32).toString('hex')
+const engine = createEngine({
+  projects,
+  db,
+  models,
+  edit,
+  allowNode,
+  invoke,
+  async authenticate() {
+    const d = fs.mkdtempSync(path.join(tmpdir(), 'fx-auth-'))
+    try {
+      await auth(d)
+      return { ok: true }
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true })
+    }
+  },
+  async audit(p, level) {
+    return JSON.parse(
+      await command(
+        process.env.FX_BIN,
+        ['audit', '--json', '--' + level, p.root],
+        '',
+        tmpdir(),
+        undefined,
+        60000,
+        8 << 20,
+        true,
+      ),
+    )
+  },
+})
+let origin
+const server = http.createServer(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  )
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  if ('http://' + req.headers.host !== origin) {
+    res.writeHead(403)
+    return res.end()
+  }
+  const page = req.url === '/' ? '/index.html' : req.url
+  if (req.method === 'GET' && pages.has(page)) {
+    res.setHeader(
+      'Content-Type',
+      { '/index.html': 'text/html', '/app.js': 'text/javascript', '/style.css': 'text/css' }[page] +
+        '; charset=utf-8',
+    )
+    return res.end(pages.get(page))
+  }
+  if (
+    req.method !== 'POST' ||
+    req.url !== '/api' ||
+    req.headers.origin !== origin ||
+    req.headers['x-fxtive'] !== key ||
+    req.headers['content-type'] !== 'application/json'
+  ) {
+    res.writeHead(403)
+    return res.end()
+  }
+  res.setHeader('Content-Type', 'application/json')
+  try {
+    let size = 0
+    const chunks = []
+    for await (const buf of req) {
+      size += buf.length
+      ensure(size < 650000, 'Liian suuri viesti')
+      chunks.push(buf)
+    }
+    res.end(JSON.stringify(await engine.execute(JSON.parse(Buffer.concat(chunks).toString()))))
+  } catch (e) {
+    res.writeHead(400)
+    res.end(JSON.stringify({ error: e.message }))
+  }
+})
+server.listen(0, '127.0.0.1', () => {
+  origin = 'http://127.0.0.1:' + server.address().port
+  const url = origin + '/#' + key
+  console.log(
+    'Fxtive Agentic Factory · 0.12.0\n' + url + '\nPidä osoite omana tietonasi. Lopeta Ctrl-C.',
+  )
+  if (options.includes('--open') && process.platform === 'darwin')
+    spawn('/usr/bin/open', [url], { stdio: 'ignore' }).on('error', () => {})
+})
+async function close() {
+  server.close()
+  await engine.close()
+  db.close()
+  process.exit(0)
+}
+process.on('SIGINT', close)
+process.on('SIGTERM', close)
+process.on('exit', () => {
+  if (
+    process.env.FX_RUNTIME &&
+    path.resolve(process.env.FX_RUNTIME, 'factory') === path.resolve(root) &&
+    path.basename(process.env.FX_RUNTIME).startsWith('fxtive-')
+  )
+    fs.rmSync(process.env.FX_RUNTIME, { recursive: true, force: true })
+})

@@ -1,0 +1,8 @@
+{
+  "source": "index.html",
+  "digest": "82ec2fc1163c62f0b670e31fc6ae4b42a2f92a7e6264e65ad73183c22e010559",
+  "outputs": {
+    "01-desktop.png": "c7ab6d11a3b30e361e267574e06ae8868c252ce584050500cf7221d4c2b01f6d",
+    "02-mobile.png": "e9e7ca1cb2030dcd2a7ae5354f24fc708548a1138d48e46855c6200f9174e988"
+  }
+}

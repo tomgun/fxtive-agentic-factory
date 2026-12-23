@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "policy": {
+    "branches": 7,
+    "imports": 10,
+    "forbid": [["src/domain/", "src/ui/"]]
+  },
+  "requirements": [
+    {
+      "id": "PULSE-01",
+      "must": "Etäisyys 0–10 antaa 100 pistettä, 11–20 antaa 50 ja 21–50 antaa 0.",
+      "code": ["src/domain/score.ts"],
+      "fn": "score",
+      "test": "tests/score.json",
+      "docs": ["docs/rules.md"],
+      "min": 0,
+      "max": 50,
+      "ranges": [
+        [0, 10, 100],
+        [11, 20, 50],
+        [21, 50, 0]
+      ]
+    },
+    {
+      "id": "PULSE-02",
+      "must": "Kierros päättyy, kun osumia on vähintään viisi.",
+      "code": ["src/domain/finished.ts"],
+      "fn": "finished",
+      "test": "tests/finished.json",
+      "docs": ["docs/rules.md"],
+      "min": 0,
+      "max": 10,
+      "ranges": [
+        [0, 4, 0],
+        [5, 10, 1]
+      ]
+    },
+    {
+      "id": "PULSE-03",
+      "must": "Vain hyväksytystä osumasta saa positiiviset pisteet. Muutoin tulos on nolla.",
+      "code": ["src/domain/award.ts"],
+      "fn": "award",
+      "test": "tests/award.json",
+      "docs": ["docs/rules.md"],
+      "table": [
+        { "args": [-1, true], "expected": 0 },
+        { "args": [-1, false], "expected": 0 },
+        { "args": [0, true], "expected": 0 },
+        { "args": [0, false], "expected": 0 },
+        { "args": [50, true], "expected": 50 },
+        { "args": [50, false], "expected": 0 },
+        { "args": [100, true], "expected": 100 },
+        { "args": [100, false], "expected": 0 }
+      ],
+      "required": [
+        [0, true],
+        [50, true],
+        [50, false]
+      ]
+    }
+  ]
+}

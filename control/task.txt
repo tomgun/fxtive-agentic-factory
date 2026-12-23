@@ -1,0 +1,5 @@
+ROOM-2. Jo tunnistetun, huoneessa olevan pelaajan paluu antaa päätöksen
+resume myös täydessä ja lukitussa huoneessa. Muu logiikka säilyy.
+Säilytä tyyppirajapinta. Lisää vähintään kolme erottavaa tapausta tiedoston
+tests/rooms.json loppuun (vapaa, täysi ja lukittu huone). Muuta speksin
+ensimmäisessä säännössä vain sana duplicate sanaksi resume.

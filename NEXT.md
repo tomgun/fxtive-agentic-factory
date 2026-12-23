@@ -24,7 +24,7 @@ Kaikki on commitoitu paikallisesti, mitään ei ole pushattu. Yksityiskohdat ova
 - **E4 agenttitekijän vastaanottopää:** ehdotus voi luoda toteutustiedoston (FX-EDIT-04). `/workcopy KANSIO` tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja (FX-EDIT-08). `/candidate KANSIO [VAATIMUS…]` tuo kopion muutokset ehdotuksiksi (FX-EDIT-05): enintään 64 muutosta, toteutustiedoston poisto on kumottavissa. Olemassa oleva testi muuttuu vain nimetyn vaatimuksen osalta omana, ensin hyväksyttävänä ehdotuksenaan, jonka pitää epäonnistua nykyisellä koodilla (FX-EDIT-06). Nimetty uusi vaatimus saa tuoda omat testitiedostonsa ja vain laajentaa profiilia (FX-EDIT-07). Sama selaimessa painikkeessa Tekijän työkopio.
 - **C5 tilannenäkymä:** `/status` ja selaimen Tilanne (FX-CMD-09).
 
-Viimeisin ajo 24.12.2026: `./dev quick` (52 Node-testiä), `python3 -m unittest discover -s checks` (44 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
+Viimeisin ajo 24.12.2026: `./dev quick` (53 Node-testiä), `python3 -m unittest discover -s checks` (44 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 
 Kokeiltu oikealla ohjelmalla pelin kopioilla ilman mallikutsuja: RETKI-2:n muutos ja uusi RETKI-3 omalla testitiedostollaan oikeassa järjestyksessä, väärä tai puuttuva vaatimuksen nimi hylättiin, kansiot päätyivät identtisiksi.
 
@@ -32,9 +32,9 @@ Riskit ja rajat:
 
 - Tilitarkistus nojaa Claude Coden `auth status` -kenttiin `orgName` ja `configDirectory`.
 - A3: toinen prosessi ei erota käynnissä olevaa kutsua kadonneesta ja voi aloittaa samaan keskusteluun toisen kutsun. Operaattorin valinta on auki.
-- Tuonti ei tuo kuvia tai muita binääritiedostoja eikä tiedostoja, joita Fxtive ei lue. Ne jäävät pois ilmoittamatta.
+- Tuonti ei tuo kuvia tai muita binääritiedostoja. Uusien ohitettujen tiedostojen määrä näkyy tuontiviestissä, nimet eivät.
 - Mallin yhden vuoron ehdotus ei voi muuttaa testejä. Heikkoa alkuperäistä testiä sääntö ei huomaa, koska kohdeprojekteille ei ajeta mutaatiotestejä.
-- Ei omaa testiä: uuden profiilin testien suorituslupa (`--node-tests`) hyväksymisehdon tarkistuksessa, selaimen koodimerkinnät, poiston näyttö käyttöliittymissä.
+- Ei omaa testiä: selaimen koodimerkinnät ja poiston näyttö käyttöliittymissä.
 - `/workcopy`- ja poistotestit kirjoitettiin yhdessä toteutuksen kanssa, ei testi edellä.
 - `/status` muistaa viimeisimmän testiajon vain prosessin ajan.
 - Myös vanha VM-polku (control/guest.py) ajaa mallin yhdellä vuorolla ilman työkaluja.
@@ -55,7 +55,7 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 **Operaattorin linjaukset:** vain Claude Kipinä Softwaren Team-tilauksella tilaukseen kuuluvan käytön rajoissa, ei API-avainta. Agenttia ei ajeta isäntäkoneella, vain Isolagentissa, joka asennetaan myöhemmin. D12:n neljä linjausta (testimuutossääntö, aikaraja ja vuorokatto, rajattu verkko, testien ajo vieraassa) on hyväksytty 24.12.2026.
 
 1. Vieraan tehtäväsopimus Isolagentia varten (E4 askel 3): työkopio ja tehtävä vieraaseen, agentti monivaiheisena, työkopio takaisin `/candidate`-polkuun. Suunnittele ensin, toteuta kun Isolagent on asennettu.
-2. Ilman Isolagentia tehtävissä: vaatimuskohtainen testitulos ja keskustelujen liittäminen vaatimukseen tilannenäkymässä (C5); tuonnin ohittamien tiedostojen ilmoitus; puuttuvat testit yllä listatuille kohdille.
+2. Ilman Isolagentia tehtävissä: vaatimuskohtainen testitulos ja keskustelujen liittäminen vaatimukseen tilannenäkymässä (C5); puuttuvat testit yllä listatuille kohdille.
 3. Kysy operaattorilta A3:n avoimet valinnat ennen niiden toteutusta.
 4. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
 

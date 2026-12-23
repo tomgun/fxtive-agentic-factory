@@ -173,6 +173,7 @@ test('a change set from another working copy enters the same verify and approval
   const { id, rev } = await run('new')
   const taken = await run('candidate', { id, rev, dir: copy })
   const d = taken.body.at(-1).batch
+  assert.match(taken.body.at(-1).text, /on 1 uutta tiedostoa, joita Fxtive ei lue/)
   assert.deepEqual(d.changes.map((f) => [f.name, f.created === true]), [['example.js', false], ['lib/extra.js', true]])
   assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 42')
   const accept = { id, index: 0, digest: d.id }
@@ -391,4 +392,17 @@ test('a work copy may remove an implementation file with undo and bring a larger
   assert.equal(chat.body.at(-1).batch.changes.length, 20)
   for (let i = 20; i < 65; i++) fs.writeFileSync(path.join(copy, 'part' + i + '.js'), 'export {}\n')
   await assert.rejects(take(), /1–64/)
+})
+test('tests added by a work copy never run without the explicit permission to run project code', async (t) => {
+  const { run, home, p } = setup(t, { history: true, edit: true })
+  const copy = path.join(home, 'copy')
+  fs.cpSync(p.root, copy, { recursive: true })
+  const marker = path.join(home, 'ran')
+  fs.writeFileSync(path.join(copy, 'bonus.test.mjs'), `import fs from 'node:fs';fs.writeFileSync(${JSON.stringify(marker)},'x')\n`)
+  fs.writeFileSync(path.join(copy, 'fxtive.tests.json'), JSON.stringify({ schema: 1, node: ['bonus.test.mjs'], requirements: { 'REQ-3': ['bonus.test.mjs'] } }))
+  const { id, rev } = await run('new')
+  const taken = await run('candidate', { id, rev, dir: copy, changes: ['REQ-3'] })
+  assert.deepEqual(taken.body[0].batch.changes.map((f) => f.name), ['bonus.test.mjs', 'fxtive.tests.json'])
+  await assert.rejects(run('verify', { id, index: 0, rev: taken.rev }), /--node-tests/)
+  assert.equal(fs.existsSync(marker), false)
 })

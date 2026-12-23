@@ -889,7 +889,7 @@
     },
     {
       "id": "FX-EDIT-05",
-      "must": "Toisen työkopion muutokset tuodaan samaksi muutosjoukoksi kuin mallin ehdotus: mitään ei kirjoiteta ennen tarkistusta ja hyväksyntää, suojatun tiedoston muutos tai poisto hylkää koko tuonnin, ja hyväksytty tulos vastaa työkopiota täsmälleen. Toteutustiedoston poisto on kumottavissa, ja tuonti on rajattu 64 muutokseen.",
+      "must": "Toisen työkopion muutokset tuodaan samaksi muutosjoukoksi kuin mallin ehdotus: mitään ei kirjoiteta ennen tarkistusta ja hyväksyntää, suojatun tiedoston muutos tai poisto hylkää koko tuonnin, ja hyväksytty tulos vastaa työkopiota täsmälleen. Toteutustiedoston poisto on kumottavissa, ja tuonti on rajattu 64 muutokseen. Työkopion uudet tiedostot, joita Fxtive ei lue, ilmoitetaan lukumääränä.",
       "files": [
         "factory/batch.mjs",
         "factory/commands.mjs"
@@ -920,6 +920,13 @@
           "before": "edits.length <= (wide ? 64 : 16)",
           "after": "edits.length <= (wide ? 640 : 16)",
           "test": "factory/tests/commands.mjs#a work copy may remove an implementation file with undo and bring a larger bounded set, never remove a protected file"
+        },
+        {
+          "id": "M-SKIPPED",
+          "file": "factory/batch.mjs",
+          "before": "skipped: Math.max(0, theirs.other - mine.other),",
+          "after": "skipped: 0,",
+          "test": "factory/tests/commands.mjs#a change set from another working copy enters the same verify and approval path, protected files rejected"
         }
       ]
     },
@@ -961,7 +968,7 @@
     },
     {
       "id": "FX-EDIT-07",
-      "must": "Työkopion tuonti saa lisätä uuden testitiedoston ja laajentaa testiprofiilia vain operaattorin nimeämälle vaatimukselle. Profiilista ei voi poistaa testiä tai linkkiä, vähimmäismäärää ei voi laskea, eikä olemassa olevaa testiä voi linkittää uuteen vaatimukseen.",
+      "must": "Työkopion tuonti saa lisätä uuden testitiedoston ja laajentaa testiprofiilia vain operaattorin nimeämälle vaatimukselle. Profiilista ei voi poistaa testiä tai linkkiä, vähimmäismäärää ei voi laskea, eikä olemassa olevaa testiä voi linkittää uuteen vaatimukseen. Tuodun profiilin testejä ei ajeta ilman suorituslupaa.",
       "files": [
         "factory/verify.mjs",
         "factory/batch.mjs",
@@ -969,7 +976,8 @@
         "factory/workflow.mjs"
       ],
       "tests": [
-        "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks"
+        "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks",
+        "factory/tests/commands.mjs#tests added by a work copy never run without the explicit permission to run project code"
       ],
       "mutations": [
         {
@@ -992,6 +1000,13 @@
           "before": ": same(names, before)),",
           "after": ": true),",
           "test": "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks"
+        },
+        {
+          "id": "M-PERMIT",
+          "file": "factory/verify.mjs",
+          "before": "    ensure(!next.node.length || allowNode, 'Projektin Node-testit tarvitsevat --node-tests-valinnan.')\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#tests added by a work copy never run without the explicit permission to run project code"
         }
       ]
     },

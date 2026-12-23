@@ -200,13 +200,24 @@ export function createEngine({
       const cfg = profile(p),
         ids = a.changes || []
       const open = widened(cfg, profile(copy), ids, new Set(list(p).files))
-      const { acceptance, work } = fromCopy(p, copy, cfg.locked, ids.length ? [...open, configName] : [])
+      const { acceptance, work, skipped } = fromCopy(p, copy, cfg.locked, ids.length ? [...open, configName] : [])
       const add = (proposal, label) =>
         proposal &&
         c.body.push({
           role: 'assistant',
           model: 'työkopio',
-          text: label + ' työkopiosta ' + copy.name + ' · ' + proposal.changes.length + ' tiedostoa',
+          text:
+            label +
+            ' työkopiosta ' +
+            copy.name +
+            ' · ' +
+            proposal.changes.length +
+            ' tiedostoa' +
+            (skipped
+              ? '. Työkopiossa on ' +
+                skipped +
+                ' uutta tiedostoa, joita Fxtive ei lue (esimerkiksi kuvat). Ne eivät tule mukaan.'
+              : ''),
           at: Date.now(),
           batch: proposal,
           trail: [],

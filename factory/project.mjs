@@ -33,7 +33,8 @@ function safe(n) {
 }
 export function list(p) {
   const files = []
-  let visited = 0
+  let visited = 0,
+    other = 0
   function walk(dir, base, depth) {
     if (depth > 20 || visited >= 30000 || control(dir)) return
     let entries
@@ -48,10 +49,12 @@ export function list(p) {
       const k = base + d.name
       if (d.isDirectory()) walk(path.join(dir, d.name), k + '/', depth + 1)
       else if (d.isFile() && allowed.test(k)) files.push(k)
+      else if (d.isFile()) other++
     }
   }
   walk(p.root, '', 0)
-  return { files: files.sort(), limited: visited >= 30000 }
+  // other: files in readable folders that Fxtive does not read, such as images.
+  return { files: files.sort(), limited: visited >= 30000, other }
 }
 export function read(p, name) {
   ensure(

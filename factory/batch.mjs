@@ -57,6 +57,7 @@ export function fromCopy(p, copy, tests = [], open = []) {
   const accepts = (e) => open.includes(e.file)
   const [first, second] = [edits.filter(accepts), edits.filter((e) => !accepts(e))]
   return {
+    skipped: Math.max(0, theirs.other - mine.other),
     acceptance: first.length ? build(first, inputs, p, tests, open, true) : undefined,
     work: second.length ? build(second, inputs, p, tests, [], true) : undefined,
   }

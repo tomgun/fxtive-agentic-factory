@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, appendFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -178,6 +178,20 @@ try {
   await q('#projects').selectOption({ label: 'Lab' })
   await page.getByText('style.css', { exact: true }).waitFor()
   assert.equal(await q('article').count(), 0)
+  const work = join(home, 'labwork'),
+    labStyle = readFileSync(join(other, 'style.css'), 'utf8')
+  await click('#work')
+  await q('#workdir').fill(work)
+  await button('Tee työkopio')
+  await q('#notice').waitFor()
+  assert.match(await q('#notice').textContent(), /Työkopio tehty/)
+  assert.ok(readdirSync(work).includes('style.css') && !readdirSync(work).includes('.git'))
+  appendFileSync(join(work, 'style.css'), '\n.worker { color: teal }\n')
+  await button('Tuo muutokset')
+  await q('#modal').waitFor({ state: 'hidden' })
+  await page.getByText('Muutosjoukko työkopiosta labwork').waitFor()
+  await page.getByText('.worker { color: teal }').first().waitFor()
+  assert.equal(readFileSync(join(other, 'style.css'), 'utf8'), labStyle)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(300)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
@@ -202,7 +216,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, mobile',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, work copy, mobile',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

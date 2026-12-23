@@ -943,6 +943,48 @@ $('settings').onclick = () => {
       toast('Claude.ai-kirjautuminen löytyi: ' + account + '. Mallia ei kutsuttu.')
     })
 }
+// A worker edits a separate copy. Its changes come back as ordinary proposals to verify and approve.
+$('work').onclick = () => {
+  const dir = el('input'),
+    ids = el('input')
+  dir.id = 'workdir'
+  dir.placeholder = '/polku/työkopioon'
+  ids.id = 'workids'
+  ids.placeholder = 'Muutettavat vaatimukset, esimerkiksi RETKI-2'
+  dialog(
+    'Tekijän työkopio',
+    el(
+      'p',
+      'Työkopio sisältää projektin tiedostot ilman Git-tietoja ja yksityisiä tiedostoja. Tuonti ei kirjoita mitään: muutokset tulevat keskusteluun ehdotuksina, jotka testataan ja hyväksytään erikseen.',
+    ),
+    el('b', 'Kansion koko polku'),
+    dir,
+    el('b', 'Vaatimukset, joiden testit saavat muuttua'),
+    ids,
+    el(
+      'p',
+      'Jätä tyhjäksi, jos testit eivät muutu. Testimuutos tulee omaksi ehdotuksekseen, joka hyväksytään ensin.',
+    ),
+  )
+  action('Tee työkopio', async () => {
+    const made = await api('workcopy', { dir: dir.value.trim() })
+    toast('Työkopio tehty: ' + made.files + ' tiedostoa kansiossa ' + made.dir)
+  })
+  action(
+    'Tuo muutokset',
+    async () => {
+      const project = p.id
+      if (!c) c = await api('new')
+      const changes = ids.value.split(/[\s,]+/).filter(Boolean)
+      const chat = await api('candidate', { dir: dir.value.trim(), changes })
+      if (p.id !== project) return
+      close()
+      show(chat)
+      await refresh()
+    },
+    true,
+  )
+}
 $('audit').onclick = () => {
   dialog(
     'Paikallinen tarkistus',
@@ -1017,6 +1059,7 @@ async function init() {
   drawer()
   hint()
   conf = await api('init')
+  $('work').hidden = !conf.operations.includes('candidate')
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   for (const m of conf.models) $('model').add(option(m, names[m]))
   if (conf.models.includes('fable')) $('model').value = 'fable'

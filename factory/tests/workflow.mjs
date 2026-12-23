@@ -7,6 +7,7 @@ import { project, read, apply } from '../project.mjs'
 import { batch, commitBatch, visible, materialize } from '../batch.mjs'
 import { verify, profile } from '../verify.mjs'
 import { suggest, workFor, canWrite, stopReason } from '../workflow.mjs'
+import { prepare } from '../chat.mjs'
 
 const a = 'score.mjs',
   b = 'units.mjs',
@@ -248,4 +249,22 @@ test('context ranks importing tests, imports and direct importers above tests th
     ],
   )
   assert.deepEqual(run(Object.keys(sources).reverse()), r)
+})
+
+test('a message without attachments still tells the model which project files exist, names only and bounded', (t) => {
+  const { p, put } = fixture(t)
+  const ask = () => prepare(p, { body: [] }, { model: 'fable', files: [], text: 'jatka', mode: 'talk' })
+  const data = (w) => JSON.parse(w.prompt.slice(w.prompt.indexOf('{"project"')))
+  const small = ask()
+  assert.deepEqual(data(small).paths, [file, a, spec, b])
+  assert.equal(data(small).morePaths, 0)
+  assert.match(small.prompt, /paths lists project file names/)
+  assert.doesNotMatch(small.prompt, /multiplier=3/)
+  fs.mkdirSync(path.join(p.root, 'deep/er'), { recursive: true })
+  for (let i = 0; i < 300; i++) put('deep/er/module-with-a-long-name-' + i + '.mjs', '')
+  const large = data(ask())
+  assert.deepEqual(large.paths.slice(0, 4), [file, a, spec, b])
+  assert.ok(Buffer.byteLength(JSON.stringify(large.paths)) <= 1500)
+  assert.equal(large.paths.length + large.morePaths, 304)
+  assert.ok(large.morePaths > 200)
 })

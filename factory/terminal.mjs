@@ -93,6 +93,7 @@ async function main() {
   }
   const report = (r) => {
     say(r.missing ? 'Testiprofiili puuttuu' : r.ok ? 'Testit läpi' : 'Testit epäonnistuivat')
+    if (r.missing) say('Lisää projektin juureen fxtive.tests.json, esimerkiksi {"schema":1,"node":["tests/esimerkki.test.mjs"]}')
     for (const s of r.stages) say(s.name, s.ok ? 'OK' : 'Hylätty', s.count, s.detail)
   }
   const send = async (text, mode, repair) => {

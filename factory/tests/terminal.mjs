@@ -104,6 +104,7 @@ test('terminal approval is explicit and undo restores original content', (t) => 
   const start = '/add source.js\n/edit adjust\n' + patch + '\n.\n/verify 2\n/apply 2\n'
   const declined = run(start + 'ei', flags)
   assert.match(declined, /Testiprofiili puuttuu/)
+  assert.match(declined, /Lisää projektin juureen fxtive\.tests\.json, esimerkiksi \{"schema":1,"node":\[/)
   assert.equal(fs.readFileSync(file, 'utf8'), 'export const score = 2')
   const approved = run(start + 'kyllä\n/undo 2\nkyllä', flags)
   assert.equal(approved.match(/Tallennettu\./g)?.length, 2)

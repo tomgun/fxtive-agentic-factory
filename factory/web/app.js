@@ -422,7 +422,9 @@ function message(m, index) {
   for (const [j, chunk] of text.split('```').entries()) {
     if (j % 2) content.append(el('pre', chunk.replace(/^\w*\n/, '')))
     else
-      for (const [i, t] of chunk.split('**').entries()) content.append(el(i % 2 ? 'strong' : 'span', t))
+      for (const [i, bold] of chunk.split('**').entries())
+        for (const [k, t] of bold.split('`').entries())
+          if (t) content.append(el(k % 2 ? 'code' : i % 2 ? 'strong' : 'span', t))
   }
   a.append(content)
   if (m.usage) {
@@ -955,7 +957,7 @@ $('audit').onclick = () => {
         el(
           'p',
           r.missing
-            ? 'Lisää projektin juureen fxtive.tests.json. Katso aloitusohje.'
+            ? 'Lisää projektin juureen fxtive.tests.json, esimerkiksi {"schema":1,"node":["tests/esimerkki.test.mjs"]}. Katso aloitusohje.'
             : 'Tarkistettu projektin nykyinen sisältö.',
         ),
       )

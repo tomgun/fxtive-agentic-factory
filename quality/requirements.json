@@ -727,7 +727,7 @@
     },
     {
       "id": "FX-CLI-02",
-      "must": "Päätteen käyttäjä hyväksyy kirjoituksen erikseen ja voi kumota hyväksytyn muutoksen.",
+      "must": "Päätteen käyttäjä hyväksyy kirjoituksen erikseen ja voi kumota hyväksytyn muutoksen. Puuttuvasta testiprofiilista näytetään esimerkki sen sisällöstä.",
       "files": [
         "factory/terminal.mjs"
       ],
@@ -740,6 +740,13 @@
           "file": "factory/terminal.mjs",
           "before": "kirjoittamalla kyllä > ')) === 'kyllä'",
           "after": "kirjoittamalla kyllä > ')) !== 'kyllä'",
+          "test": "factory/tests/terminal.mjs#terminal approval is explicit and undo restores original content"
+        },
+        {
+          "id": "M-HINT",
+          "file": "factory/terminal.mjs",
+          "before": "if (r.missing) say(",
+          "after": "if (!r.missing) say(",
           "test": "factory/tests/terminal.mjs#terminal approval is explicit and undo restores original content"
         }
       ]
@@ -807,6 +814,32 @@
           "before": "for k in ('browser', 'docker') if old.get(k) != new.get(k)]",
           "after": "for k in ('browser', 'docker') if k in new and old.get(k) != new.get(k)]",
           "test": "factory/tests/maintainer.mjs#dev history compares two reports and flags removed evidence and a changed measurement set"
+        }
+      ]
+    },
+    {
+      "id": "FX-CTX-05",
+      "must": "Mallin syöte sisältää projektin tiedostonimet ilman sisältöä myös liitteettömässä viestissä, matalimmat polut ensin ja enintään 1500 tavua. Loput ilmoitetaan lukumääränä.",
+      "files": [
+        "factory/chat.mjs"
+      ],
+      "tests": [
+        "factory/tests/workflow.mjs#a message without attachments still tells the model which project files exist, names only and bounded"
+      ],
+      "mutations": [
+        {
+          "id": "M-OUTLINE",
+          "file": "factory/chat.mjs",
+          "before": "if (bytes > 1500) break",
+          "after": "if (bytes > 3000) break",
+          "test": "factory/tests/workflow.mjs#a message without attachments still tells the model which project files exist, names only and bounded"
+        },
+        {
+          "id": "M-SHALLOW",
+          "file": "factory/chat.mjs",
+          "before": "depth(x) - depth(y) || ",
+          "after": "",
+          "test": "factory/tests/workflow.mjs#a message without attachments still tells the model which project files exist, names only and bounded"
         }
       ]
     }

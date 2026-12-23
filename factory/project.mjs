@@ -75,6 +75,25 @@ export function read(p, name) {
   ensure(Buffer.from(text).equals(buf), 'Tarvitaan UTF-8-teksti')
   return { name, text, digest: hash(text), mode: s.mode & 0o777 }
 }
+// Path of a new project file. Nothing may exist there and no link may lead to it.
+export function absent(p, name) {
+  ensure(
+    typeof name === 'string' && allowed.test(name) && name.split('/').every(safe),
+    'Tiedostoa ei voi luoda',
+  )
+  const file = path.join(p.root, name)
+  let dir = path.dirname(file)
+  while (!fs.lstatSync(dir, { throwIfNoEntry: false })) dir = path.dirname(dir)
+  ensure(
+    (dir === p.root || dir.startsWith(p.root + '/')) &&
+      fs.realpathSync(dir) === dir &&
+      fs.lstatSync(dir).isDirectory(),
+    'Linkkejä ei seurata',
+  )
+  for (let d = dir; d !== p.root; d = path.dirname(d)) ensure(!control(d))
+  ensure(!fs.lstatSync(file, { throwIfNoEntry: false }), 'Tiedosto on jo olemassa: ' + name)
+  return file
+}
 export function change(reply, files) {
   const parts = reply.split('~~~fxtive\n')
   if (parts.length !== 2) return
@@ -107,6 +126,25 @@ export function change(reply, files) {
   }
 }
 export function apply(p, patch, undo = false) {
+  // A created file is removed only while it still holds exactly what was written.
+  if (patch.created || patch.removed) {
+    if (Boolean(patch.created) === undo) {
+      const src = read(p, patch.name)
+      ensure(
+        src.digest === (undo ? patch.result : patch.original),
+        'Tiedosto on muuttunut. Tee uusi ehdotus.',
+      )
+      fs.rmSync(path.join(p.root, src.name))
+      return src.text
+    }
+    const text = patch.created ? patch.after : patch.old
+    ensure(hash(text) === (patch.created ? patch.result : patch.original), 'Sisältö ei täsmää')
+    const file = absent(p, patch.name)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, text, { flag: 'wx', mode: 0o644 })
+    fs.chmodSync(file, 0o644)
+    return ''
+  }
   const src = read(p, patch.name)
   ensure(
     src.digest === (undo ? patch.result : patch.original),

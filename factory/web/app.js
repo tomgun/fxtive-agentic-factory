@@ -451,7 +451,7 @@ function message(m, index) {
       d.changes.flatMap((f) =>
         f.parts
           .map((e) => [
-            el('b', f.name + ' · rivi ' + e.line),
+            el('b', f.name + (f.created ? ' · uusi tiedosto' : ' · rivi ' + e.line)),
             el('pre', (d.applied ? e.after : e.before) || '(tyhjä)', 'minus'),
             el('pre', (d.applied ? e.before : e.after) || '(poista)', 'plus'),
           ])

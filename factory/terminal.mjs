@@ -266,7 +266,14 @@ async function main() {
           ensure(undo || m.report?.ok || m.report?.missing, 'Testaa ensin /verify N.')
           for (const f of d.changes)
             for (const e of f.parts)
-              say(f.name, e.line, '\n−', undo ? e.after : e.before, '\n+', undo ? e.before : e.after)
+              say(
+                f.name,
+                f.created ? (undo ? 'poistetaan' : 'uusi tiedosto') : e.line,
+                '\n−',
+                undo ? e.after : e.before,
+                '\n+',
+                undo ? e.before : e.after,
+              )
           if (!undo && m.report?.missing) say('Testiprofiili puuttuu. Kirjoitat ilman testejä.')
           if ((await ask((undo ? 'Kumoa' : 'Tallenna') + ' kirjoittamalla kyllä > ')) === 'kyllä') {
             chat = await api(op.slice(1), { index, digest: d.id, untested: m.report?.missing === true })

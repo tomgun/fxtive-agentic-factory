@@ -129,6 +129,8 @@ Suorita yksi komento kerrallaan. Selain ja pääte jakavat saman absoluuttisen p
 
 Syöte näytetään ennen jokaista suoraa mallikutsua. Kirjoita kyllä vain, jos haluat lähettää sen. Vaihtaessa mallia oletushistoriasta siirtyvät vain kiinnitetyt viestit. Fxtive laskee CLI-käynnistyksiä. Oletus on neljä keskustelua kohti. Codex-käynnistys voi sisältää useita sisäisiä vaiheita. Se ei ole tarkka laskutusraja.
 
+Muutosehdotus voi korvata tekstiä valituissa toteutustiedostoissa ja luoda uusia toteutustiedostoja. Testejä, testiprofiilia ja package.jsonia se ei voi muuttaa eikä luoda. Kumoaminen poistaa luodun tiedoston vain, jos et ole muuttanut sitä.
+
 Fable-sovitin käyttää Claude Codea ilman omia työkaluja yhdellä vuorolla. Suora Codex-sovitin edellyttää ChatGPT-tilan tunnistamista komennon codex login status englanninkielisestä tuloksesta. Se käyttää väliaikaista työkansiota, read-only-tilaa, --ephemeral- ja --ignore-user-config-valintoja sekä pyytää komentotyökalun ja verkkohaun pois käytöstä. Jos CLI on liian vanha tai tunnistaminen epäonnistuu, päivitä se tai käytä /model manual. Tarkista mahdolliset API-avain- ja kotihakemistoylikirjoitukset. Epäonnistunutta kutsua ei uusita automaattisesti eikä siirretä toiselle maksutavalle.
 
 Valinnainen --node-tests sallii projektikoodin ja ehdotetun koodin suorituksen ennen kirjoitusta. Käytä sitä vain luotettavassa projektissa tarkastettuasi muutokset. Paikallinen työtila ei takaa eristystä. Tuotantoprojektin käyttäminen ei edellytä Isolagentia. Fxtiven oma lähdekansio pysyy rajattuna ulos tuotantoprojekteista.

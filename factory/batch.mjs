@@ -1,4 +1,4 @@
-import { read, hash, ensure, apply } from './project.mjs'
+import { read, absent, hash, ensure, apply } from './project.mjs'
 export function isLocked(name, tests = []) {
   return (
     tests.includes(name) ||
@@ -16,6 +16,24 @@ export function batch(reply, inputs, p, tests = []) {
   const groups = new Map()
   for (const e of edits) {
     const { file, before, after } = e
+    if (Object.hasOwn(e, 'create')) {
+      const text = e.create
+      ensure(
+        before === undefined &&
+          after === undefined &&
+          !groups.has(file) &&
+          !isLocked(file, tests) &&
+          typeof text === 'string' &&
+          text.trim() &&
+          !text.includes('\0') &&
+          text.isWellFormed() &&
+          Buffer.byteLength(text) <= 128000,
+        'Uusi tiedosto ei kelpaa.',
+      )
+      absent(p, file)
+      groups.set(file, { text })
+      continue
+    }
     const input = inputs.find((f) => f.name === file)
     ensure(input && !isLocked(file, tests), 'Muutos ei kohdistu valittuun toteutustiedostoon.')
     ensure(
@@ -42,7 +60,12 @@ export function batch(reply, inputs, p, tests = []) {
     parts.push({ index, before, after, line: src.text.slice(0, index).split('\n').length })
   }
   const changes = []
-  for (const [name, { src, parts }] of groups) {
+  for (const [name, { src, parts, text }] of groups) {
+    if (!src) {
+      const part = { index: 0, before: '', after: text, line: 1 }
+      changes.push({ name, created: true, original: null, result: hash(text), parts: [part] })
+      continue
+    }
     let next = src.text,
       limit = next.length
     parts.sort((a, b) => b.index - a.index)
@@ -62,6 +85,19 @@ export function batch(reply, inputs, p, tests = []) {
 }
 export function materialize(p, d, undo = false) {
   return d.changes.map((f) => {
+    if (f.created) {
+      const base = { name: f.name, before: '', old: '' }
+      if (!undo) {
+        absent(p, f.name)
+        const after = f.parts[0].after
+        ensure(hash(after) === f.result, 'Sisältö ei täsmää')
+        return { ...base, created: true, original: null, result: f.result, after }
+      }
+      const now = read(p, f.name)
+      ensure(now.digest === f.result, 'Tiedosto on muuttunut: ' + f.name)
+      const gone = { removed: true, original: now.digest, result: null, after: '' }
+      return { ...base, ...gone, before: now.text, old: now.text }
+    }
     const src = read(p, f.name)
     ensure(src.digest === (undo ? f.result : f.original), 'Tiedosto on muuttunut: ' + f.name)
     let after = src.text

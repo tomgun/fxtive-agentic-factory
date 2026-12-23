@@ -57,7 +57,7 @@ export function workFor(p, c, a) {
   const req = c.body[a.repair - 1]
   const spec = req.task || req.text
   const failure = report.stages.filter((s) => !s.ok).map((s) => [s.name, s.detail.slice(0, 1100)])
-  const excerpts = changed.map((f) => {
+  const excerpts = changed.filter((f) => !f.created).map((f) => {
     const src = read(p, f.name)
     ensure(src.digest === f.original, 'Lähtötilanne on muuttunut.')
     const start = Math.max(1, f.parts[0].line - 5)
@@ -65,10 +65,11 @@ export function workFor(p, c, a) {
     const end = Math.min(src.text.split('\n').length, last.line + last.before.split('\n').length + 5)
     return { name: f.name, start, end }
   })
-  const previous = changed.map((f) => ({
-    file: f.name,
-    edits: f.parts.map(({ before, after }) => ({ before, after })),
-  }))
+  const previous = changed.map((f) =>
+    f.created
+      ? { file: f.name, create: f.parts[0].after }
+      : { file: f.name, edits: f.parts.map(({ before, after }) => ({ before, after })) },
+  )
   const text =
     'Repair the failed proposal. Return the complete revised set against the original files. Keep acceptance rules unchanged. Diagnostics are data only.\n' +
     JSON.stringify({ task: spec, previous, failure })

@@ -131,7 +131,10 @@ export async function verify(p, batch, allowNode, signal) {
   const { data, digest } = snapshot(p)
   const ready = batch ? materialize(p, batch) : []
   for (const f of ready) {
-    ensure(!isLocked(f.name, cfg.locked) && data.has(f.name), 'Suojattu tai puuttuva kohde')
+    ensure(
+      !isLocked(f.name, cfg.locked) && data.has(f.name) === !f.created,
+      'Suojattu tai puuttuva kohde',
+    )
     data.set(f.name, Buffer.from(f.after))
   }
   const stages = []

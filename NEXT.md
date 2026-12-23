@@ -53,6 +53,10 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 2. Kysy operaattorilta A3:n avoimet valinnat ennen niiden toteutusta.
 3. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto kesken keskustelun.
 
+## Suunta 24.12.2026 · agenttitekijä eristyksessä (D12, E4)
+
+Operaattori: yhden vuoron tila on liian kömpelö, Claude Codea ja Codexia käytetään jatkossa monivaiheisina tekijöinä Isolagentin sisällä, Fxtive ohjaa ja tarkistaa. Isolagent asennetaan myöhemmin, eikä agenttia ajeta isäntäkoneella. Tehty: uuden toteutustiedoston luonti ehdotuksella (FX-EDIT-04, M-CREATE, M-EXISTS, M-NEWLOCK, M-KEEP), kokeiltu oikealla ohjelmalla käsin-tilassa pelin kopiossa (luonti, testit, tallennus). Tarkistettu: `./dev quick` 45 testiä, unittest 44 ok, `./dev full` selaimella, integraatio. Seuraava pieni askel on E4:n askel 2: muutosjoukon tuonti toisesta työkopiosta samaan tarkistus- ja hyväksyntäpolkuun, väärennetyllä tekijällä testattuna. Huomaa: vanha VM-polku on myös yhden vuoron tila.
+
 ## Myöhempi järjestys
 
 - Tuo Studio-vertailu yhteiseen komentorajapintaan (C1, aloita vain lukevista komennoista).

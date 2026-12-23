@@ -32,7 +32,7 @@ Käyttäjällä on Claude- ja ChatGPT-tilaukset ja tavoitteena on välttää tar
 
 ## D08 · Muutosten hyväksyminen — toteutus
 
-Mallin ehdotus rajataan valittuihin olemassa oleviin tiedostoihin, jotta epäselvä korvaus voidaan hylätä ennen kirjoitusta. Monen tiedoston muutos tarkistetaan yhdessä. Testitulos sidotaan projektin tilaan ja ehdotukseen. Testien puuttuminen on erillinen näkyvä poikkeus, epäonnistunut tarkistus estää hyväksynnän. Palautus voi epäonnistua kaatumisen tai muun kirjoittajan vuoksi. Käytä Git-tarkistuspistettä. Arvioi erillisen työpuun ja palautuslokin tarve ennen laajempia automaattisia muutoksia.
+Mallin ehdotus rajataan valittuihin olemassa oleviin tiedostoihin, jotta epäselvä korvaus voidaan hylätä ennen kirjoitusta. Poikkeus 24.12.2026 (FX-EDIT-04): ehdotus voi luoda uuden toteutustiedoston, koska pilotissa jokainen uusi moduuli piti tehdä käsin työkalun ulkopuolella. Luonti ei korvaa olemassa olevaa tiedostoa, ei seuraa linkkejä, ei koske testi- tai asetuspolkuihin, ja kumoaminen poistaa tiedoston vain, jos sen sisältö on yhä täsmälleen kirjoitettu. Testien luonti jää käyttäjälle, jotta ehdotus ei voi itse määritellä hyväksymisehtoaan. Monen tiedoston muutos tarkistetaan yhdessä. Testitulos sidotaan projektin tilaan ja ehdotukseen. Testien puuttuminen on erillinen näkyvä poikkeus, epäonnistunut tarkistus estää hyväksynnän. Palautus voi epäonnistua kaatumisen tai muun kirjoittajan vuoksi. Käytä Git-tarkistuspistettä. Arvioi erillisen työpuun ja palautuslokin tarve ennen laajempia automaattisia muutoksia.
 
 ## D09 · Historia ja useat koneet — toteutus ja avoin valinta
 
@@ -45,3 +45,13 @@ Ulkoasua, 3D-mallia ja käyttötuntumaa ei ratkaista yksikkötesteillä. Sama te
 ## D11 · Fxtiven oma kehitys — linja
 
 Ylläpitäjä tarvitsee oikeuden kehittää ohjainta suoraan Fablella tai Codexilla. Tuotantoprojektin työntekijä ei saa samalla oikeutta muuttaa omia sääntöjään. Siksi ./dev-istunnot ovat erillään fxtive chat- ja serve-kohteista. Jaettu NEXT.md, Git-työpuu ja pienet testit tekevät mallinvaihdosta mahdollisen ilman koko keskustelua. Paikallinen tilannekuva säilyy ilman erillistä palvelinta. Nykyinen julkaisutarkistus on samassa repossa. Vahvemmin valvottua omakehitystä varten tarvitaan erikseen luotettu lähtötaso. Älä poista ohjainrepon kohderajausta tämän tavoitteen saavuttamiseksi.
+
+## D12 · Tekijät agentteina eristyksessä — suunta, ei vielä toteutettu
+
+Operaattorin linjaus 23.–24.12.2026 pilotin jälkeen: yhden vuoron ehdotustila on liian kömpelö varsinaiseen toteutustyöhön, ja alkuperäinen tavoite on, että Claude Code ja Codex hoitavat työn Issuesta PR:ään operaattorin koneella. Claude Codea ja Codexia käytetään siis jatkossa monivaiheisina tekijöinä, ja Fxtive pysyy ohjaajana ja riippumattomana tarkistajana: tehtävä, hyväksymisehdot, testit, hyväksyntä, historia ja kulutus. Omaa agenttia ei rakenneta nyt, koska tilauksiin kuuluva käyttö kulkee vain valmistajien omien CLI-ohjelmien kautta (D07) ja koska tiedostojen haku, muokkaus ja korjaussilmukka ovat valmistajien jatkuvasti parantamaa osaa.
+
+Ehdoton rajaus: agentti ei toimi isäntäkoneella. Se ajetaan Isolagentin virtuaalikoneessa ilman SSH-avaimia, selainistuntoja, GitHub-tunnuksia tai pääsyä isännän työkopioon. Isolagentia ei ole vielä asennettu, joten agenttiajoa ei kokeilla ennen sitä.
+
+Havainto nykytilasta: myös vanha VM-polku (control/guest.py) ajaa mallin yhdellä vuorolla ilman työkaluja (`--tools '' --max-turns 1`, Codex read-only ilman komentotyökalua). Agenttityötä ei siis ole vielä missään polussa, ja vieras ei saa repoa lainkaan.
+
+Ehdotettu muoto, tarkennettava ennen toteutusta: isäntä vie tehtävän ja projektin tilannekuvan vieraaseen, agentti työskentelee siellä omassa kopiossaan, ja ulos tulee vain rajattu muutosjoukko. Isäntä käsittelee muutosjoukon epäluotettavana syötteenä samalla polulla kuin nykyisen ehdotuksen: polkurajat, suojatut testit, testikopio, hyväksyntä ja kumoaminen (D08). Yhden vuoron tila säilyy keskusteluun ja suunnitteluun. Avoimet kysymykset: agenttiajon kulutusraja ilman tavubudjettia, verkko-oikeudet vieraassa, testien lisääminen hallitusti ja se, saako agentti ajaa projektin testejä vieraassa ennen isännän tarkistusta.

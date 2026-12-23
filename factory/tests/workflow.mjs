@@ -268,3 +268,70 @@ test('a message without attachments still tells the model which project files ex
   assert.equal(large.paths.length + large.morePaths, 304)
   assert.ok(large.morePaths > 200)
 })
+
+const created = 'lib/bonus.mjs'
+const proposal = (p, ...edits) =>
+  batch(
+    '~~~fxtive\n' + JSON.stringify({ edits }) + '\n~~~',
+    [a, b].map((n) => read(p, n)),
+    p,
+    profile(p).locked,
+  )
+const withBonus = (p) =>
+  proposal(
+    p,
+    { file: created, create: 'export const bonus=1\n' },
+    { file: a, before: 'import {multiplier}', after: "import {bonus} from './lib/bonus.mjs'\nimport {multiplier}" },
+    { file: a, before: '2*', after: '(1+bonus)*' },
+  )
+test('a proposal creates a new implementation file that is verified, written without overwriting and removed on undo', async (t) => {
+  const { p } = fixture(t)
+  const at = (n) => path.join(p.root, n)
+  const before = fs.readFileSync(at(a), 'utf8')
+  const d = withBonus(p)
+  assert.deepEqual(d.changes.map((f) => [f.name, f.created === true]), [[created, true], [a, false]])
+  assert.equal((await verify(p, d, true)).ok, true)
+  assert.equal(fs.existsSync(at(created)), false)
+  materialize(p, d).forEach((f, i) => (d.changes[i].old = f.old))
+  commitBatch(p, d)
+  assert.equal(fs.readFileSync(at(created), 'utf8'), 'export const bonus=1\n')
+  assert.match(fs.readFileSync(at(a), 'utf8'), /\(1\+bonus\)\*multiplier/)
+  commitBatch(p, d, true)
+  assert.equal(fs.existsSync(at(created)), false)
+  assert.equal(fs.readFileSync(at(a), 'utf8'), before)
+  const failing = proposal(
+    p,
+    { file: created, create: 'export const bonus=2\n' },
+    { file: a, before: '2*', after: '4*' },
+  )
+  const report = await verify(p, failing, true)
+  assert.equal(report.ok, false)
+  const c = { body: [{ role: 'user', text: 'Task 31' }, { role: 'assistant', batch: failing, report }] }
+  const w = workFor(p, c, { ...args, repair: 1 })
+  assert.match(w.prompt, /"create\\":\\"export const bonus=2/)
+  assert.deepEqual(w.files.map((f) => f.name), [a])
+})
+test('creation never replaces or deletes a file the user wrote and stays inside unprotected project paths', (t) => {
+  const { p, put } = fixture(t)
+  const at = (n) => path.join(p.root, n)
+  const before = fs.readFileSync(at(a), 'utf8')
+  for (const name of [a, 'tests/new.mjs', 'new.test.mjs', 'package.json', '../out.mjs', '/tmp/out.mjs', '.hidden/x.mjs', 'x.bin', 'secret.mjs', 'node_modules/x.mjs'])
+    assert.throws(() => proposal(p, { file: name, create: 'export const x=1\n' }), name)
+  assert.throws(() => proposal(p, { file: created, create: ' \n' }))
+  assert.throws(() => proposal(p, { file: created, create: 'x\n' }, { file: created, create: 'y\n' }))
+  assert.throws(() => proposal(p, { file: created, create: 'x\n', before: 'x', after: 'y' }))
+  const raced = withBonus(p)
+  fs.mkdirSync(at('lib'))
+  put(created, 'mine\n')
+  assert.throws(() => commitBatch(p, raced), /olemassa/)
+  assert.equal(fs.readFileSync(at(created), 'utf8'), 'mine\n')
+  assert.equal(fs.readFileSync(at(a), 'utf8'), before)
+  fs.rmSync(at(created))
+  const d = withBonus(p)
+  materialize(p, d).forEach((f, i) => (d.changes[i].old = f.old))
+  commitBatch(p, d)
+  put(created, 'export const bonus=1\n// mine\n')
+  assert.throws(() => commitBatch(p, d, true), /muuttunut/)
+  assert.match(fs.readFileSync(at(created), 'utf8'), /mine/)
+  assert.match(fs.readFileSync(at(a), 'utf8'), /bonus/)
+})

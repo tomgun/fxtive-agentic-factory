@@ -178,6 +178,9 @@ try {
   await q('#projects').selectOption({ label: 'Lab' })
   await page.getByText('style.css', { exact: true }).waitFor()
   assert.equal(await q('article').count(), 0)
+  await click('#overview')
+  await page.getByText('Testejä ei ole ajettu tämän käynnistyksen aikana.').waitFor()
+  await click('#close')
   const work = join(home, 'labwork'),
     labStyle = readFileSync(join(other, 'style.css'), 'utf8')
   await click('#work')
@@ -216,7 +219,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, work copy, mobile',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, work copy, mobile',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

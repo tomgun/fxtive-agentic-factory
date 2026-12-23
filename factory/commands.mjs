@@ -1,11 +1,11 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
 import { project, list, read, ensure, hash } from './project.mjs'
-import { suggest, workFor, canWrite, stopReason } from './workflow.mjs'
-import { verify, profile, widened, configName, workCopy } from './verify.mjs'
+import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
+import { verify, profile, snapshot, widened, configName, workCopy } from './verify.mjs'
 import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
 
 export const protocol = 1
-const base = ['init', 'list', 'read', 'profile', 'context', 'verify']
+const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status']
 const history = [
   'get',
   'new',
@@ -67,7 +67,8 @@ export function createEngine({
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
-    pending = new Map()
+    pending = new Map(),
+    lastRun = new Map()
   let closed = false
   async function close() {
     closed = true
@@ -102,7 +103,18 @@ export function createEngine({
         files: [],
         ...a,
       })
-    if (a.op === 'verify' && !a.id) return verify(p, null, allowNode)
+    if (a.op === 'verify' && !a.id) {
+      const report = await verify(p, null, allowNode)
+      if (!report.missing) lastRun.set(p.id, report)
+      return report
+    }
+    if (a.op === 'status') {
+      const last = lastRun.get(p.id)
+      return {
+        ...overview(p),
+        last: last && { ok: last.ok, at: last.at, current: last.digest === snapshot(p).digest },
+      }
+    }
     if (a.op === 'list') return { chats: db ? db.list(p) : [], ...list(p) }
     if (a.op === 'find') return db.search(p, a.query)
     if (a.op === 'read') return read(p, a.name)

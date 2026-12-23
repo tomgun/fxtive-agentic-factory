@@ -31,6 +31,42 @@ export function suggest(p, c, a) {
   }
   return { picks, limited: names.limited, scanned: result.scanned, available: Math.max(0, available) }
 }
+// Read-only picture of the project: what is specified, what is tested and where the gaps are.
+export function overview(p) {
+  const cfg = profile(p),
+    heads = new Map()
+  // A heading under a specs folder wins over the same identifier in notes or guides.
+  const rank = (n) => (/(^|\/)specs?\//.test(n) ? 0 : 1)
+  const docs = list(p)
+    .files.filter((n) => n.endsWith('.md'))
+    .sort((x, y) => rank(x) - rank(y) || (x < y ? -1 : 1))
+  for (const name of docs.slice(0, 200)) {
+    let text
+    try {
+      text = read(p, name).text
+    } catch {
+      continue
+    }
+    for (const [, id, title] of text.matchAll(/^#{1,3} +([A-Z][A-Z0-9]*-\d+) *[·:–-] *(.+)$/gm))
+      if (!heads.has(id)) heads.set(id, { title: title.trim().slice(0, 120), spec: name })
+  }
+  const key = (id) => [id.replace(/-\d+$/, ''), Number(id.match(/\d+$/)[0])]
+  const ids = [...new Set([...Object.keys(cfg.requirements), ...heads.keys()])].sort((x, y) => {
+    const [a, m] = key(x),
+      [b, n] = key(y)
+    return a < b ? -1 : a > b ? 1 : m - n
+  })
+  const linked = new Set(Object.values(cfg.requirements).flat())
+  return {
+    requirements: ids.map((id) => ({
+      id,
+      ...heads.get(id),
+      tests: cfg.requirements[id] || [],
+      state: !heads.has(id) ? 'speksi puuttuu' : cfg.requirements[id] ? 'linkitetty' : 'ei testiä',
+    })),
+    loose: cfg.node.filter((n) => !linked.has(n)),
+  }
+}
 export function stopReason(report, trail = []) {
   if (!report || report.missing) return 'Testiprofiili puuttuu.'
   if (report.red)

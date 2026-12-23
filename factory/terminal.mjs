@@ -25,6 +25,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N] · /repair N · /apply N · /undo N · /quit
+/status näyttää vaatimukset, niiden testit ja puutteet.
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
 /candidate KANSIO [VAATIMUS…] tuo muutosjoukon toisesta työkopiosta. Mitään ei kirjoiteta ennen /apply-komentoa.
 Olemassa oleva testi saa muuttua vain nimetyn vaatimuksen osalta, ja testimuutos hyväksytään erikseen ensin.
@@ -242,6 +243,20 @@ async function main() {
         }
         if (op === '/edit' || op === '/note') {
           await send(arg, op.slice(1))
+          continue
+        }
+        if (op === '/status') {
+          const x = await api('status')
+          for (const r of x.requirements)
+            say(r.id, '·', r.state, '·', r.title || '(ei otsikkoa)', '·', r.tests.join(', ') || '(ei testejä)')
+          if (!x.requirements.length) say('Vaatimuksia ei löytynyt. Otsikoi speksi muodossa "# TUNNUS-1 · Nimi".')
+          if (x.loose.length) say('Testit ilman vaatimusta:', x.loose.join(', '))
+          say(
+            !x.last
+              ? 'Testejä ei ole ajettu tässä istunnossa. Aja /verify.'
+              : (x.last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') +
+                  (x.last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'),
+          )
           continue
         }
         if (op === '/workcopy') {

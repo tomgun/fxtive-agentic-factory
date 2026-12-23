@@ -943,6 +943,34 @@ $('settings').onclick = () => {
       toast('Claude.ai-kirjautuminen löytyi: ' + account + '. Mallia ei kutsuttu.')
     })
 }
+$('overview').onclick = async () => {
+  const x = await api('status')
+  dialog(
+    'Projektin tilanne',
+    ...x.requirements.flatMap((r) => [
+      el('b', r.id + ' · ' + (r.title || '(ei otsikkoa)')),
+      el(
+        'p',
+        r.state + ' · ' + (r.spec || 'ei speksiä') + ' · ' + (r.tests.join(', ') || 'ei testejä'),
+        r.state === 'linkitetty' ? '' : 'warning',
+      ),
+    ]),
+    el(
+      'p',
+      x.requirements.length
+        ? 'Linkit ovat tiedostossa fxtive.tests.json, kentässä requirements.'
+        : 'Vaatimuksia ei löytynyt. Otsikoi speksi muodossa "# TUNNUS-1 · Nimi".',
+    ),
+    ...(x.loose.length ? [el('p', 'Testit ilman vaatimusta: ' + x.loose.join(', '), 'warning')] : []),
+    el(
+      'p',
+      !x.last
+        ? 'Testejä ei ole ajettu tämän käynnistyksen aikana.'
+        : (x.last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') +
+            (x.last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'),
+    ),
+  )
+}
 // A worker edits a separate copy. Its changes come back as ordinary proposals to verify and approve.
 $('work').onclick = () => {
   const dir = el('input'),

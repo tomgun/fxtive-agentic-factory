@@ -35,6 +35,7 @@ test('commands default to local project reads without storage', async (t) => {
     'profile',
     'context',
     'verify',
+    'status',
   ])
   assert.deepEqual((await run('list')).files, ['example.js'])
   assert.equal((await run('context', { text: 'example.js' })).picks[0].name, 'example.js')
@@ -325,4 +326,34 @@ test('a work copy holds only the files Fxtive reads and its changes return throu
   assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 7')
   const reader = setup(t, { history: true })
   await assert.rejects(reader.run('workcopy', { dir: path.join(home, 'other') }), /estetty/)
+})
+test('status lists requirements with their spec, linked tests and gaps, and says whether the last test run still describes the project', async (t) => {
+  const { run, p } = setup(t, { allowNode: true })
+  const write = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(p.root, name)), { recursive: true })
+    fs.writeFileSync(path.join(p.root, name), text)
+  }
+  const pass = "import {test} from 'node:test';test('ok',()=>{})\n"
+  write('docs/specs/a.md', '# REQ-1 · Ensimmäinen sääntö\n\nteksti\n\n## REQ-10 · Kymmenes\n\n# REQ-2: Toinen\n')
+  write('docs/notes.md', '# REQ-1 · Kaksoiskappale\n\nRivin sisällä REQ-7 · ei otsikko\n')
+  write('one.test.mjs', pass)
+  write('loose.test.mjs', pass)
+  write('fxtive.tests.json', JSON.stringify({ schema: 1, node: ['one.test.mjs', 'loose.test.mjs'], requirements: { 'REQ-1': ['one.test.mjs'], 'REQ-3': ['one.test.mjs'] } }))
+  const before = await run('status')
+  assert.deepEqual(
+    before.requirements.map((r) => [r.id, r.title, r.spec, r.tests, r.state]),
+    [
+      ['REQ-1', 'Ensimmäinen sääntö', 'docs/specs/a.md', ['one.test.mjs'], 'linkitetty'],
+      ['REQ-2', 'Toinen', 'docs/specs/a.md', [], 'ei testiä'],
+      ['REQ-3', undefined, undefined, ['one.test.mjs'], 'speksi puuttuu'],
+      ['REQ-10', 'Kymmenes', 'docs/specs/a.md', [], 'ei testiä'],
+    ],
+  )
+  assert.deepEqual(before.loose, ['loose.test.mjs'])
+  assert.equal(before.last, undefined)
+  await run('verify')
+  const after = await run('status')
+  assert.deepEqual([after.last.ok, after.last.current], [true, true])
+  write('one.test.mjs', pass + '\n')
+  assert.deepEqual((await run('status')).last.current, false)
 })

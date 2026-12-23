@@ -1006,6 +1006,33 @@
           "test": "factory/tests/commands.mjs#a work copy holds only the files Fxtive reads and its changes return through the candidate path"
         }
       ]
+    },
+    {
+      "id": "FX-CMD-09",
+      "must": "Lukeva tilannekomento näyttää vaatimukset speksin otsikoista ja profiilin linkeistä, puuttuvan speksin tai testin, linkittämättömät testit ja sen, kuvaako viimeisin testiajo yhä projektin nykytilaa.",
+      "files": [
+        "factory/workflow.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#status lists requirements with their spec, linked tests and gaps, and says whether the last test run still describes the project"
+      ],
+      "mutations": [
+        {
+          "id": "M-GAP",
+          "file": "factory/workflow.mjs",
+          "before": "state: !heads.has(id) ? 'speksi puuttuu' : cfg.requirements[id] ? 'linkitetty' : 'ei testiä',",
+          "after": "state: 'linkitetty',",
+          "test": "factory/tests/commands.mjs#status lists requirements with their spec, linked tests and gaps, and says whether the last test run still describes the project"
+        },
+        {
+          "id": "M-CURRENT",
+          "file": "factory/commands.mjs",
+          "before": "current: last.digest === snapshot(p).digest }",
+          "after": "current: true }",
+          "test": "factory/tests/commands.mjs#status lists requirements with their spec, linked tests and gaps, and says whether the last test run still describes the project"
+        }
+      ]
     }
   ]
 }

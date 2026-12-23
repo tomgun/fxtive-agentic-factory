@@ -24,7 +24,7 @@ help_text = """Fxtive · työkalun kehittäminen
 ./dev demo              Käynnistä Pulse selaimessa (käsin-tila)
 ./dev check             Julkaisutarkistus ja mutaatiot ilman selainta
 ./dev full              Sama selaimella ja raportilla
-./dev impact [POLKU…]   Muuttuneiden tiedostojen suorat vaatimus- ja testilinkit
+./dev impact [--json] [POLKU…]  Suorat vaatimus- ja testilinkit sekä tuontien kautta mahdollinen vaikutus
 ./dev handoff           Tiivis työtilanne ja seuraava tehtävä
 ./dev fable [TEHTÄVÄ]   Käynnistä interaktiivinen Claude Code Fablella
 ./dev codex [TEHTÄVÄ]   Käynnistä interaktiivinen Codex CLI
@@ -95,7 +95,8 @@ def init():
 
 
 def impact(args):
-    paths = set(args)
+    as_json = '--json' in args
+    paths = {a for a in args if a != '--json'}
     if not paths:
         if not local_git():
             raise SystemExit('Anna tiedostopolku tai alusta Git.')
@@ -103,17 +104,50 @@ def impact(args):
         paths.update(output('git', 'ls-files', '-o', '--exclude-standard', '-z').strip('\0').split('\0'))
     paths.discard('')
     rows = json.loads((root / 'quality/requirements.json').read_text())['requirements']
-    for name in sorted(paths):
-        path = (root / name).resolve().relative_to(root).as_posix()
-        print(path)
-        matches = [r for r in rows if path in r['files'] or any(t.split('#')[0] == path for t in r['tests'])]
-        if not matches:
+    names = sorted({(root / name).resolve().relative_to(root).as_posix() for name in paths})
+
+    def linked(path):
+        return [r for r in rows if path in r['files'] or any(t.split('#')[0] == path for t in r['tests'])]
+
+    # Reverse imports come from the same graph as the architecture check. Nothing is written.
+    graph = {'error': None, 'impact': {}}
+    if names:
+        p = subprocess.run(['node', 'quality/architecture.mjs', '--impact', *names],
+                           capture_output=True, text=True, timeout=60)
+        graph = json.loads(p.stdout) if p.returncode == 0 else {
+            'error': (p.stderr.strip().splitlines() or ['node'])[-1], 'impact': {}}
+    files = []
+    for path in names:
+        files.append({
+            'path': path,
+            'exists': (root / path).is_file(),
+            'direct': [{'id': r['id'], 'must': r['must'], 'tests': r['tests'],
+                        'mutations': [m['id'] for m in r['mutations']]} for r in linked(path)],
+            'possible': [dict(hit, requirements=[r['id'] for r in linked(hit['module'])])
+                         for hit in graph['impact'].get(path, [])],
+        })
+    if as_json:
+        print(json.dumps({'schema': 1, 'graph_error': graph['error'], 'files': files},
+                         ensure_ascii=False, indent=2))
+        return
+    for item in files:
+        print(item['path'])
+        if not item['exists']:
+            print('  Tiedosto puuttuu työpuusta.')
+        if not item['direct']:
             print('  Ei suoraa linkkiä. Arvioi vaikutus käsin.')
-        for row in matches:
+        for row in item['direct']:
             print(' ', row['id'], row['must'])
             print('   ', ' · '.join(row['tests']))
-            print('   ', ', '.join(m['id'] for m in row['mutations']))
-    if not paths:
+            print('   ', ', '.join(row['mutations']))
+        if item['possible']:
+            print('  Mahdollinen vaikutus tuontien kautta')
+        for hit in item['possible']:
+            route = ' → '.join(step.removeprefix('factory/') for step in hit['path'])
+            print('   ', ' · '.join([hit['module'], route, ', '.join(hit['requirements']) or 'ei vaatimuslinkkiä']))
+    if graph['error']:
+        print('Tuontigraafia ei saatu · ' + graph['error'])
+    if not files:
         print('Ei paikallisia tiedostomuutoksia.')
 
 

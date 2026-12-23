@@ -106,7 +106,7 @@ export function checkModule(name, source) {
   visit(tree)
   return [...edges].sort()
 }
-export function graph() {
+function scan() {
   const files = fs
     .readdirSync(root, { recursive: true })
     .filter((n) => !n.startsWith('tests/') && /\.[cm]?[jt]sx?$/.test(n))
@@ -114,9 +114,62 @@ export function graph() {
   const result = {}
   for (const file of files)
     result[file] = checkModule(file, fs.readFileSync(path.join(root, file), 'utf8'))
+  return result
+}
+export function graph() {
+  const result = scan()
   for (const name of Object.keys(allowed)) if (!result[name]) throw Error('Missing module: ' + name)
   for (const entry of ['server.mjs', 'stdio.mjs', 'verify-cli.mjs', 'terminal.mjs'])
     if (!result[entry].includes('./commands.mjs')) throw Error('Command engine bypass: ' + entry)
   return result
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(JSON.stringify(graph(), null, 2))
+// Modules that import a changed module directly or transitively. Each appears once with a
+// shortest path. Only relative specifiers are edges, so node: builtins never become files.
+export function dependents(edges, changed) {
+  const reverse = new Map()
+  for (const file of Object.keys(edges))
+    for (const spec of edges[file]) {
+      if (!spec.startsWith('.')) continue
+      const target = path.posix.join(path.posix.dirname(file), spec)
+      if (!reverse.has(target)) reverse.set(target, [])
+      reverse.get(target).push(file)
+    }
+  const paths = new Map([[changed, [changed]]])
+  let level = [changed]
+  while (level.length) {
+    const next = []
+    for (const name of level)
+      for (const user of (reverse.get(name) || []).sort())
+        if (!paths.has(user)) {
+          paths.set(user, [...paths.get(name), user])
+          next.push(user)
+        }
+    level = next.sort()
+  }
+  paths.delete(changed)
+  return [...paths]
+    .map(([module, route]) => ({ module, path: route }))
+    .sort((a, b) => a.path.length - b.path.length || (a.module < b.module ? -1 : 1))
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [flag, ...names] = process.argv.slice(2)
+  if (flag === '--impact') {
+    // Read-only report for ./dev impact. A deleted or half-edited module must not hide the rest.
+    const report = { error: null, impact: {} }
+    const full = (name) => 'factory/' + name
+    try {
+      const edges = scan()
+      for (const name of names)
+        report.impact[name] = name.startsWith('factory/')
+          ? dependents(edges, name.slice(8)).map((row) => ({
+              module: full(row.module),
+              path: row.path.map(full),
+            }))
+          : []
+    } catch (e) {
+      report.error = e.message
+      report.impact = {}
+    }
+    console.log(JSON.stringify(report))
+  } else console.log(JSON.stringify(graph(), null, 2))
+}

@@ -643,6 +643,83 @@
       ]
     },
     {
+      "id": "FX-CLI-01",
+      "must": "Pääte pyytää vahvistuksen ennen jokaista mallikutsua ja jatkaa tallennettua keskustelua mallin vaihtuessa.",
+      "files": [
+        "factory/terminal.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/terminal.mjs#terminal confirms every call and resumes the same thread across engines"
+      ],
+      "mutations": [
+        {
+          "id": "M-CONFIRM",
+          "file": "factory/terminal.mjs",
+          "before": "!== 'kyllä') return say('Peruttu.')",
+          "after": "=== 'kyllä') return say('Peruttu.')",
+          "test": "factory/tests/terminal.mjs#terminal confirms every call and resumes the same thread across engines"
+        }
+      ]
+    },
+    {
+      "id": "FX-MODEL-02",
+      "must": "Codex-sovitin edellyttää ChatGPT-kirjautumista ja valmistunutta vastausta. Käynnistys rajaa työkalut ja tiedostokirjoituksen.",
+      "files": [
+        "factory/provider.mjs",
+        "factory.go"
+      ],
+      "tests": [
+        "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
+      ],
+      "mutations": [
+        {
+          "id": "M-COMPLETE",
+          "file": "factory/provider.mjs",
+          "before": "complete && typeof text",
+          "after": "typeof text",
+          "test": "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
+        }
+      ]
+    },
+    {
+      "id": "FX-MODEL-03",
+      "must": "Toinen Claude-asetuskansio kelpaa vain nimettynä FX_CLAUDE_CONFIG_DIR-valintana. Kirjautumisen kansio ja organisaatio tarkistetaan ja tili näytetään ennen lähetyksen vahvistusta. Muut ohitukset estävät kutsun.",
+      "files": [
+        "factory.go",
+        "factory/provider.mjs",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "local/fxtive#TestClaudeConfigChoice",
+        "factory/tests/adapters.mjs#named Claude config directory requires the matching login and reports the organization",
+        "factory/tests/terminal.mjs#terminal shows the Claude account before asking to send"
+      ],
+      "mutations": [
+        {
+          "id": "M-NAMED",
+          "file": "factory.go",
+          "before": "v != \"\" && !(key == \"CLAUDE_CONFIG_DIR\" && v == named)",
+          "after": "v != \"\" && key != \"CLAUDE_CONFIG_DIR\"",
+          "test": "local/fxtive#TestClaudeConfigChoice"
+        },
+        {
+          "id": "M-ACCOUNT",
+          "file": "factory/provider.mjs",
+          "before": "sameDir(status.configDirectory, named),",
+          "after": "true,",
+          "test": "factory/tests/adapters.mjs#named Claude config directory requires the matching login and reports the organization"
+        },
+        {
+          "id": "M-SHOW",
+          "file": "factory/terminal.mjs",
+          "before": "if (model === 'fable') say('Tili:'",
+          "after": "if (model === 'codex') say('Tili:'",
+          "test": "factory/tests/terminal.mjs#terminal shows the Claude account before asking to send"
+        }
+      ]
+    },
+    {
       "id": "FX-CLI-02",
       "must": "Päätteen käyttäjä hyväksyy kirjoituksen erikseen ja voi kumota hyväksytyn muutoksen.",
       "files": [
@@ -677,6 +754,27 @@
           "before": "Lue AGENTS.md ja NEXT.md",
           "after": "Lue README.md",
           "test": "factory/tests/maintainer.mjs#maintainer launchers use the same local handoff and preserve a task literally"
+        }
+      ]
+    },
+    {
+      "id": "FX-DEV-02",
+      "must": "./dev impact erottaa suorat rekisterilinkit ja tuontien kautta mahdollisen vaikutuksen. Kukin moduuli näkyy kerran lyhimmällä polulla vakaassa järjestyksessä. Syklit päättyvät, node:-tuonti ei ole tiedosto ja puuttuva tiedosto säilyy raportissa. JSON- ja tekstitila eivät kirjoita mitään.",
+      "files": [
+        "quality/architecture.mjs",
+        "dev"
+      ],
+      "tests": [
+        "quality/architecture.test.mjs#impact follows reverse imports once with stable shortest paths through cycles and missing files",
+        "quality/architecture.test.mjs#dev impact separates direct links from possible impact in text and JSON"
+      ],
+      "mutations": [
+        {
+          "id": "M-REVERSE",
+          "file": "quality/architecture.mjs",
+          "before": "reverse.get(target).push(file)",
+          "after": "reverse.get(target)",
+          "test": "quality/architecture.test.mjs#impact follows reverse imports once with stable shortest paths through cycles and missing files"
         }
       ]
     }

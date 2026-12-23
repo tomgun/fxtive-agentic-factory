@@ -54,8 +54,10 @@ Lue ROADMAP.md:n A2 ja DECISIONS.md:n D02 ja D07.
 
 - Docker-integraatio ajettu macOS:llä 23.12.2026 (Docker 29.1.3, linux/aarch64): `docker build -t room-check:1 control` ja `python3 checks/integration.py`, tulos "Docker smoke test passed". Kuva `room-check:1` on nyt koneella. `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen tai komennolla `python3 release/check.py --docker`.
 
-1. Operaattorin luvalla yksi pieni hyväksytty Fable-pyyntö Pulse-harjoituksessa: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable KANSIO`. Ylläpitoistunnon oma `CLAUDE_CONFIG_DIR` on sama kansio, joten se ei estä. Tarkista tilirivi ennen vahvistusta. Kirjaa toimiva versio ja rajat ilman yksityisiä lokitietoja.
-2. Tarkista virhetilanne ilman automaattista uusintaa ja käynnistä sen jälkeen pilotti erillisessä Git-työkopiossa.
+- Ensimmäinen oikea Fable-pyyntö onnistui 23.12.2026 operaattorin luvalla: Claude Code 2.1.357, `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable` tilapäisessä Pulse-harjoituksessa (`fxtive quality-demo`). Yksi tiedosto kontekstissa, syöte 521/12000 tavua, tilirivi "Kipinä Software · team" ennen vahvistusta, yhden lauseen vastaus ja kiintiö 4 → 3. Yksi kutsu, ei uusintoja. Keskustelu tallentui operaattorin `~/.fxtive/factory.sqlite`-kantaan.
+
+1. Kokeile virhetilanne ilman automaattista uusintaa (esimerkiksi peruttu tai epäonnistunut kutsu) ja selaimen lähetysikkunan tilirivi oikealla tilillä. Mallikutsut vain operaattorin luvalla.
+2. Käynnistä pilotti oikeassa projektissa erillisessä Git-työkopiossa. Operaattori valitsee projektin.
 3. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä) ja Codex-pyyntö.
 
 ## Myöhempi järjestys

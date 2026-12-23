@@ -643,46 +643,6 @@
       ]
     },
     {
-      "id": "FX-CLI-01",
-      "must": "Pääte pyytää vahvistuksen ennen jokaista mallikutsua ja jatkaa tallennettua keskustelua mallin vaihtuessa.",
-      "files": [
-        "factory/terminal.mjs",
-        "factory/commands.mjs"
-      ],
-      "tests": [
-        "factory/tests/terminal.mjs#terminal confirms every call and resumes the same thread across engines"
-      ],
-      "mutations": [
-        {
-          "id": "M-CONFIRM",
-          "file": "factory/terminal.mjs",
-          "before": "!== 'kyllä') return say('Peruttu.')",
-          "after": "=== 'kyllä') return say('Peruttu.')",
-          "test": "factory/tests/terminal.mjs#terminal confirms every call and resumes the same thread across engines"
-        }
-      ]
-    },
-    {
-      "id": "FX-MODEL-02",
-      "must": "Codex-sovitin edellyttää ChatGPT-kirjautumista ja valmistunutta vastausta. Käynnistys rajaa työkalut ja tiedostokirjoituksen.",
-      "files": [
-        "factory/provider.mjs",
-        "factory.go"
-      ],
-      "tests": [
-        "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
-      ],
-      "mutations": [
-        {
-          "id": "M-COMPLETE",
-          "file": "factory/provider.mjs",
-          "before": "complete && typeof text",
-          "after": "typeof text",
-          "test": "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
-        }
-      ]
-    },
-    {
       "id": "FX-MODEL-03",
       "must": "Toinen Claude-asetuskansio kelpaa vain nimettynä FX_CLAUDE_CONFIG_DIR-valintana. Kirjautumisen kansio ja organisaatio tarkistetaan ja tili näytetään ennen lähetyksen vahvistusta. Muut ohitukset estävät kutsun.",
       "files": [

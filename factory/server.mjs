@@ -64,8 +64,7 @@ const engine = createEngine({
   async authenticate() {
     const d = fs.mkdtempSync(path.join(tmpdir(), 'fx-auth-'))
     try {
-      await auth(d)
-      return { ok: true }
+      return { ok: true, account: (await auth(d)).label }
     } finally {
       fs.rmSync(d, { recursive: true, force: true })
     }

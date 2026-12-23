@@ -808,6 +808,7 @@ async function submit(repair = null) {
           ),
       details,
     )
+    const who = ['fable', 'claude'].includes(args.model) ? el('p', 'Tarkistetaan tiliä…') : null
     const reply = el('textarea')
     reply.rows = 5
     reply.placeholder = 'Liitä mallin vastaus tähän'
@@ -823,6 +824,7 @@ async function submit(repair = null) {
             : 'Kutsu kuluttaa tilauksen käyttörajaa. Fable voi käyttää maksullisia krediittejä ilman lisäkysymystä. Tarkista käyttörajat ennen lähetystä.',
           'warning',
         ),
+        ...(who ? [who] : []),
       )
     const ok = action(
       manual ? 'Tallenna vastaus' : 'Lähetä nyt',
@@ -862,6 +864,7 @@ async function submit(repair = null) {
         ' tavua · arviolta ' +
         x.estimate +
         ' syötetokenia (karkea arvio)'
+      if (who) who.textContent = 'Tili: ' + (await api('auth')).account
       ok.disabled = false
     }
     check.onchange = async () => {
@@ -923,8 +926,8 @@ $('settings').onclick = () => {
   })
   if (conf.models.includes('fable'))
     action('Tarkista Claude-kirjautuminen', async () => {
-      await api('auth')
-      toast('Claude.ai-kirjautuminen löytyi. Mallia ei kutsuttu.')
+      const { account } = await api('auth')
+      toast('Claude.ai-kirjautuminen löytyi: ' + account + '. Mallia ei kutsuttu.')
     })
 }
 $('audit').onclick = () => {

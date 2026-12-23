@@ -1,6 +1,8 @@
 # Fxtive Agentic Factory · jatko 0.12.0
 
-**Aktiivinen tehtävä on A1.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) D05–D06. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
+**Aktiivinen tehtävä on A2:n jatko.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) D02 ja D07. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
+
+> **Tili ensin.** Ylläpitoistunto ajetaan Kipinä Softwaren Team-tilauksella: `CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable`. Agentti: tarkista istunnon alussa `echo "$CLAUDE_CONFIG_DIR"`. Jos arvo ei pääty `.claude-kipinateam`, kerro se operaattorille heti ja odota ennen muuta työtä.
 
 ## Missä olemme
 
@@ -11,21 +13,50 @@ Yhden kehittäjän paikallinen työkalu MacBookille ja Linuxille. Ei pakollista 
 - 0.12 lisää päätteen, Codex-sovittimen, ylläpitokomennot, suoran vaikutushaun ja agenttien yhteisen jatkon. Claude Code ja Codex on testattu simuloiduilla vastauksilla. Aito kirjautuminen, käyttörajat, macOS ja Docker vaativat kohdeympäristön kokeen.
 - Suosi itsenäisesti loppuun vietyjä, testattavia muutoksia ja lyhyttä raporttia. Älä rakenna ylimääräistä agenttien arviointisilmukkaa.
 
-## Ensimmäinen tehtävä · vaikutusanalyysin laajennus
+## Valmistunut · A1 vaikutusanalyysi (23.12.2026, Fable)
 
-Laajenna `./dev impact POLKU` näyttämään suoran osuman lisäksi työtilan JavaScript-moduulit, jotka tuovat muuttuneen moduulin suoraan tai välillisesti. Käytä olemassa olevaa `node quality/architecture.mjs` -tuontigraafia. Aloita komennosta `./dev impact factory/context.mjs`. Nyt näkyvät vain suorat rekisterilinkit.
+`./dev impact [--json] [POLKU…]` näyttää suorien rekisterilinkkien alla osion "Mahdollinen vaikutus tuontien kautta": factory-moduuli, lyhin tuontipolku ja moduulin vaatimustunnisteet. Puuttuva tiedosto säilyy raportissa. Jos graafia ei saada, raportti kertoo syyn eikä kaadu.
 
-Hyväksymisehdot
+- Läpikäynti on `dependents()` tiedostossa quality/architecture.mjs, ei erillisessä impact.mjs:ssä. Näin gate.py:n mutaatiokopio ja testilista pysyivät koskemattomina. `node quality/architecture.mjs` ilman lippua tulostaa graafin kuten ennen.
+- Uusi vaatimus FX-DEV-02 ja mutaatio M-REVERSE. Testit ovat quality/architecture.test.mjs:ssä ja ne kirjoitettiin ennen toteutusta.
+- Ajettu macOS:llä (arm64, Node 24.14.0, Go 1.27.5, Python 3.13.7): `./dev quick`, `python3 -m unittest discover -s checks` (44 ok) ja `./dev full` selaimella. Tulos 56 Go- ja 37 Node-testiä, 31 vaatimusta, 41 mutaatiota tapettu.
+- **Ajamatta:** `python3 checks/integration.py`, koska Docker-palvelu ei ollut käynnissä.
+- Rajat: graafi kattaa vain factory/-tuotantomoduulit. Testitiedostot, Go, Python ja quality/ saavat vain suorat linkit. SOURCE-MANIFEST.json:ia ei päivitetty.
 
-1. Erota suora osuma ja mahdollinen vaikutus. Näytä lyhin selityspolku, esimerkiksi context.mjs → workflow.mjs → commands.mjs → terminal.mjs.
-2. Järjestys on vakaa, kukin moduuli esitetään kerran, syklit eivät jumita. Älä laajenna yksittäistä node:-tuontia projektitiedostoksi. Puuttuva tai poistettu tiedosto säilyy raportissa.
-3. Lisää JSON-tulostus ohjelmalliseen käyttöön. Pidä yhteensopiva tekstitila. Ei mallikutsuja, tietokantaa tai kirjoituksia.
-4. Kirjoita rikki menevä testi ensin. Lisää vaatimustunniste ja mutaatio, joka havaitsee käänteisen reunan katoamisen. Säilytä kaikki täyden julkaisun tarkistukset. Käytä `./dev quick` ja `./dev full`.
-5. Päivitä tämä tiedosto. Älä päätä pelkän vaikutushaun perusteella, mitkä testit voidaan jättää julkaisuajosta pois.
+## Valmistunut · A2 kohta 1, tilivalinta (23.12.2026, Fable)
+
+Operaattori valitsi vaihtoehdon A. `FX_CLAUDE_CONFIG_DIR=POLKU` nimeää toisen Claude-asetuskansion. Uusi vaatimus FX-MODEL-03, mutaatiot M-NAMED, M-ACCOUNT ja M-SHOW. D07 ja ROADMAP.md:n A2 on päivitetty.
+
+- `claudeAuthEnv()` (factory.go) välittää nimetyn kansion työtilalle. Pelkkä `CLAUDE_CONFIG_DIR`, ristiriitainen kansio, API-avain tai välityspalvelin asettaa edelleen FX_AUTH_OVERRIDE=1. Polun on oltava absoluuttinen, siistitty ja olemassa.
+- `auth()` (factory/provider.mjs) vaatii nimetyllä kansiolla, että `claude auth status` palauttaa saman `configDirectory`-arvon ja ei-tyhjän `orgName`-arvon. Muuten kutsu estetään. Se palauttaa tilin kuvauksen.
+- Pääte tulostaa rivin "Tili: …" ennen kyllä-vahvistusta. Selaimen lähetysikkuna näyttää tilin ja pitää Lähetä-painikkeen pois käytöstä, kunnes tarkistus onnistuu. Sähköpostia ei näytetä.
+- Testit kirjoitettiin ensin: `TestClaudeConfigChoice` (uusi factory_test.go) sekä kaksi Node-testiä tiedostoissa factory/tests/adapters.mjs ja factory/tests/terminal.mjs.
+- Ajettu macOS:llä: `./dev quick`, `python3 -m unittest discover -s checks` (44 ok) ja `./dev full` selaimella. Tulos 32 vaatimusta, 44 mutaatiota tapettu.
+- Käsin kokeiltu käännetyllä binäärillä: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable` näytti "Tili: Kipinä Software · team" ja peruutus toimi. Ilman valintaa kutsu estyi. Mallia ei kutsuttu.
+- **Ajamatta:** `python3 checks/integration.py`, koska Docker ei ollut käynnissä. Selaimen tilirivi on katsottu vain `./dev full` -kaappauksen läpimenona, ei erillisellä testillä.
+- Riskit: tarkistus nojaa Claude Coden `auth status` -kenttiin, jotka voivat muuttua. Tili tarkistetaan vahvistuksen yhteydessä ja uudelleen kutsussa, mutta organisaation nimeä ei verrata näiden välillä. SOURCE-MANIFEST.json:ia ei päivitetty.
+
+## Ylläpitoistunnon käynnistys
+
+Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.
+
+```sh
+CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
+```
+
+A1 ja A2:n tilivalinta on commitoitu paikallisesti (23.12.2026). Operaattori pyysi säännöllisiä paikallisia committeja valmiista kokonaisuuksista, katso AGENTS.md. Älä pushaa. Seuraamaton Fxtive-0.12.0-handoff-source.zip on operaattorin tiedosto, älä commitoi sitä. `./dev setup` on ajettu, joten `./dev full` toimii.
+
+## Seuraava tehtävä · A2 jatko
+
+Lue ROADMAP.md:n A2 ja DECISIONS.md:n D02 ja D07.
+
+1. Käynnistä Docker ja aja `python3 checks/integration.py`.
+2. Codex CLI ei ole asennettuna tällä Macilla (`./dev doctor`: Valinnainen codex). Asennus ja kirjautuminen ovat operaattorin tehtäviä.
+3. Operaattorin luvalla yksi pieni hyväksytty Fable-pyyntö Pulse-harjoituksessa: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable KANSIO`. Ylläpitoistunnon oma `CLAUDE_CONFIG_DIR` on sama kansio, joten se ei estä. Sen jälkeen Codex-pyyntö ja pilotti erillisessä Git-työkopiossa.
 
 ## Myöhempi järjestys
 
-- Kokeile käyttäjän luvalla oikeassa Mac-ympäristössä yksi pieni keskustelu kummallakin CLI:llä. Kirjaa ainoastaan versiot, tulokset ja siistityt virheet.
+- Kokeile vaikutushaun tietoa kontekstivalinnassa (A1:n avoin jatko).
 - Paranna kahden prosessin samanaikaisten keskustelukirjoitusten käsittelyä. Nyt rev torjuu vanhentuneen päivityksen ja käynnissä olevien töiden tila on prosessikohtainen.
 - Tuo Studio-vertailu yhteiseen komentorajapintaan. Lisää laaturaporttien kehityshistoria paikallisesti.
 - Suunnittele erillisen luotetun tarkistimen valvoma omakehitys. Pidä tuotantotyöntekijöiden ohjainreporajaus voimassa.

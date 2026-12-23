@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensure } from './project.mjs'
@@ -53,8 +53,9 @@ export function command(
 export async function auth(dir, signal) {
   ensure(
     !process.env.FX_AUTH_OVERRIDE,
-    'Poista API-, välityspalvelin- ja CLAUDE_CONFIG_DIR-ylikirjoitukset ja käynnistä uudelleen.',
+    'Poista API-, välityspalvelin- ja CLAUDE_CONFIG_DIR-ylikirjoitukset ja käynnistä uudelleen. Toisen asetuskansion saa valita vain FX_CLAUDE_CONFIG_DIR-asetuksella.',
   )
+  const named = process.env.FX_CLAUDE_CONFIG_DIR
   let status
   try {
     status = JSON.parse(await command('claude', ['auth', 'status'], '', dir, signal, 20000))
@@ -67,6 +68,30 @@ export async function auth(dir, signal) {
     status.loggedIn === true && status.authMethod === 'claude.ai',
     'Tarvitaan Claude.ai-kirjautuminen. Aja claude auth login.',
   )
+  const org = typeof status.orgName === 'string' ? status.orgName.trim().slice(0, 80) : ''
+  const plan =
+    typeof status.subscriptionType === 'string' ? status.subscriptionType.slice(0, 40) : ''
+  if (named) {
+    ensure(
+      sameDir(status.configDirectory, named),
+      'Claude Code ei käyttänyt valittua asetuskansiota. Kutsu estetty. Tarkista FX_CLAUDE_CONFIG_DIR.',
+    )
+    ensure(
+      org,
+      'Valitun asetuskansion organisaatiota ei voitu lukea. Kutsu estetty. Tarkista claude auth status.',
+    )
+  }
+  const label = [org || 'Claude.ai-oletuskirjautuminen', plan, named && 'asetuskansio ' + named]
+    .filter(Boolean)
+    .join(' · ')
+  return { org, plan, dir: named || '', label }
+}
+function sameDir(a, b) {
+  try {
+    return typeof a === 'string' && realpathSync(a) === realpathSync(b)
+  } catch {
+    return false
+  }
 }
 async function codex(prompt, dir, signal) {
   ensure(

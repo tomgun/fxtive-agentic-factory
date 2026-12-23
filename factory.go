@@ -60,6 +60,24 @@ func serveFactory(args []string) {
 	}
 	launchFactory("server.mjs", args)
 }
+
+// claudeAuthEnv blocks ambient account overrides. Only FX_CLAUDE_CONFIG_DIR may name
+// another Claude config directory. The workspace then verifies and shows that account.
+func claudeAuthEnv() []string {
+	var env []string
+	named := os.Getenv("FX_CLAUDE_CONFIG_DIR")
+	if named != "" {
+		info, err := os.Stat(named)
+		need(filepath.IsAbs(named) && filepath.Clean(named) == named && err == nil && info.IsDir(), "FX_CLAUDE_CONFIG_DIR: anna olemassa olevan Claude-asetuskansion absoluuttinen polku")
+		env = append(env, "FX_CLAUDE_CONFIG_DIR="+named, "CLAUDE_CONFIG_DIR="+named)
+	}
+	for _, key := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CONFIG_DIR"} {
+		if v := os.Getenv(key); v != "" && !(key == "CLAUDE_CONFIG_DIR" && v == named) {
+			return append(env, "FX_AUTH_OVERRIDE=1")
+		}
+	}
+	return env
+}
 func launchFactory(entry string, args []string) {
 	node, err := exec.LookPath("node")
 	need(err == nil, "Asenna Node.js 24")
@@ -86,12 +104,7 @@ func launchFactory(entry string, args []string) {
 		}
 	}
 	env := cleanEnv("ENG_PROJECT", "LANG", "LC_CTYPE")
-	for _, key := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CONFIG_DIR"} {
-		if os.Getenv(key) != "" {
-			env = append(env, "FX_AUTH_OVERRIDE=1")
-			break
-		}
-	}
+	env = append(env, claudeAuthEnv()...)
 	for _, key := range []string{"OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "CODEX_HOME", "CODEX_ACCESS_TOKEN", "CODEX_AUTH_JSON"} {
 		if os.Getenv(key) != "" {
 			env = append(env, "FX_CODEX_OVERRIDE=1")

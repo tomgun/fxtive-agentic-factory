@@ -22,6 +22,8 @@ Tarvitset Gitin, Go 1.24+ (testattu 1.26.6), Node.js 24:n, npm:n ja Python 3.11+
 
 Jos käytät molempia malleja, tarkista kummankin kirjautuminen erikseen. Asennusohjeet löytyvät [Claude Coden ohjeesta](https://code.claude.com/docs/en/setup) ja [Codex CLI:n ohjeesta](https://developers.openai.com/codex/cli/). Tarkista tilaus, laskutus ja organisaatiosi käytännöt ennen lähdekoodin käsittelyä. Käytä ChatGPT-kirjautumista Codexissa ja Claude.ai-kirjautumista Claude Codessa. Fable voi kuluttaa maksullisia hyvityksiä. Fxtive ei näe tilisi jäljellä olevaa käyttöä.
 
+Jos Claude-tilisi on muussa kuin oletuskansiossa, nimeä kansio käynnistyksessä: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-tiimi" fxtive chat --fable KANSIO`. Pelkkä `CLAUDE_CONFIG_DIR` estää kutsut edelleen, samoin API-avaimet ja välityspalvelimet. Fxtive tarkistaa, että Claude Code käyttää nimettyä kansiota, ja näyttää organisaation ennen lähetyksen vahvistusta. Jos organisaatiota ei saada luettua, kutsua ei tehdä.
+
 ```sh
 claude --version
 claude auth status
@@ -81,7 +83,7 @@ build tekee ohjelman polkuun .fxtive-dev/fxtive. demo kääntää ohjelman, luo 
 ./dev impact
 ```
 
-Ensimmäinen listaa suoraan kyseiseen tiedostoon liittyvät vaatimukset, testit ja mutaatiot. Jälkimmäinen käyttää nykyisiä Git-muutoksia. Täysi julkaisutarkistus ajetaan tästä riippumatta.
+Ensimmäinen listaa suoraan kyseiseen tiedostoon liittyvät vaatimukset, testit ja mutaatiot. Niiden alla näkyvät erikseen factory-moduulit, jotka tuovat tiedoston suoraan tai välillisesti, sekä lyhin tuontipolku. Jälkimmäinen käyttää nykyisiä Git-muutoksia. `--json` tulostaa saman tiedon ohjelmalliseen käyttöön. Täysi julkaisutarkistus ajetaan tästä riippumatta.
 
 ## 2. Haluan käyttää Fxtiveä omassa projektissa
 

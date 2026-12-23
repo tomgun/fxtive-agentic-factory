@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { invoke } from './provider.mjs'
+import { invoke, auth } from './provider.mjs'
 process.umask(0o077)
 process.on('exit', () => {
   const d = process.env.FX_RUNTIME
@@ -115,6 +115,7 @@ async function main() {
         if (ended || !lines.join('').trim()) return
         data.answer = lines.join('\n')
       } else {
+        if (model === 'fable') say('Tili:', (await auth()).label)
         say('Kutsu kuluttaa tilisi käyttörajaa ja voi aiheuttaa maksuja. Tarkista syöte.')
         if ((await ask('Lähetä kirjoittamalla kyllä > ')) !== 'kyllä') return say('Peruttu.')
       }

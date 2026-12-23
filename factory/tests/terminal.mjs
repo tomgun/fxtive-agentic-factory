@@ -21,7 +21,7 @@ function fixture(t) {
 const fs=require('node:fs'),args=process.argv.slice(2)
 const codex=process.argv[1].endsWith('codex')
 if(args[0]==='login')console.error(process.env.MOCK_LOGIN||'Logged in using ChatGPT')
-else if(args[0]==='auth')console.log(JSON.stringify({authMethod:'claude.ai',loggedIn:true}))
+else if(args[0]==='auth')console.log(JSON.stringify({authMethod:'claude.ai',loggedIn:true,orgName:process.env.MOCK_ORG,configDirectory:process.env.CLAUDE_CONFIG_DIR}))
 else{
 const prompt=fs.readFileSync(0,'utf8')
 fs.appendFileSync(process.env.HOME+'/invocations',JSON.stringify({codex,args,prompt})+'\\n')
@@ -68,6 +68,18 @@ test('terminal confirms every call and resumes the same thread across engines', 
   assert.equal(calls.length, 2)
   assert.doesNotMatch(calls[1].prompt, /FABLE-ANSWER/)
   assert.match(calls[1].prompt, /Codex question/)
+})
+test('terminal shows the Claude account before asking to send', (t) => {
+  const { run, log } = fixture(t)
+  const home = fs.realpathSync(path.dirname(log))
+  const named = { FX_CLAUDE_CONFIG_DIR: home, CLAUDE_CONFIG_DIR: home }
+  const out = run('question\nei', ['--fable'], { ...named, MOCK_ORG: 'Testiorganisaatio' })
+  assert.match(out, /Tili: Testiorganisaatio · asetuskansio /)
+  assert.ok(out.indexOf('Tili: Testiorganisaatio') < out.indexOf('Lähetä kirjoittamalla kyllä'))
+  const unknown = run('question\nkyllä', ['--fable'], named)
+  assert.match(unknown, /organisaatiota/)
+  assert.doesNotMatch(unknown, /Lähetä kirjoittamalla kyllä/)
+  assert.equal(fs.existsSync(log), false)
 })
 test('codex adapter checks account, requests read-only execution and requires completion', (t) => {
   const { run, log } = fixture(t)

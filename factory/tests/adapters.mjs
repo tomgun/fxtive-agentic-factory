@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { invoke } from '../provider.mjs'
+import { invoke, auth } from '../provider.mjs'
 function fixture(t) {
   const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-ports-'))
   t.after(() => fs.rmSync(home, { force: true, recursive: true }))
@@ -116,6 +116,59 @@ test('provider sets a single turn and disables tools and session persistence', a
     assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'))
     process.env.FX_AUTH_OVERRIDE = '1'
     await assert.rejects(invoke('fable', 'test'), /ylikirjoitukset/)
+  } finally {
+    for (const [k, v] of Object.entries(original))
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+  }
+})
+test('named Claude config directory requires the matching login and reports the organization', async (t) => {
+  const home = fs.realpathSync(fixture(t))
+  const keys = ['HOME', 'PATH', 'FX_AUTH_OVERRIDE', 'FX_CLAUDE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', 'MOCK_STATUS']
+  const original = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  const named = path.join(home, 'team'),
+    other = path.join(home, 'other')
+  fs.mkdirSync(named)
+  fs.mkdirSync(other)
+  fs.writeFileSync(
+    path.join(home, 'claude'),
+    '#!' +
+      process.execPath +
+      `
+const fs=require('node:fs'),args=process.argv.slice(2)
+if(args[0]==='auth')console.log(JSON.stringify({authMethod:'claude.ai',loggedIn:true,configDirectory:process.env.CLAUDE_CONFIG_DIR,...JSON.parse(process.env.MOCK_STATUS||'{}')}))
+else{fs.appendFileSync(process.env.HOME+'/calls','x');console.log(JSON.stringify({result:'ok'}))}`,
+    { mode: 0o700 },
+  )
+  const status = (x) => (process.env.MOCK_STATUS = JSON.stringify(x))
+  for (const k of keys) delete process.env[k]
+  process.env.HOME = home
+  process.env.PATH = home
+  try {
+    assert.match((await auth()).label, /oletuskirjautuminen/)
+    process.env.FX_CLAUDE_CONFIG_DIR = named
+    process.env.CLAUDE_CONFIG_DIR = named
+    status({ orgName: 'Testiorganisaatio', subscriptionType: 'team' })
+    const account = await auth()
+    assert.equal(account.org, 'Testiorganisaatio')
+    assert.equal(account.label, 'Testiorganisaatio · team · asetuskansio ' + named)
+    assert.equal((await invoke('fable', 'test')).text, 'ok')
+    fs.rmSync(path.join(home, 'calls'))
+    // The CLI must report the chosen directory and a readable organization.
+    status({ orgName: 'Testiorganisaatio', configDirectory: other })
+    await assert.rejects(invoke('fable', 'test'), /asetuskansiota/)
+    process.env.CLAUDE_CONFIG_DIR = ''
+    status({ orgName: 'Testiorganisaatio' })
+    await assert.rejects(invoke('fable', 'test'), /asetuskansiota/)
+    process.env.CLAUDE_CONFIG_DIR = named
+    for (const orgName of [undefined, '', '  ', 7]) {
+      status({ orgName })
+      await assert.rejects(invoke('fable', 'test'), /organisaatiota/)
+    }
+    status({ orgName: 'Testiorganisaatio' })
+    process.env.FX_AUTH_OVERRIDE = '1'
+    await assert.rejects(invoke('fable', 'test'), /ylikirjoitukset/)
+    assert.equal(fs.existsSync(path.join(home, 'calls')), false)
   } finally {
     for (const [k, v] of Object.entries(original))
       if (v === undefined) delete process.env[k]

@@ -22,7 +22,7 @@
 
 **B4 · Säädettävä arviointi ja kustannukset, osittain valmis · D06.** Pidä tavallinen polku lyhyenä. Riskialtis muutos, toistuva virhe tai eksplisiittinen valinta voi perustella toisen mallin riippumattoman katselmoinnin. Vertaa hyötyä samalla kiinteällä tehtäväsarjalla. Erota vuorot, käynnistykset, tokenit, välimuisti ja mahdolliset maksut. Testaa nollakiintiö ja palvelun vaihto. Uusia rooleja tai alagenttisilmukoita ei oletuksena tarvita. Nykyiset kaksi korjauskierrosta ovat toteutuksen yläraja.
 
-**B5 · Luotettu omakehitys, suunniteltu · D08, D11.** Arvioi erillisen, versiolukitun tarkistimen ja ehdokastyöpuun käyttöä. Vanhan hyväksymisehdon heikentäminen samassa muutoksessa ei saa muuttaa hylkäystä hyväksynnäksi. Kokeile tarkoituksellista testin poistoa sekä hyväksyttyä sääntömuutosta erillisinä tapauksina. Tee palautuksesta näkyvä myös kesken jääneen tiedostokirjoituksen jälkeen. Säilytä ohjainrepon suojaus.
+**B5 · Luotettu omakehitys, suunniteltu · D08, D11.** Arvioi erillisen, versiolukitun tarkistimen ja ehdokastyöpuun käyttöä. Vanhan hyväksymisehdon heikentäminen samassa muutoksessa ei saa muuttaa hylkäystä hyväksynnäksi. Kokeile tarkoituksellista testin poistoa sekä hyväksyttyä sääntömuutosta erillisinä tapauksina. Tee palautuksesta näkyvä myös kesken jääneen tiedostokirjoituksen jälkeen. Säilytä ohjainrepon suojaus. Operaattorin tavoite 23.12.2026: Fxtiveä käytetään sen omaan kehitykseen, kun perusta on kunnossa. Pilotin perusteella perustaan kuuluvat ainakin uuden tiedoston luonti ehdotuksella, testien lisääminen hallitusti ja tämän kohdan erillinen tarkistin.
 
 **B6 · Kehyskohtaiset laatuohjeet, jatkuva · D05–D06.** Vanha https://github.com/tomgun/agentic-af-for-claude on vertailuaineisto. Arvioi säännön alkuperäinen ongelma ja siirrä hyödyllinen osa testiksi tai tarkistukseksi, kun se on mahdollista. Pidä tuotantokoodin ohjeet erillään tätä kehystä koskevista säännöistä. Älä tuo vanhoja agenttirooleja tai yleisohjeita automaattisesti jokaiseen syötteeseen.
 
@@ -35,6 +35,8 @@
 **C3 · GitHub-polku ja kevyt työ, osittain valmis · D04, D07.** Hyödynnä nykyisiä Go-toimintoja. Tavoitteena on valinnainen Issue → tarkennus → suunnitelma → toteutus → paikalliset testit → PR, johon liitetään sopiva yhteenveto ja tarvittaessa kuvakaappaus. Säilytä myös suora paikallinen työ ilman Issue-pakkoa. Suora commit päähaaraan on käyttäjän valittava työnkulku. Erota julkaisuvaltuudet. Testaa muuttunut tehtävä, vanhentunut hyväksyntä, toistuva tapahtuma ja keskeytys ilman oikeita julkaisuja. Käytä GitHubia ja CI-aikaa vain tarpeeseen.
 
 **C4 · Yhteiset päivitykset, suunniteltu · D01–D02.** Kehyksen päivitys pitäisi saada usealle projektille ilman ohjainrepon kopiointia. Kokeile projektin versiovalintaa, asetusten yhteensopivuustarkistusta, esikatseltua migraatiota ja palautusta kahdella eri-ikäisellä projektilla.
+
+**C5 · Projektin tehtävälista ja tilannenäkymä, ehdotettu · D03, D09.** Fxtive on nyt keskustelu- ja muutostyökalu ilman työjonoa. A2:n pilotissa speksien tila (kesken, testit punaisella, toteutettu) piti seurata käsin. Aloita vain lukevasta näkymästä: projektin speksit tai vaatimukset, niihin liitetyt testit ja viimeisin tarkistustulos sekä keskustelut, joissa niitä on käsitelty. Sama tieto päätteeseen ja selaimeen yhteisen komentorajapinnan kautta. Myöhemmin tehtävän luonti keskustelusta (C2) ja valinnainen GitHub Issue -kytkentä (C3). Älä rakenna erillistä tehtävätietokantaa ennen kuin projektin omat tiedostot on todettu riittämättömiksi.
 
 ## D · Monimallivertailu ja media
 

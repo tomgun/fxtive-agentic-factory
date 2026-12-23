@@ -57,4 +57,5 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 
 - Tuo Studio-vertailu yhteiseen komentorajapintaan (C1, aloita vain lukevista komennoista).
 - B3:n jatko: vertailu HTML-raporttiin ja mittaukset, joita ei vielä kerätä.
-- Suunnittele erillisen luotetun tarkistimen valvoma omakehitys. Pidä tuotantotyöntekijöiden ohjainreporajaus voimassa.
+- Projektin tehtävälista ja tilannenäkymä (C5, ehdotettu pilotin perusteella, aloita lukevasta näkymästä).
+- Suunnittele erillisen luotetun tarkistimen valvoma omakehitys (B5). Operaattori haluaa käyttää Fxtiveä sen omaan kehitykseen, kun perusta on kunnossa. Pidä tuotantotyöntekijöiden ohjainreporajaus voimassa.

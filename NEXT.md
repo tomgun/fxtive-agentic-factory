@@ -36,6 +36,15 @@ Operaattori valitsi vaihtoehdon A. `FX_CLAUDE_CONFIG_DIR=POLKU` nimeää toisen 
 - Docker-integraatio ajettiin myöhemmin samana päivänä, katso alla. Selaimen tilirivi tarkistetaan `./dev full` -kaappauksessa.
 - Riskit: tarkistus nojaa Claude Coden `auth status` -kenttiin, jotka voivat muuttua. Tili tarkistetaan vahvistuksen yhteydessä ja uudelleen kutsussa, mutta organisaation nimeä ei verrata näiden välillä. SOURCE-MANIFEST.json:ia ei päivitetty.
 
+## Valmistunut · A3 rinnakkaiset istunnot (23.12.2026, Fable)
+
+Toistettu vika: kun toinen prosessi muokkasi keskustelua mallikutsun aikana, vastauksen tallennus kaatui vanhentuneeseen rev-arvoon ja maksettu vastaus katosi.
+
+- Korjaus: `db.amend()` (factory/store.mjs) lukee, muuttaa ja tallentaa uusimman keskustelun yhdessä `BEGIN IMMEDIATE` -tapahtumassa. `finish()` (factory/commands.mjs) sijoittaa vastauksen omaan keskeneräiseen viestiinsä, jonka tunniste on tallennushetken rev. Legacy-ehdotusten muunnos on nyt funktiossa `upgrade()`.
+- Uusi vaatimus FX-CMD-08, mutaatio M-LATEST ja kahden oikean prosessin testi tiedostossa factory/tests/adapters.mjs. Testi kirjoitettiin ensin ja se epäonnistui ennen korjausta.
+- Ajettu macOS:llä: `./dev quick`, `python3 -m unittest discover -s checks` (44 ok), `./dev full` selaimella (33 vaatimusta, 45 mutaatiota tapettu) ja `python3 checks/integration.py` (läpi).
+- Avoimet valinnat ovat ROADMAP.md:n A3-kohdassa. Ne vaativat operaattorin päätöksen ennen toteutusta.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.
@@ -68,6 +77,5 @@ Lue ROADMAP.md:n A2 ja DECISIONS.md:n D02 ja D07.
 ## Myöhempi järjestys
 
 - Kokeile vaikutushaun tietoa kontekstivalinnassa (A1:n avoin jatko).
-- Paranna kahden prosessin samanaikaisten keskustelukirjoitusten käsittelyä. Nyt rev torjuu vanhentuneen päivityksen ja käynnissä olevien töiden tila on prosessikohtainen.
 - Tuo Studio-vertailu yhteiseen komentorajapintaan. Lisää laaturaporttien kehityshistoria paikallisesti.
 - Suunnittele erillisen luotetun tarkistimen valvoma omakehitys. Pidä tuotantotyöntekijöiden ohjainreporajaus voimassa.

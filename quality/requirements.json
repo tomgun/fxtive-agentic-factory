@@ -584,6 +584,26 @@
       ]
     },
     {
+      "id": "FX-CMD-08",
+      "must": "Mallikutsun aikana toisen prosessin tekemä kirjoitus säilyy ja vastaus tallentuu keskustelun uusimpaan tilaan. Kadonneen prosessin kutsu jää näkyvästi keskeneräiseksi eikä mallia kutsuta uudelleen.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/store.mjs"
+      ],
+      "tests": [
+        "factory/tests/adapters.mjs#a second process writes during a model call without losing the answer or repeating the call"
+      ],
+      "mutations": [
+        {
+          "id": "M-LATEST",
+          "file": "factory/commands.mjs",
+          "before": "else now.body[slot] = message",
+          "after": "else c.body[slot] = message",
+          "test": "factory/tests/adapters.mjs#a second process writes during a model call without losing the answer or repeating the call"
+        }
+      ]
+    },
+    {
       "id": "FX-MODEL-01",
       "must": "Suora Fable-pyyntö sallii yhden vuoron, poistaa työkalut ja istunnon tallennuksen sekä torjuu kirjautumisen ohitukset.",
       "files": [

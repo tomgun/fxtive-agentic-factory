@@ -31,9 +31,24 @@ export function store(file) {
     c.rev++
     return c
   }
+  // Apply one change to the latest stored chat so a concurrent writer is kept.
+  const amend = (p, id, change) => {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const c = get(p, id)
+      change(c)
+      save(c)
+      db.exec('COMMIT')
+      return c
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+  }
   return {
     get,
     save,
+    amend,
     close: () => db.close(),
     list(p) {
       return db

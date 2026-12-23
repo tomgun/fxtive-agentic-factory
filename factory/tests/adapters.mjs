@@ -175,3 +175,138 @@ else{fs.appendFileSync(process.env.HOME+'/calls','x');console.log(JSON.stringify
       else process.env[k] = v
   }
 })
+test(
+  'a second process writes during a model call without losing the answer or repeating the call',
+  { timeout: 30000 },
+  async (t) => {
+    const home = fixture(t),
+      dir = path.join(home, 'project'),
+      bin = path.join(home, 'bin'),
+      calls = path.join(home, 'calls'),
+      release = path.join(home, 'release')
+    fs.mkdirSync(dir)
+    fs.mkdirSync(bin)
+    fs.writeFileSync(path.join(dir, 'distances.ts'), 'export const distance = 10')
+    fs.writeFileSync(
+      path.join(bin, 'claude'),
+      '#!' +
+        process.execPath +
+        `
+const fs=require('node:fs'),home=process.env.HOME
+if(process.argv[2]==='auth')console.log(JSON.stringify({authMethod:'claude.ai',loggedIn:true}))
+else{
+ fs.appendFileSync(home+'/calls','call\\n')
+ const end=Date.now()+8000,cell=new Int32Array(new SharedArrayBuffer(4))
+ while(!fs.existsSync(home+'/release')&&Date.now()<end)Atomics.wait(cell,0,0,40)
+ if(!fs.existsSync(home+'/release'))process.exit(1)
+ console.log(JSON.stringify({result:'SLOW-ANSWER'}))
+}`,
+      { mode: 0o700 },
+    )
+    const env = { HOME: home, PATH: bin + path.delimiter + path.dirname(process.execPath) }
+    const entry = (n) => fileURLToPath(new URL('../' + n + '.mjs', import.meta.url))
+    const servers = []
+    const start = async () => {
+      const server = spawn(process.execPath, [entry('server'), '--claude', dir], {
+        env,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      })
+      servers.push(server)
+      const url = new URL(String((await once(server.stdout, 'data'))[0]).split('\n')[1])
+      const http = async (data) => {
+        const r = await fetch(url.origin + '/api', {
+          method: 'POST',
+          headers: {
+            Origin: url.origin,
+            'Content-Type': 'application/json',
+            'X-Fxtive': url.hash.slice(1),
+          },
+          body: JSON.stringify({ v: 1, ...data }),
+        })
+        const result = await r.json()
+        assert.equal(r.status, 200, JSON.stringify(result))
+        return result
+      }
+      return { server, http }
+    }
+    const stop = async (server, signal) => {
+      if (server.exitCode !== null || server.signalCode !== null) return
+      const done = once(server, 'exit')
+      server.kill(signal)
+      await done
+    }
+    t.after(() => Promise.all(servers.map((s) => stop(s, 'SIGKILL'))))
+    const cli = (data) => {
+      const r = spawnSync(process.execPath, [entry('stdio'), '--history', dir], {
+        env,
+        input: JSON.stringify({ v: 1, ...data }) + '\n',
+        encoding: 'utf8',
+        timeout: 5000,
+      })
+      assert.equal(r.status, 0, r.stderr)
+      const out = JSON.parse(r.stdout)
+      assert.ok(out.ok, r.stdout)
+      return out.result
+    }
+    const until = async (check, what) => {
+      for (const end = Date.now() + 9000; Date.now() < end; ) {
+        const value = await check()
+        if (value) return value
+        await new Promise((done) => setTimeout(done, 50))
+      }
+      assert.fail(what)
+    }
+    const count = () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').split('\n').length - 1 : 0)
+    const ask = async (http, project) => {
+      const chat = await http({ op: 'new', project })
+      const args = { id: chat.id, rev: chat.rev, project, mode: 'talk', model: 'fable', files: [], text: 'why' }
+      const { digest } = await http({ ...args, op: 'preview' })
+      const before = count()
+      const sent = await http({ ...args, op: 'send', digest })
+      assert.equal(sent.body.at(-1).role, 'pending')
+      await until(() => count() === before + 1, 'model call did not start')
+      return chat.id
+    }
+    const first = await start()
+    const project = (await first.http({ op: 'init' })).projects[0].id
+    const id = await ask(first.http, project)
+    // Another process edits the same conversation while the call is running.
+    let other = cli({ op: 'get', id })
+    assert.match(other.body.at(-1).text, /jäi kesken/)
+    other = cli({ op: 'rename', id, rev: other.rev, title: 'Renamed elsewhere' })
+    cli({ op: 'send', id, rev: other.rev, mode: 'note', model: 'manual', files: [], text: 'remember this' })
+    fs.writeFileSync(release, '')
+    const merged = await until(async () => {
+      const chat = await first.http({ op: 'get', id, project })
+      return chat.body.some((m) => m.role === 'assistant') && chat
+    }, 'the answer was not stored')
+    assert.equal(merged.title, 'Renamed elsewhere')
+    assert.deepEqual(
+      merged.body.map((m) => [m.role, m.text]),
+      [
+        ['user', 'why'],
+        ['assistant', 'SLOW-ANSWER'],
+        ['note', 'remember this'],
+      ],
+    )
+    assert.equal(merged.used, 1)
+    assert.equal(count(), 1)
+    // A lost process leaves a visible uncertain state. Nothing calls the model again.
+    fs.rmSync(release)
+    const lost = await ask(first.http, project)
+    await stop(first.server, 'SIGKILL')
+    const second = await start()
+    const left = await second.http({ op: 'get', id: lost, project })
+    assert.deepEqual(
+      left.body.map((m) => m.role),
+      ['user', 'pending'],
+    )
+    assert.match(left.body[1].text, /jäi kesken.*ei uusita/)
+    cli({ op: 'send', id: lost, rev: left.rev, mode: 'note', model: 'manual', files: [], text: 'still mine' })
+    assert.deepEqual(
+      (await second.http({ op: 'get', id: lost, project })).body.map((m) => m.role),
+      ['user', 'pending', 'note'],
+    )
+    assert.equal(count(), 2)
+  },
+)

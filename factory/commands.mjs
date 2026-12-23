@@ -20,6 +20,34 @@ const history = [
   'preview',
   'send',
 ]
+// Upgrade single-file proposals in memory, retaining the old undo snapshot.
+function upgrade(p, c) {
+  for (const m of c.body)
+    if (m.patch && !m.batch) {
+      const { name, original, result, old, before, after, line, applied } = m.patch
+      let src = old || ''
+      if (!old)
+        try {
+          const current = read(p, name)
+          if (current.digest === original) src = current.text
+        } catch {}
+      m.batch = {
+        id: hash(JSON.stringify([name, original, result])),
+        applied,
+        changes: [
+          {
+            name,
+            original,
+            result,
+            old,
+            parts: [{ before, after, line, index: src.indexOf(before) }],
+          },
+        ],
+      }
+      delete m.patch
+    }
+  return c
+}
 export function createEngine({
   projects,
   db,
@@ -109,32 +137,7 @@ export function createEngine({
       ensure(['plan', 'strict', 'sources'].includes(a.level))
       return audit(p, a.level)
     }
-    const c = db.get(p, a.id)
-    // Upgrade single-file proposals in memory, retaining the old undo snapshot.
-    for (const m of c.body)
-      if (m.patch && !m.batch) {
-        const { name, original, result, old, before, after, line, applied } = m.patch
-        let src = old || ''
-        if (!old)
-          try {
-            const current = read(p, name)
-            if (current.digest === original) src = current.text
-          } catch {}
-        m.batch = {
-          id: hash(JSON.stringify([name, original, result])),
-          applied,
-          changes: [
-            {
-              name,
-              original,
-              result,
-              old,
-              parts: [{ before, after, line, index: src.indexOf(before) }],
-            },
-          ],
-        }
-        delete m.patch
-      }
+    const c = upgrade(p, db.get(p, a.id))
     if (a.op === 'get') return publicChat(c)
     if (a.op === 'stop') {
       running.get(c.id)?.abort()
@@ -226,16 +229,19 @@ export function createEngine({
       if (work.mode !== 'note') {
         if (a.repair != null) c.body[a.repair].superseded = true
         const controller = new AbortController()
-        const pos = c.body.length
+        // Only one writer can save from this revision, so it identifies the call in this chat.
+        const call = c.rev
         c.body.push({
           role: 'pending',
           text: 'Vastaus jäi kesken. Lähetystä ei uusita automaattisesti.',
           at: Date.now(),
           model: work.model,
+          call,
         })
         db.save(c)
         running.set(c.id, controller)
-        const call = async () => {
+        const finish = async () => {
+          let message
           try {
             const { text, actual, usage } = manual
               ? { text: a.answer }
@@ -256,7 +262,7 @@ export function createEngine({
                 problem = e instanceof SyntaxError ? 'Muutoksen JSON ei kelpaa.' : e.message
               }
             }
-            c.body[pos] = {
+            message = {
               role: 'assistant',
               text,
               at: Date.now(),
@@ -268,7 +274,7 @@ export function createEngine({
               rejected: problem,
             }
           } catch (e) {
-            c.body[pos] = {
+            message = {
               role: 'error',
               model: work.model,
               text: controller.signal.aborted
@@ -280,13 +286,19 @@ export function createEngine({
             running.delete(c.id)
             pending.delete(c.id)
           }
-          db.save(c)
+          // Another process may have written meanwhile. Store the reply in the latest chat.
+          const latest = db.amend(p, c.id, (now) => {
+            const slot = now.body.findLastIndex((m) => m.role === 'pending' && m.call === call)
+            if (slot < 0) now.body.push(message)
+            else now.body[slot] = message
+          })
+          Object.assign(c, upgrade(p, latest))
         }
-        if (manual || waitForReply) await call()
+        if (manual || waitForReply) await finish()
         else
           pending.set(
             c.id,
-            call().catch(() => console.error('Vastauksen tallennus epäonnistui.')),
+            finish().catch(() => console.error('Vastauksen tallennus epäonnistui.')),
           )
         return publicChat(c)
       }

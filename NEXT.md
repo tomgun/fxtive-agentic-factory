@@ -33,7 +33,7 @@ Operaattori valitsi vaihtoehdon A. `FX_CLAUDE_CONFIG_DIR=POLKU` nimeää toisen 
 - Testit kirjoitettiin ensin: `TestClaudeConfigChoice` (uusi factory_test.go) sekä kaksi Node-testiä tiedostoissa factory/tests/adapters.mjs ja factory/tests/terminal.mjs.
 - Ajettu macOS:llä: `./dev quick`, `python3 -m unittest discover -s checks` (44 ok) ja `./dev full` selaimella. Tulos 32 vaatimusta, 44 mutaatiota tapettu.
 - Käsin kokeiltu käännetyllä binäärillä: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable` näytti "Tili: Kipinä Software · team" ja peruutus toimi. Ilman valintaa kutsu estyi. Mallia ei kutsuttu.
-- Docker-integraatio ajettiin myöhemmin samana päivänä, katso alla. Selaimen tilirivi on katsottu vain `./dev full` -kaappauksen läpimenona, ei erillisellä testillä.
+- Docker-integraatio ajettiin myöhemmin samana päivänä, katso alla. Selaimen tilirivi tarkistetaan `./dev full` -kaappauksessa.
 - Riskit: tarkistus nojaa Claude Coden `auth status` -kenttiin, jotka voivat muuttua. Tili tarkistetaan vahvistuksen yhteydessä ja uudelleen kutsussa, mutta organisaation nimeä ei verrata näiden välillä. SOURCE-MANIFEST.json:ia ei päivitetty.
 
 ## Ylläpitoistunnon käynnistys
@@ -56,9 +56,14 @@ Lue ROADMAP.md:n A2 ja DECISIONS.md:n D02 ja D07.
 
 - Ensimmäinen oikea Fable-pyyntö onnistui 23.12.2026 operaattorin luvalla: Claude Code 2.1.357, `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable` tilapäisessä Pulse-harjoituksessa (`fxtive quality-demo`). Yksi tiedosto kontekstissa, syöte 521/12000 tavua, tilirivi "Kipinä Software · team" ennen vahvistusta, yhden lauseen vastaus ja kiintiö 4 → 3. Yksi kutsu, ei uusintoja. Keskustelu tallentui operaattorin `~/.fxtive/factory.sqlite`-kantaan.
 
-1. Kokeile virhetilanne ilman automaattista uusintaa (esimerkiksi peruttu tai epäonnistunut kutsu) ja selaimen lähetysikkunan tilirivi oikealla tilillä. Mallikutsut vain operaattorin luvalla.
-2. Käynnistä pilotti oikeassa projektissa erillisessä Git-työkopiossa. Operaattori valitsee projektin.
-3. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä) ja Codex-pyyntö.
+- Virhetilanteet ja selaimen tilirivi kokeiltu 23.12.2026 oikealla kirjautumisella ilman mallikutsuja. Epäonnistuva kutsu tehtiin kääreellä, joka välittää `auth status` -kyselyn oikealle Claude Codelle ja kaataa mallikutsun.
+  - Selain: asetusten tarkistus ja lähetysikkuna näyttivät "Kipinä Software · team · asetuskansio …" ja Lähetä nyt aktivoitui vasta sen jälkeen. Sama rivi on nyt `capture/factory.mjs`:n tarkistuksessa oletuskirjautumisen tekstillä.
+  - Epäonnistunut kutsu selaimessa ja päätteessä: tasan yksi kutsu, virheviesti näkyy keskustelussa, ei uusintaa. Epäonnistunut kutsu kuluttaa keskustelun kutsukiintiötä (4 → 3).
+  - Kirjautumaton nimetty kansio: "Claude Code ei vastaa kirjautuneena", ei kutsua. Ristiriitainen `CLAUDE_CONFIG_DIR` estää kutsun ylikirjoitusviestillä.
+  - Kokeiluviestit jäivät operaattorin `~/.fxtive/factory.sqlite`-kantaan Pulse-keskusteluihin.
+
+1. Käynnistä pilotti oikeassa projektissa erillisessä Git-työkopiossa. Operaattori valitsee projektin. Mallikutsut vain operaattorin luvalla.
+2. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto kesken keskustelun.
 
 ## Myöhempi järjestys
 

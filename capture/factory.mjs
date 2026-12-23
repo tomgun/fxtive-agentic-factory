@@ -57,10 +57,12 @@ try {
   await click('#settings')
   await button('Tarkista Claude-kirjautuminen')
   await q('#notice').waitFor()
-  assert.match(await q('#notice').textContent(), /löytyi/)
+  assert.match(await q('#notice').textContent(), /löytyi: Claude\.ai-oletuskirjautuminen/)
   await click('#close')
   await q('#text').fill('turn one')
   await click('#send')
+  // The account is shown in the send dialog before the call can be confirmed.
+  await q('#body p').getByText('Tili: Claude.ai-oletuskirjautuminen', { exact: true }).waitFor()
   await button('Lähetä nyt')
   await q('.assistant').waitFor()
   assert.match(await q('.assistant').innerText(), /Testivastaus 1/)

@@ -33,7 +33,7 @@ Operaattori valitsi vaihtoehdon A. `FX_CLAUDE_CONFIG_DIR=POLKU` nimeää toisen 
 - Testit kirjoitettiin ensin: `TestClaudeConfigChoice` (uusi factory_test.go) sekä kaksi Node-testiä tiedostoissa factory/tests/adapters.mjs ja factory/tests/terminal.mjs.
 - Ajettu macOS:llä: `./dev quick`, `python3 -m unittest discover -s checks` (44 ok) ja `./dev full` selaimella. Tulos 32 vaatimusta, 44 mutaatiota tapettu.
 - Käsin kokeiltu käännetyllä binäärillä: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable` näytti "Tili: Kipinä Software · team" ja peruutus toimi. Ilman valintaa kutsu estyi. Mallia ei kutsuttu.
-- **Ajamatta:** `python3 checks/integration.py`, koska Docker ei ollut käynnissä. Selaimen tilirivi on katsottu vain `./dev full` -kaappauksen läpimenona, ei erillisellä testillä.
+- Docker-integraatio ajettiin myöhemmin samana päivänä, katso alla. Selaimen tilirivi on katsottu vain `./dev full` -kaappauksen läpimenona, ei erillisellä testillä.
 - Riskit: tarkistus nojaa Claude Coden `auth status` -kenttiin, jotka voivat muuttua. Tili tarkistetaan vahvistuksen yhteydessä ja uudelleen kutsussa, mutta organisaation nimeä ei verrata näiden välillä. SOURCE-MANIFEST.json:ia ei päivitetty.
 
 ## Ylläpitoistunnon käynnistys
@@ -50,9 +50,13 @@ A1 ja A2:n tilivalinta on commitoitu paikallisesti (23.12.2026). Operaattori pyy
 
 Lue ROADMAP.md:n A2 ja DECISIONS.md:n D02 ja D07.
 
-1. Käynnistä Docker ja aja `python3 checks/integration.py`.
-2. Codex CLI ei ole asennettuna tällä Macilla (`./dev doctor`: Valinnainen codex). Asennus ja kirjautuminen ovat operaattorin tehtäviä.
-3. Operaattorin luvalla yksi pieni hyväksytty Fable-pyyntö Pulse-harjoituksessa: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable KANSIO`. Ylläpitoistunnon oma `CLAUDE_CONFIG_DIR` on sama kansio, joten se ei estä. Sen jälkeen Codex-pyyntö ja pilotti erillisessä Git-työkopiossa.
+**Operaattorin linjaus 23.12.2026:** nyt käytetään vain Claudea Kipinä Softwaren Team-tilauksella ja tilaukseen kuuluvan käytön rajoissa. Ei API-avainta eikä maksullista lisäkäyttöä. Codex-kokeilu on siirretty myöhemmäksi.
+
+- Docker-integraatio ajettu macOS:llä 23.12.2026 (Docker 29.1.3, linux/aarch64): `docker build -t room-check:1 control` ja `python3 checks/integration.py`, tulos "Docker smoke test passed". Kuva `room-check:1` on nyt koneella. `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen tai komennolla `python3 release/check.py --docker`.
+
+1. Operaattorin luvalla yksi pieni hyväksytty Fable-pyyntö Pulse-harjoituksessa: `FX_CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" fxtive chat --fable KANSIO`. Ylläpitoistunnon oma `CLAUDE_CONFIG_DIR` on sama kansio, joten se ei estä. Tarkista tilirivi ennen vahvistusta. Kirjaa toimiva versio ja rajat ilman yksityisiä lokitietoja.
+2. Tarkista virhetilanne ilman automaattista uusintaa ja käynnistä sen jälkeen pilotti erillisessä Git-työkopiossa.
+3. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä) ja Codex-pyyntö.
 
 ## Myöhempi järjestys
 

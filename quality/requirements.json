@@ -611,13 +611,14 @@
     },
     {
       "id": "FX-CMD-08",
-      "must": "Mallikutsun aikana toisen prosessin tekemä kirjoitus säilyy ja vastaus tallentuu keskustelun uusimpaan tilaan. Kadonneen prosessin kutsu jää näkyvästi keskeneräiseksi eikä mallia kutsuta uudelleen.",
+      "must": "Mallikutsun aikana toisen prosessin tekemä kirjoitus säilyy ja vastaus tallentuu keskustelun uusimpaan tilaan. Kadonneen prosessin kutsu jää näkyvästi keskeneräiseksi eikä mallia kutsuta uudelleen. Toinen prosessi ei voi aloittaa samaan keskusteluun uutta mallikutsua, kun edellinen on ollut kesken alle 15 minuuttia.",
       "files": [
         "factory/commands.mjs",
         "factory/store.mjs"
       ],
       "tests": [
-        "factory/tests/adapters.mjs#a second process writes during a model call without losing the answer or repeating the call"
+        "factory/tests/adapters.mjs#a second process writes during a model call without losing the answer or repeating the call",
+        "factory/tests/commands.mjs#a second process cannot start another model call in a chat while a recent call is still pending"
       ],
       "mutations": [
         {
@@ -626,6 +627,13 @@
           "before": "else now.body[slot] = message",
           "after": "else c.body[slot] = message",
           "test": "factory/tests/adapters.mjs#a second process writes during a model call without losing the answer or repeating the call"
+        },
+        {
+          "id": "M-PENDING",
+          "file": "factory/commands.mjs",
+          "before": "!open || Date.now() - open.at > 15 * 60000,",
+          "after": "true,",
+          "test": "factory/tests/commands.mjs#a second process cannot start another model call in a chat while a recent call is still pending"
         }
       ]
     },
@@ -1054,6 +1062,42 @@
           "before": "current: last.digest === snapshot(p).digest }",
           "after": "current: true }",
           "test": "factory/tests/commands.mjs#status lists requirements with their spec, linked tests and gaps, and says whether the last test run still describes the project"
+        }
+      ]
+    },
+    {
+      "id": "FX-EDIT-09",
+      "must": "Työkopion ja Git-työpuun lähtötila muistetaan kopion ulkopuolella. Tuonti tuo vain tekijän omat muutokset: projektiin myöhemmin tehtyjä muutoksia ei kumota eikä uusia tiedostoja poisteta, ja molemmilla puolilla muuttunut tiedosto pysäyttää tuonnin.",
+      "files": [
+        "factory/batch.mjs",
+        "factory/verify.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#a work copy remembers its starting point, so later project edits are neither reverted nor removed and overlapping edits stop the import",
+        "factory/tests/commands.mjs#a Git worktree serves as a work copy on its own branch and returns only its own changes"
+      ],
+      "mutations": [
+        {
+          "id": "M-START",
+          "file": "factory/commands.mjs",
+          "before": "      const base = baseOf(copy)\n",
+          "after": "      const base = undefined\n",
+          "test": "factory/tests/commands.mjs#a work copy remembers its starting point, so later project edits are neither reverted nor removed and overlapping edits stop the import"
+        },
+        {
+          "id": "M-CLASH",
+          "file": "factory/batch.mjs",
+          "before": "    !clash.length,",
+          "after": "    true,",
+          "test": "factory/tests/commands.mjs#a work copy remembers its starting point, so later project edits are neither reverted nor removed and overlapping edits stop the import"
+        },
+        {
+          "id": "M-TREEBASE",
+          "file": "factory/verify.mjs",
+          "before": "  const { data } = snapshot(project(dir))\n  remember(dir, data)",
+          "after": "  const { data } = snapshot(project(dir))",
+          "test": "factory/tests/commands.mjs#a Git worktree serves as a work copy on its own branch and returns only its own changes"
         }
       ]
     }

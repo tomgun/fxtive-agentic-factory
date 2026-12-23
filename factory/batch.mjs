@@ -33,25 +33,40 @@ function hunk(from, to) {
   }
 }
 // A copy of the project, such as a worker's result, is untrusted input to the same rules.
-export function fromCopy(p, copy, tests = [], open = []) {
+// base: file digests when the copy was made. With it only the worker's own changes come back,
+// and a file changed on both sides stops the import instead of reverting the user's edit.
+export function fromCopy(p, copy, tests = [], open = [], base) {
   const mine = list(p),
     theirs = list(copy)
   ensure(!mine.limited && !theirs.limited, 'Rajaa projekti pienempään kansioon.')
   const known = new Set(mine.files),
     kept = new Set(theirs.files)
-  const edits = mine.files.filter((n) => !kept.has(n)).map((file) => ({ file, remove: true })),
-    inputs = []
-  for (const name of theirs.files) {
-    const next = read(copy, name)
-    if (!known.has(name)) {
-      edits.push({ file: name, create: next.text })
-      continue
+  const edits = [],
+    inputs = [],
+    clash = []
+  for (const name of [...new Set([...mine.files, ...theirs.files])].sort()) {
+    const src = known.has(name) ? read(p, name) : undefined,
+      next = kept.has(name) ? read(copy, name) : undefined
+    if (src?.digest === next?.digest) continue
+    if (base) {
+      const start = base.get(name)
+      if (next?.digest === start) continue
+      if (src?.digest !== start) {
+        clash.push(name)
+        continue
+      }
     }
-    const src = read(p, name)
-    if (src.digest === next.digest) continue
-    inputs.push(src)
-    edits.push({ file: name, ...hunk(src.text, next.text) })
+    if (!next) edits.push({ file: name, remove: true })
+    else if (!src) edits.push({ file: name, create: next.text })
+    else {
+      inputs.push(src)
+      edits.push({ file: name, ...hunk(src.text, next.text) })
+    }
   }
+  ensure(
+    !clash.length,
+    'Projekti on muuttunut työkopion teon jälkeen: ' + clash.slice(0, 5).join(', '),
+  )
   ensure(edits.length, 'Työkopio ei sisällä muutoksia.')
   // Acceptance changes and implementation are separate change sets with separate approvals.
   const accepts = (e) => open.includes(e.file)

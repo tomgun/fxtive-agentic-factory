@@ -21,17 +21,18 @@ Kaikki on commitoitu paikallisesti, mitään ei ole pushattu. Yksityiskohdat ova
 - **A2 oikean koneen kokeet:** Docker-integraatio, yksi oikea Fable-pyyntö Pulsessa, virhetilanne ilman uusintaa ja selaimen tilirivi. Codex ja mallinvaihto ovat kokeilematta.
 - **A2 pilotti `~/code/retkipeli`:** uusi peli-repo starter-pohjasta. RETKI-2 toteutettiin yhdellä Fable-kutsulla Fxtiven kautta. Operaattorin linjaus: peli on keino kehittää Fxtiveä. Operaattorin liitteetön selainviesti "jatka kunnes voin testata selaimessa" näytti, että yhden vuoron tila on liian kömpelö.
 - **Pilotin korjaukset:** tiedostonimet jokaisessa syötteessä (FX-CTX-05), testiprofiilin esimerkki virheilmoituksessa, `starter/fxtive.tests.json`, koodimerkinnät selaimessa.
-- **E4 agenttitekijän vastaanottopää:** ehdotus voi luoda toteutustiedoston (FX-EDIT-04). `/workcopy KANSIO` tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja (FX-EDIT-08). `/candidate KANSIO [VAATIMUS…]` tuo kopion muutokset ehdotuksiksi (FX-EDIT-05): enintään 64 muutosta, toteutustiedoston poisto on kumottavissa. Olemassa oleva testi muuttuu vain nimetyn vaatimuksen osalta omana, ensin hyväksyttävänä ehdotuksenaan, jonka pitää epäonnistua nykyisellä koodilla (FX-EDIT-06). Nimetty uusi vaatimus saa tuoda omat testitiedostonsa ja vain laajentaa profiilia (FX-EDIT-07). Sama selaimessa painikkeessa Tekijän työkopio.
+- **E4 agenttitekijän vastaanottopää:** ehdotus voi luoda toteutustiedoston (FX-EDIT-04). `/workcopy KANSIO` tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja (FX-EDIT-08). `/candidate KANSIO [VAATIMUS…]` tuo kopion muutokset ehdotuksiksi (FX-EDIT-05): enintään 64 muutosta, toteutustiedoston poisto on kumottavissa. Olemassa oleva testi muuttuu vain nimetyn vaatimuksen osalta omana, ensin hyväksyttävänä ehdotuksenaan, jonka pitää epäonnistua nykyisellä koodilla (FX-EDIT-06). Nimetty uusi vaatimus saa tuoda omat testitiedostonsa ja vain laajentaa profiilia (FX-EDIT-07). Lähtötila muistetaan kopion vieressä (`KANSIO.fxtive-base.json`), joten tuonti tuo vain tekijän omat muutokset ja pysähtyy päällekkäiseen muutokseen; `/worktree KANSIO [HAARA]` tekee Git-työpuun luotettua paikallista työtä varten (FX-EDIT-09). Sama selaimessa painikkeessa Tekijän työkopio.
 - **C5 tilannenäkymä:** `/status` ja selaimen Tilanne (FX-CMD-09).
 
-Viimeisin ajo 24.12.2026: `./dev quick` (53 Node-testiä), `python3 -m unittest discover -s checks` (44 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
+Viimeisin ajo 24.12.2026: `./dev quick` (56 Node-testiä), `python3 -m unittest discover -s checks` (44 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 
 Kokeiltu oikealla ohjelmalla pelin kopioilla ilman mallikutsuja: RETKI-2:n muutos ja uusi RETKI-3 omalla testitiedostollaan oikeassa järjestyksessä, väärä tai puuttuva vaatimuksen nimi hylättiin, kansiot päätyivät identtisiksi.
 
 Riskit ja rajat:
 
 - Tilitarkistus nojaa Claude Coden `auth status` -kenttiin `orgName` ja `configDirectory`.
-- A3: toinen prosessi ei erota käynnissä olevaa kutsua kadonneesta ja voi aloittaa samaan keskusteluun toisen kutsun. Operaattorin valinta on auki.
+- A3: toinen prosessi ei voi aloittaa uutta mallikutsua, kun edellinen on kesken alle 15 minuuttia (M-PENDING). Tapettu palvelin lukitsee keskustelun siksi ajaksi.
+- Ilman lähtötilatiedostoa (siirretty tai itse tehty kansio) tuonti vertaa suoraan projektiin ja voi ehdottaa operaattorin uusien tiedostojen poistoa.
 - Tuonti ei tuo kuvia tai muita binääritiedostoja. Uusien ohitettujen tiedostojen määrä näkyy tuontiviestissä, nimet eivät.
 - Mallin yhden vuoron ehdotus ei voi muuttaa testejä. Heikkoa alkuperäistä testiä sääntö ei huomaa, koska kohdeprojekteille ei ajeta mutaatiotestejä.
 - Ei omaa testiä: selaimen koodimerkinnät ja poiston näyttö käyttöliittymissä.
@@ -56,8 +57,7 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 
 1. Vieraan tehtäväsopimus Isolagentia varten (E4 askel 3): työkopio ja tehtävä vieraaseen, agentti monivaiheisena, työkopio takaisin `/candidate`-polkuun. Suunnittele ensin, toteuta kun Isolagent on asennettu.
 2. Ilman Isolagentia tehtävissä: vaatimuskohtainen testitulos ja keskustelujen liittäminen vaatimukseen tilannenäkymässä (C5); puuttuvat testit yllä listatuille kohdille.
-3. Kysy operaattorilta A3:n avoimet valinnat ennen niiden toteutusta.
-4. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
+3. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
 
 ## Myöhempi järjestys
 

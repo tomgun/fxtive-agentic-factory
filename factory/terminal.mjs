@@ -27,6 +27,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /verify [N] · /repair N · /apply N · /undo N · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
+/worktree KANSIO [HAARA] tekee Git-työpuun omalle haaralleen luotettua paikallista työtä varten.
 /candidate KANSIO [VAATIMUS…] tuo muutosjoukon toisesta työkopiosta. Mitään ei kirjoiteta ennen /apply-komentoa.
 Olemassa oleva testi saa muuttua vain nimetyn vaatimuksen osalta, ja testimuutos hyväksytään erikseen ensin.
 N on viestin numero alkaen yhdestä. Käsin-tilassa lopeta vastaus omalle riville kirjoitetulla pisteellä.`
@@ -257,6 +258,15 @@ async function main() {
               : (x.last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') +
                   (x.last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'),
           )
+          continue
+        }
+        if (op === '/worktree') {
+          const [dir, branch] = arg.split(/\s+/)
+          const made = await api('worktree', {
+            dir: path.resolve(dir),
+            branch: branch || 'fxtive/' + path.basename(dir),
+          })
+          say('Git-työpuu', made.dir, '· haara', made.branch, '· Tuo muutokset komennolla /candidate.')
           continue
         }
         if (op === '/workcopy') {

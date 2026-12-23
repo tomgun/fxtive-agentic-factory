@@ -1,7 +1,16 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
 import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
-import { verify, profile, snapshot, widened, configName, workCopy } from './verify.mjs'
+import {
+  verify,
+  profile,
+  snapshot,
+  widened,
+  configName,
+  workCopy,
+  workTree,
+  baseOf,
+} from './verify.mjs'
 import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
 
 export const protocol = 1
@@ -63,7 +72,7 @@ export function createEngine({
     ...base,
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
-    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy'] : []),
+    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -142,6 +151,7 @@ export function createEngine({
     }
     if (a.op === 'new') return publicChat(db.create(p, 'Uusi keskustelu'))
     if (a.op === 'workcopy') return workCopy(p, a.dir)
+    if (a.op === 'worktree') return workTree(p, a.dir, a.branch)
     if (a.op === 'auth') {
       ensure(models.includes('fable'))
       return authenticate()
@@ -200,7 +210,14 @@ export function createEngine({
       const cfg = profile(p),
         ids = a.changes || []
       const open = widened(cfg, profile(copy), ids, new Set(list(p).files))
-      const { acceptance, work, skipped } = fromCopy(p, copy, cfg.locked, ids.length ? [...open, configName] : [])
+      const base = baseOf(copy)
+      const { acceptance, work, skipped } = fromCopy(
+        p,
+        copy,
+        cfg.locked,
+        ids.length ? [...open, configName] : [],
+        base,
+      )
       const add = (proposal, label) =>
         proposal &&
         c.body.push({
@@ -213,6 +230,7 @@ export function createEngine({
             ' · ' +
             proposal.changes.length +
             ' tiedostoa' +
+            (base ? ', verrattu työkopion lähtötilaan' : '') +
             (skipped
               ? '. Työkopiossa on ' +
                 skipped +
@@ -258,6 +276,13 @@ export function createEngine({
         ensure(
           typeof a.answer === 'string' && a.answer.trim() && a.answer.length <= 100000,
           'Liitä vastaus.',
+        )
+      // Another process may be waiting for a reply here. A lost call stops blocking after 15 minutes.
+      const open = c.body.findLast((m) => m.role === 'pending')
+      if (!manual && work.mode !== 'note')
+        ensure(
+          !open || Date.now() - open.at > 15 * 60000,
+          'Tässä keskustelussa on mallikutsu kesken toisessa ikkunassa. Odota vastausta tai yritä uudelleen, kun aloituksesta on 15 minuuttia.',
         )
       if (!c.body.length && c.title === 'Uusi keskustelu')
         c.title = work.text.trim().split('\n')[0].slice(0, 60)

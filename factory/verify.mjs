@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { project, list, read, hash, ensure } from './project.mjs'
 import { materialize, isLocked } from './batch.mjs'
 export const configName = 'fxtive.tests.json'
@@ -118,14 +118,19 @@ export function snapshot(p) {
   }
   return { data, digest: hash(JSON.stringify(hashes)) }
 }
-// The files a worker may see: the same set Fxtive reads, never Git data, dotfiles or private names.
-export function workCopy(p, target) {
+// A new folder outside the project, so a copy can never be mistaken for or nested in the original.
+function place(p, target) {
   ensure(
     typeof target === 'string' && path.isAbsolute(target) && !fs.existsSync(target),
     'Valitse uusi kansio täydellä polulla.',
   )
   const dir = path.join(fs.realpathSync(path.dirname(target)), path.basename(target))
   ensure(dir !== p.root && !dir.startsWith(p.root + '/'), 'Valitse kansio projektin ulkopuolelta.')
+  return dir
+}
+// The files a worker may see: the same set Fxtive reads, never Git data, dotfiles or private names.
+export function workCopy(p, target) {
+  const dir = place(p, target)
   const { data, digest } = snapshot(p)
   fs.mkdirSync(dir, { mode: 0o700 })
   for (const [name, value] of data) {
@@ -133,7 +138,42 @@ export function workCopy(p, target) {
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     fs.writeFileSync(dest, value, { flag: 'wx' })
   }
+  remember(dir, data)
   return { dir, files: data.size, digest }
+}
+// For trusted local work: a Git worktree on its own branch, with the same remembered start.
+// The worker there can reach the repository's history and branches, unlike in a plain copy.
+export function workTree(p, target, branch) {
+  ensure(typeof branch === 'string' && /^[A-Za-z0-9][\w./-]{0,80}$/.test(branch), 'Tarkista haaran nimi.')
+  const dir = place(p, target)
+  const r = spawnSync('git', ['-C', p.root, 'worktree', 'add', '-q', '-b', branch, dir], {
+    encoding: 'utf8',
+    timeout: 30000,
+  })
+  ensure(r.status === 0, 'Git-työpuun luonti epäonnistui. Tarkista, että projekti on Git-repo ja haara on uusi.')
+  const { data } = snapshot(project(dir))
+  remember(dir, data)
+  return { dir, files: data.size, branch }
+}
+// The starting point is kept beside the copy, not inside it, so a worker cannot rewrite it.
+const baseFile = (dir) => dir + '.fxtive-base.json'
+function remember(dir, data) {
+  const files = Object.fromEntries([...data].map(([name, value]) => [name, hash(value)]))
+  fs.writeFileSync(baseFile(dir), JSON.stringify({ schema: 1, files }), { flag: 'wx', mode: 0o600 })
+}
+export function baseOf(copy) {
+  const file = baseFile(copy.root),
+    s = fs.lstatSync(file, { throwIfNoEntry: false })
+  if (!s) return
+  ensure(s.isFile() && s.nlink === 1 && s.size <= 4e6, 'Työkopion lähtötila ei kelpaa.')
+  const base = JSON.parse(fs.readFileSync(file, 'utf8'))
+  ensure(
+    base?.schema === 1 &&
+      base.files &&
+      Object.values(base.files).every((d) => typeof d === 'string' && /^[0-9a-f]{64}$/.test(d)),
+    'Työkopion lähtötila ei kelpaa.',
+  )
+  return new Map(Object.entries(base.files))
 }
 function run(dir, bin, args, signal) {
   return new Promise((resolve, reject) => {

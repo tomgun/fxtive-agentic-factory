@@ -52,6 +52,8 @@ Operaattorin linjaus 23.–24.12.2026 pilotin jälkeen: yhden vuoron ehdotustila
 
 Ehdoton rajaus: agentti ei toimi isäntäkoneella. Se ajetaan Isolagentin virtuaalikoneessa ilman SSH-avaimia, selainistuntoja, GitHub-tunnuksia tai pääsyä isännän työkopioon. Isolagentia ei ole vielä asennettu, joten agenttiajoa ei kokeilla ennen sitä.
 
+Kaksi työkopion muotoa (24.12.2026, FX-EDIT-08–09): tavallinen kopio ilman Git-tietoja on tarkoitettu eristetylle agentille, koska Git-työpuu jakaa repon historian, haarat ja hookit ja viittaa isännän polkuun. Git-työpuu on tarjolla luotettua paikallista työtä varten, koska operaattori pitää sitä kätevänä ja tulos jää omalle haaralleen. Molemmissa lähtötila muistetaan kopion ulkopuolella, jotta tekijä ei voi muuttaa sitä ja jotta vanhentunut kopio ei kumoa operaattorin myöhempiä muutoksia.
+
 Havainto nykytilasta: myös vanha VM-polku (control/guest.py) ajaa mallin yhdellä vuorolla ilman työkaluja (`--tools '' --max-turns 1`, Codex read-only ilman komentotyökalua). Agenttityötä ei siis ole vielä missään polussa, ja vieras ei saa repoa lainkaan.
 
 Ehdotettu muoto, tarkennettava ennen toteutusta: isäntä vie tehtävän ja projektin tilannekuvan vieraaseen, agentti työskentelee siellä omassa kopiossaan, ja ulos tulee vain rajattu muutosjoukko. Isäntä käsittelee muutosjoukon epäluotettavana syötteenä samalla polulla kuin nykyisen ehdotuksen: polkurajat, suojatut testit, testikopio, hyväksyntä ja kumoaminen (D08). Yhden vuoron tila säilyy keskusteluun ja suunnitteluun. Operaattori hyväksyi 24.12.2026: agenttiajolla on aikaraja ja vuoromäärän katto tehtävää kohti; vieraan verkko on oletuksena rajattu mallipalvelun osoitteisiin; agentti saa ajaa projektin testejä omassa kopiossaan, mutta isännän tarkistus ratkaisee hyväksynnän.

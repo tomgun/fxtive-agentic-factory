@@ -987,7 +987,7 @@ $('work').onclick = () => {
     'Tekijän työkopio',
     el(
       'p',
-      'Työkopio sisältää projektin tiedostot ilman Git-tietoja ja yksityisiä tiedostoja. Tuonti ei kirjoita mitään: muutokset tulevat keskusteluun ehdotuksina, jotka testataan ja hyväksytään erikseen.',
+      'Työkopio sisältää projektin tiedostot ilman Git-tietoja ja yksityisiä tiedostoja. Git-työpuu on oma haaransa samassa repossa luotettua paikallista työtä varten. Tuonti ei kirjoita mitään: muutokset tulevat keskusteluun ehdotuksina, jotka testataan ja hyväksytään erikseen.',
     ),
     el('b', 'Kansion koko polku'),
     dir,
@@ -1001,6 +1001,14 @@ $('work').onclick = () => {
   action('Tee työkopio', async () => {
     const made = await api('workcopy', { dir: dir.value.trim() })
     toast('Työkopio tehty: ' + made.files + ' tiedostoa kansiossa ' + made.dir)
+  })
+  action('Tee Git-työpuu', async () => {
+    const target = dir.value.trim()
+    const made = await api('worktree', {
+      dir: target,
+      branch: 'fxtive/' + target.split('/').filter(Boolean).at(-1),
+    })
+    toast('Git-työpuu tehty haaralle ' + made.branch + ' kansioon ' + made.dir)
   })
   action(
     'Tuo muutokset',

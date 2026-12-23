@@ -860,8 +860,8 @@
         {
           "id": "M-CREATE",
           "file": "factory/verify.mjs",
-          "before": "    data.set(f.name, Buffer.from(f.after))",
-          "after": "    if (!f.created) data.set(f.name, Buffer.from(f.after))",
+          "before": "    else data.set(f.name, Buffer.from(f.after))",
+          "after": "    else if (!f.created) data.set(f.name, Buffer.from(f.after))",
           "test": "factory/tests/workflow.mjs#a proposal creates a new implementation file that is verified, written without overwriting and removed on undo"
         },
         {
@@ -889,29 +889,37 @@
     },
     {
       "id": "FX-EDIT-05",
-      "must": "Toisen työkopion muutokset tuodaan samaksi muutosjoukoksi kuin mallin ehdotus: mitään ei kirjoiteta ennen tarkistusta ja hyväksyntää, suojatun tiedoston muutos tai tiedoston poisto hylkää koko tuonnin, ja hyväksytty tulos vastaa työkopiota täsmälleen.",
+      "must": "Toisen työkopion muutokset tuodaan samaksi muutosjoukoksi kuin mallin ehdotus: mitään ei kirjoiteta ennen tarkistusta ja hyväksyntää, suojatun tiedoston muutos tai poisto hylkää koko tuonnin, ja hyväksytty tulos vastaa työkopiota täsmälleen. Toteutustiedoston poisto on kumottavissa, ja tuonti on rajattu 64 muutokseen.",
       "files": [
         "factory/batch.mjs",
         "factory/commands.mjs"
       ],
       "tests": [
-        "factory/tests/commands.mjs#a change set from another working copy enters the same verify and approval path, protected files and deletions rejected",
-        "factory/tests/workflow.mjs#a changed file from a copy becomes one unambiguous replacement that reproduces the copy exactly"
+        "factory/tests/commands.mjs#a change set from another working copy enters the same verify and approval path, protected files rejected",
+        "factory/tests/workflow.mjs#a changed file from a copy becomes one unambiguous replacement that reproduces the copy exactly",
+        "factory/tests/commands.mjs#a work copy may remove an implementation file with undo and bring a larger bounded set, never remove a protected file"
       ],
       "mutations": [
-        {
-          "id": "M-GONE",
-          "file": "factory/batch.mjs",
-          "before": "  ensure(!gone.length, 'Työkopio poistaa tiedoston, poistoa ei tueta: ' + gone[0])\n",
-          "after": "",
-          "test": "factory/tests/commands.mjs#a change set from another working copy enters the same verify and approval path, protected files and deletions rejected"
-        },
         {
           "id": "M-WHOLE",
           "file": "factory/batch.mjs",
           "before": "if (whole && before.trim()",
           "after": "if (before.trim()",
           "test": "factory/tests/workflow.mjs#a changed file from a copy becomes one unambiguous replacement that reproduces the copy exactly"
+        },
+        {
+          "id": "M-GONE",
+          "file": "factory/batch.mjs",
+          "before": "          !isLocked(file, tests) &&\n          wide,",
+          "after": "          wide,",
+          "test": "factory/tests/commands.mjs#a work copy may remove an implementation file with undo and bring a larger bounded set, never remove a protected file"
+        },
+        {
+          "id": "M-WIDE",
+          "file": "factory/batch.mjs",
+          "before": "edits.length <= (wide ? 64 : 16)",
+          "after": "edits.length <= (wide ? 640 : 16)",
+          "test": "factory/tests/commands.mjs#a work copy may remove an implementation file with undo and bring a larger bounded set, never remove a protected file"
         }
       ]
     },

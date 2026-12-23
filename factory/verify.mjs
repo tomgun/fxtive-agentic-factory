@@ -204,7 +204,8 @@ export async function verify(p, batch, allowNode, signal) {
       (batch.accept || !isLocked(f.name, cfg.locked)) && data.has(f.name) === !f.created,
       'Suojattu tai puuttuva kohde',
     )
-    data.set(f.name, Buffer.from(f.after))
+    if (f.removed) data.delete(f.name)
+    else data.set(f.name, Buffer.from(f.after))
   }
   const stages = []
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'fx-verify-')))

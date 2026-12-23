@@ -301,7 +301,11 @@ async function main() {
             for (const e of f.parts)
               say(
                 f.name,
-                f.created ? (undo ? 'poistetaan' : 'uusi tiedosto') : e.line,
+                f.created || f.removed
+                  ? Boolean(f.created) === undo
+                    ? 'poistetaan'
+                    : 'uusi tiedosto'
+                  : e.line,
                 '\n−',
                 undo ? e.after : e.before,
                 '\n+',

@@ -39,9 +39,7 @@ export function fromCopy(p, copy, tests = [], open = []) {
   ensure(!mine.limited && !theirs.limited, 'Rajaa projekti pienempään kansioon.')
   const known = new Set(mine.files),
     kept = new Set(theirs.files)
-  const gone = mine.files.filter((n) => !kept.has(n))
-  ensure(!gone.length, 'Työkopio poistaa tiedoston, poistoa ei tueta: ' + gone[0])
-  const edits = [],
+  const edits = mine.files.filter((n) => !kept.has(n)).map((file) => ({ file, remove: true })),
     inputs = []
   for (const name of theirs.files) {
     const next = read(copy, name)
@@ -59,15 +57,32 @@ export function fromCopy(p, copy, tests = [], open = []) {
   const accepts = (e) => open.includes(e.file)
   const [first, second] = [edits.filter(accepts), edits.filter((e) => !accepts(e))]
   return {
-    acceptance: first.length ? build(first, inputs, p, tests, open) : undefined,
-    work: second.length ? build(second, inputs, p, tests) : undefined,
+    acceptance: first.length ? build(first, inputs, p, tests, open, true) : undefined,
+    work: second.length ? build(second, inputs, p, tests, [], true) : undefined,
   }
 }
-function build(edits, inputs, p, tests, open = []) {
-  ensure(Array.isArray(edits) && edits.length >= 1 && edits.length <= 16, 'Tarvitaan 1–16 korvausta.')
+// wide: a work copy may bring more changes than a model reply and may remove files.
+function build(edits, inputs, p, tests, open = [], wide = false) {
+  ensure(
+    Array.isArray(edits) && edits.length >= 1 && edits.length <= (wide ? 64 : 16),
+    'Tarvitaan ' + (wide ? '1–64 muutosta.' : '1–16 korvausta.'),
+  )
   const groups = new Map()
   for (const e of edits) {
     const { file, before, after } = e
+    if (Object.hasOwn(e, 'remove')) {
+      ensure(
+        e.remove === true &&
+          before === undefined &&
+          after === undefined &&
+          !groups.has(file) &&
+          !isLocked(file, tests) &&
+          wide,
+        'Muutos ei kohdistu valittuun toteutustiedostoon.',
+      )
+      groups.set(file, { gone: read(p, file) })
+      continue
+    }
     if (Object.hasOwn(e, 'create')) {
       const text = e.create
       ensure(
@@ -115,7 +130,12 @@ function build(edits, inputs, p, tests, open = []) {
     parts.push({ index, before, after, line: src.text.slice(0, index).split('\n').length })
   }
   const changes = []
-  for (const [name, { src, parts, text }] of groups) {
+  for (const [name, { src, parts, text, gone }] of groups) {
+    if (gone) {
+      const part = { index: 0, before: gone.text, after: '', line: 1 }
+      changes.push({ name, removed: true, original: gone.digest, result: null, parts: [part] })
+      continue
+    }
     if (!src) {
       const part = { index: 0, before: '', after: text, line: 1 }
       changes.push({ name, created: true, original: null, result: hash(text), parts: [part] })
@@ -140,6 +160,18 @@ function build(edits, inputs, p, tests, open = []) {
 }
 export function materialize(p, d, undo = false) {
   return d.changes.map((f) => {
+    if (f.removed) {
+      if (undo) {
+        absent(p, f.name)
+        ensure(typeof f.old === 'string' && hash(f.old) === f.original, 'Sisältö ei täsmää')
+        const back = { created: true, original: null, result: f.original }
+        return { name: f.name, ...back, before: '', after: f.old, old: '' }
+      }
+      const now = read(p, f.name)
+      ensure(now.digest === f.original, 'Tiedosto on muuttunut: ' + f.name)
+      const gone = { removed: true, original: now.digest, result: null, after: '' }
+      return { name: f.name, ...gone, before: now.text, old: now.text }
+    }
     if (f.created) {
       const base = { name: f.name, before: '', old: '' }
       if (!undo) {

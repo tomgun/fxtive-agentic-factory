@@ -35,12 +35,18 @@ import {
   applyProposal,
   proposalToken,
   proposalLines,
+  sealBundle,
+  readBundle,
+  mergeTrust,
+  mergeRows,
 } from './trace.mjs'
 
 export const protocol = 1
 const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status']
 // Requirement tracing. Reading needs no permission. Writing needs --edit and the trusted store.
 const tracing = ['req', 'impact', 'brief', 'export', 'adopt', 'propose']
+// Moving accepted state to another machine. Both directions belong to the person, never to a worker.
+const moving = ['carry']
 const accepting = ['draft', 'link', 'approve', 'baseline', 'manual', 'probe', 'covers']
 const history = [
   'get',
@@ -116,7 +122,7 @@ export function createEngine({
   const operations = [
     ...base,
     ...tracing,
-    ...(edit && trust ? accepting : []),
+    ...(edit && trust ? [...accepting, ...moving] : []),
     ...(db && edit && trust ? ['scope', 'done'] : []),
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
@@ -192,7 +198,7 @@ export function createEngine({
   const look = (p, batch, more = []) => {
     const t = trust ? trust.load(p) : { baseline: null, approvals: [], manual: [], probes: [], covers: [], run: null }
     const watch = guardsOf(t.baseline).map((k) => k.slice(k.indexOf(':') + 1).split('#')[0])
-    return { t, candidate: stateOf(contents(p, batch), [...watch, ...more]) }
+    return { t, candidate: stateOf(contents(p, batch), [...watch, ...more], hasFile(p, '.fxtive-trust.json')) }
   }
   const judge = (p, { batch, run, scope } = {}) => {
     const { t, candidate } = look(p, batch)
@@ -483,6 +489,33 @@ export function createEngine({
         db.save(chat)
       }
       return { made, approved, ...report(p) }
+    }
+    if (a.op === 'carry') {
+      // Accepted state moves between machines as a file the person carries or commits. Taking one in
+      // shows the decisions it would add and needs a confirmation of exactly those.
+      const { t, candidate } = look(p)
+      const name = candidate.register.project || p.name
+      if (a.bundle === undefined) return sealBundle(t, name)
+      const bundle = readBundle(a.bundle)
+      ensure(bundle.project === name, 'Paketti kuuluu projektille "' + bundle.project + '", tämä on "' + name + '". Anna projektille sama nimi rekisterin kentässä project.')
+      const merged = mergeTrust(t, bundle)
+      const seen = {
+        project: bundle.project,
+        state: merged.state,
+        incoming: merged.incoming.map(({ key, reason, version }) => ({ key, reason, version })),
+        conflicts: merged.conflicts,
+        statements: bundle.manual.length + bundle.covers.length + bundle.probes.length,
+        token: sum([bundle.seal, t.rev || 0]),
+      }
+      if (a.confirm === undefined) return seen
+      ensure(a.confirm === seen.token, 'Paketti tai paikallinen tila muuttui. Katso se uudelleen.')
+      ensure(!merged.conflicts.length, merged.state === 'unrelated' ? 'Paketilla ja tällä koneella on eri lähtötaso. Tuo paketti koneelle, jolla lähtötasoa ei ole, tai poista paikallinen luotettu tila tietoisesti.' : 'Sama kohde on hyväksytty kahdella koneella eri tavoin: ' + merged.conflicts.join(', ') + '. Ratkaise ristiriita yhdellä koneella ja vie tila sieltä uudelleen.')
+      t.baseline = merged.baseline
+      t.manual = mergeRows(t.manual, bundle.manual)
+      t.covers = mergeRows(t.covers, bundle.covers)
+      t.probes = mergeRows(t.probes, bundle.probes)
+      trust.save(p, t)
+      return { ...seen, taken: merged.incoming.length, ...report(p) }
     }
     if (a.op === 'approve') {
       // Two steps: see the exact differences, then confirm that same set with a reason.

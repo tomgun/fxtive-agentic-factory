@@ -342,7 +342,7 @@ async function main() {
           else if (sub === 'why') show(await api('req', { all: true }), rest[0])
           else if (sub === 'help')
             say(
-              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req probe VIITE TIEDOSTO · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
+              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req carry out|in [TIEDOSTO] (hyväksytty tila toiselle koneelle) · /req probe VIITE TIEDOSTO · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
             )
           else if (sub === 'add' || sub === 'change' || sub === 'retire') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
@@ -418,6 +418,30 @@ async function main() {
           } else if (sub === 'manual') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
             show(await api('manual', { ref: rest[0], result: rest[1], note: tail(2) || undefined }), rest[0])
+          } else if (sub === 'carry') {
+            // The accepted state as a file for another machine. The default name is not part of the project content.
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            const file = path.resolve(p.root, rest[1] || '.fxtive-trust.json')
+            if (rest[0] === 'out') {
+              const b = await api('carry')
+              fs.writeFileSync(file, JSON.stringify(b) + '\n', { mode: 0o600 })
+              say('Viety:', file, '·', b.baseline.log.length, 'päätöstä · tarkistussumma', b.seal.slice(0, 12))
+              say('Tiedosto ei ole allekirjoitettu. Toisella koneella sen sisältö tarkistetaan ennen käyttöönottoa: /req carry in')
+            } else if (rest[0] === 'in') {
+              const s = fs.lstatSync(file, { throwIfNoEntry: false })
+              ensure(s?.isFile() && s.size <= 16e6, 'Siirtopakettia ei löydy: ' + file)
+              const bundle = JSON.parse(fs.readFileSync(file, 'utf8'))
+              const x = await api('carry', { bundle })
+              say('Projekti', x.project, '·', { new: 'tällä koneella ei ole lähtötasoa', same: 'sama tila kuin tällä koneella', behind: 'tämä kone on edellä, tuotavaa ei ole', ahead: 'paketti jatkaa tämän koneen tilaa', merged: 'molemmilla koneilla on uusia päätöksiä eri kohteista', conflict: 'RISTIRIITA', unrelated: 'ERI LÄHTÖTASO' }[x.state])
+              for (const e of x.incoming.slice(-30)) say('  +', e.key, e.version ? 'v' + e.version : '', '·', e.reason)
+              if (x.incoming.length > 30) say('  … ja', x.incoming.length - 30, 'aiempaa päätöstä')
+              for (const k of x.conflicts) say('  ristiriita:', k)
+              if (x.incoming.length && !x.conflicts.length && (await ask('Ota nämä ' + x.incoming.length + ' päätöstä käyttöön tällä koneella? kyllä > ')) === 'kyllä') {
+                const done = await api('carry', { bundle, confirm: x.token })
+                say('Otettu käyttöön', done.taken, 'päätöstä. Testinäyttö on konekohtaista: aja /verify.')
+                show(done)
+              }
+            } else say('/req carry out [TIEDOSTO] · /req carry in [TIEDOSTO]')
           } else if (sub === 'covers') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
             const made = await api('covers', { ref: rest[0], reason: tail(1) })

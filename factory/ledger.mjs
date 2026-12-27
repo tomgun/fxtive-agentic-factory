@@ -20,7 +20,7 @@ export function contents(p, batch) {
 }
 // Everything a decision needs from one version of the project. `watch` names files that a
 // trusted baseline guards, so they are fingerprinted even when no link points to them any more.
-export function stateOf(data, watch = []) {
+export function stateOf(data, watch = [], carried = false) {
   const json = (name, fallback) => {
     if (!data.has(name)) return fallback
     try {
@@ -57,6 +57,7 @@ export function stateOf(data, watch = []) {
   return {
     register: reg,
     present: data.has(registerName),
+    carried: Boolean(carried),
     profile,
     tests,
     files,
@@ -79,7 +80,8 @@ export function evidenceOf(report, earlier) {
 }
 export function rawRegister(p) {
   const file = path.join(p.root, registerName)
-  if (!fs.lstatSync(file, { throwIfNoEntry: false })) return { schema: 1, requirements: [] }
+  // A new register names its project, so the accepted state can be recognised on another machine and under another folder name.
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })) return { schema: 1, project: p.name, requirements: [] }
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
   register(raw)
   return raw

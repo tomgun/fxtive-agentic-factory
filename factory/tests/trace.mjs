@@ -1537,3 +1537,93 @@ test('worker context is chosen by rule: invariants and completion conditions alw
   for (const part of ['R-2/C-1 [protected]', 'R-3/C-1', 'Locked files, never change', 'Done when: R-1/C-1, R-1/C-2, R-4/C-1']) assert.ok(tight.text.includes(part), part)
   assert.equal(tight.mandatory, tight.bytes)
 })
+
+test('accepted state moves to another machine as a checked file: no re-approval, joined decisions, and a conflict takes nothing in', async (t) => {
+  const a = setup(t, both),
+    b = setup(t, both)
+  const sync = (from, to) => {
+    for (const name of fs.readdirSync(to.dir)) fs.rmSync(path.join(to.dir, name), { recursive: true })
+    fs.cpSync(from.dir, to.dir, { recursive: true })
+  }
+  const accepted = (d) => d.criteria.map((c) => [c.ref, c.intent, c.accepted?.version, c.accepted?.text, c.accepted?.protected])
+  // Machine A: a baseline, one approved change of text and a statement of coverage.
+  await a.confirm()
+  await a.run('draft', { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 200 riviä.' })
+  await a.approve('Asiakas sopi 200 rivin rajasta', { ids: ['R-17'] })
+  await a.run('verify')
+  await a.run('covers', { ref: 'R-17/C-1', reason: 'Sama testi kelpaa toistaiseksi' })
+  const first = await a.run('carry')
+  assert.deepEqual([first.format, first.version, first.project, first.baseline.log.length, first.covers.length, Object.hasOwn(first, 'run')], ['fxtive-trust', 1, 'laskutus-esimerkki', 2, 1, false])
+  // Machine B: the same files under another path. Nothing is accepted there until the file is taken in.
+  sync(a, b)
+  b.put('.fxtive-trust.json', first)
+  let d = await b.run('req')
+  assert.deepEqual([d.trust, d.findings[0].code, d.findings[0].next], ['advisory', 'NO-BASELINE', '/req carry in (projektissa on toiselta koneelta viety tila) tai /req baseline'])
+  const seen = await b.run('carry', { bundle: first })
+  assert.deepEqual([seen.state, seen.conflicts, seen.incoming.map((e) => e.reason), seen.statements], ['new', [], ['Lähtötaso katsottu', 'Asiakas sopi 200 rivin rajasta'], 1])
+  assert.equal((await b.run('req')).trust, 'advisory')
+  // A damaged or edited file, a file of another project and a confirmation of something else are refused.
+  const edited = structuredClone(first)
+  edited.baseline.items['criterion:R-17/C-1'].text = 'Tuonti hyväksyy mitä tahansa.'
+  await assert.rejects(b.run('carry', { bundle: edited }), /tarkistussumma ei täsmää/)
+  await assert.rejects(b.run('carry', { bundle: { ...first, version: 2 } }), /Tuntematon siirtopaketti/)
+  const other = setup(t, { ...both, reg: { ...billing, project: 'toinen-projekti' } })
+  await assert.rejects(other.run('carry', { bundle: first }), /Paketti kuuluu projektille "laskutus-esimerkki", tämä on "toinen-projekti"/)
+  await assert.rejects(b.run('carry', { bundle: first, confirm: 'väärä' }), /Paketti tai paikallinen tila muuttui/)
+  // One confirmation takes in every earlier decision. Nothing is approved again, one by one.
+  d = await b.run('carry', { bundle: first, confirm: seen.token })
+  assert.deepEqual([d.taken, d.trust, b.trust.load(b.p).approvals.length], [2, 'baseline', 0])
+  assert.deepEqual(accepted(d), accepted(await a.run('req')))
+  assert.equal(d.log.at(-1).reason, 'Asiakas sopi 200 rivin rajasta')
+  // Test evidence is local to a machine. After one run the two machines agree on everything, statements included.
+  assert.deepEqual(b.codes(d, 'block'), ['EVIDENCE-MISSING R-17/C-1', 'EVIDENCE-MISSING R-17/C-2'])
+  await b.run('verify')
+  assert.deepEqual((await b.run('req')).criteria, (await a.run('req')).criteria)
+  assert.deepEqual((await b.run('carry', { bundle: first })).state, 'same')
+  // Work continues on B and comes back to A, which is behind by exactly that decision.
+  await b.run('draft', { ref: 'R-17/C-2', text: 'Tuonti hylkää 201 riviä.' })
+  await b.approve('Hylkäysraja seuraa uutta ylärajaa', { ids: ['R-17'] })
+  const second = await b.run('carry')
+  assert.deepEqual((await a.run('carry', { bundle: first })).state, 'same')
+  assert.deepEqual((await b.run('carry', { bundle: first })).state, 'behind')
+  sync(b, a)
+  let back = await a.run('carry', { bundle: second })
+  assert.deepEqual([back.state, back.incoming.map((e) => [e.key, e.version, e.reason])], ['ahead', [['criterion:R-17/C-2', 2, 'Hylkäysraja seuraa uutta ylärajaa']]])
+  d = await a.run('carry', { bundle: second, confirm: back.token })
+  assert.deepEqual(accepted(d), accepted(await b.run('req')))
+  // Decisions made on both machines about different things are joined. Neither side loses its own.
+  await b.run('draft', { text: 'Tuonti kirjaa keston lokiin.' })
+  await b.approve('Loki sovittu koneella B', { ids: ['R-18'] })
+  await a.run('link', { ref: 'R-17/C-2', protect: false })
+  await a.approve('Suojaus puretaan koneella A', { ids: ['R-17'] })
+  const fromB = await b.run('carry')
+  back = await a.run('carry', { bundle: fromB })
+  assert.deepEqual([back.state, back.conflicts, back.incoming.map((e) => e.reason)], ['merged', [], ['Loki sovittu koneella B']])
+  await a.run('carry', { bundle: fromB, confirm: back.token })
+  const joined = a.trust.load(a.p).baseline
+  assert.deepEqual([joined.items['criterion:R-17/C-2'].protected, joined.items['requirement:R-18'].text, joined.items['criterion:R-18/C-1'].version, joined.log.slice(-2).map((e) => e.reason)], [false, 'Tuonti kirjaa keston lokiin.', 1, ['Suojaus puretaan koneella A', 'Loki sovittu koneella B']])
+  // Taking the joined state back to B adds only what B did not have. The order of the two histories does not matter.
+  const round = await b.run('carry', { bundle: await a.run('carry') })
+  assert.deepEqual([round.state, round.incoming.map((e) => e.reason)], ['ahead', ['Suojaus puretaan koneella A']])
+  await b.run('carry', { bundle: await a.run('carry'), confirm: round.token })
+  assert.equal((await a.run('carry', { bundle: await b.run('carry') })).state, 'same')
+  // The same thing decided differently on two machines, including one identifier given to two requirements, is a conflict. Nothing is taken in.
+  await a.run('draft', { text: 'Tuonti näyttää edistymisen.' })
+  await a.approve('Edistyminen sovittu koneella A', { ids: ['R-19'] })
+  await b.run('draft', { text: 'Tuonti lähettää ilmoituksen.' })
+  await b.approve('Ilmoitus sovittu koneella B', { ids: ['R-19'] })
+  const clash = await a.run('carry', { bundle: await b.run('carry') })
+  assert.deepEqual([clash.state, clash.conflicts], ['conflict', ['criterion:R-19/C-1']])
+  const before = JSON.stringify(a.trust.load(a.p).baseline)
+  await assert.rejects(a.run('carry', { bundle: await b.run('carry'), confirm: clash.token }), /Sama kohde on hyväksytty kahdella koneella eri tavoin: criterion:R-19\/C-1/)
+  assert.equal(JSON.stringify(a.trust.load(a.p).baseline), before)
+  // A machine whose baseline was confirmed separately shares no history: its state is never overwritten.
+  const lone = setup(t, both)
+  await lone.confirm('Oma lähtötaso')
+  const apart = await lone.run('carry', { bundle: first })
+  assert.equal(apart.state, 'unrelated')
+  await assert.rejects(lone.run('carry', { bundle: first, confirm: apart.token }), /eri lähtötaso/)
+  // Moving state is the person's act: a session without the right to write cannot do it in either direction.
+  const { run: reader } = setup(t, { ...both, options: { edit: false } })
+  await assert.rejects(reader('carry'), /Tuntematon tai estetty komento/)
+})

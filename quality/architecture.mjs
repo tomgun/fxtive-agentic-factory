@@ -30,7 +30,8 @@ const allowed = {
   'trace-impact.mjs': ['./trace-model.mjs', './trace-decide.mjs'],
   'trace-view.mjs': ['./trace-model.mjs', './trace-decide.mjs'],
   'trace-propose.mjs': ['./trace-model.mjs'],
-  'trace.mjs': ['./trace-model.mjs', './trace-scan.mjs', './trace-decide.mjs', './trace-impact.mjs', './trace-view.mjs', './trace-propose.mjs'],
+  'trace-trust.mjs': ['./trace-model.mjs'],
+  'trace.mjs': ['./trace-model.mjs', './trace-scan.mjs', './trace-decide.mjs', './trace-impact.mjs', './trace-view.mjs', './trace-propose.mjs', './trace-trust.mjs'],
   'ledger.mjs': ['node:fs', 'node:path', 'node:crypto', './project.mjs', './verify.mjs', './batch.mjs', './trace.mjs'],
   'verify.mjs': [
     'node:child_process',

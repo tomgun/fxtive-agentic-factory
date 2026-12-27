@@ -1901,6 +1901,57 @@
           "test": "factory/tests/trace.mjs#worker context is chosen by rule: invariants and completion conditions always, the rest by budget, never the whole register"
         }
       ]
+    },
+    {
+      "id": "FX-TRACE-20",
+      "must": "Hyväksytty tila siirtyy koneelta toiselle tiedostona ilman palvelinta: lähtötaso historioineen ja ihmisen antamat lausumat, ei konekohtaista testinäyttöä. Vastaanottava kone tarkistaa muodon, projektin nimen ja tarkistussumman, näyttää paketin tuomat päätökset perusteluineen ja ottaa ne käyttöön yhdellä vahvistuksella ilman vaatimusten uudelleenhyväksyntää. Eri kohteita koskevat kahden koneen päätökset yhdistetään, sama päätös molemmilla ei ole ristiriita, ja samaa kohdetta tai tunnistetta koskevat eri päätökset sekä erikseen vahvistettu lähtötaso estävät tuonnin muuttamatta paikallista tilaa. Paketti ei ole allekirjoitettu, ja siirto on vain kirjoitusoikeudellisen istunnon toimi.",
+      "files": [
+        "factory/trace-trust.mjs",
+        "factory/commands.mjs",
+        "factory/ledger.mjs",
+        "factory/terminal.mjs",
+        "factory/trace.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#accepted state moves to another machine as a checked file: no re-approval, joined decisions, and a conflict takes nothing in"
+      ],
+      "mutations": [
+        {
+          "id": "M-SEAL",
+          "file": "factory/trace-trust.mjs",
+          "before": "if (raw.seal !== digest(body(raw))) throw",
+          "after": "if (false) throw",
+          "test": "factory/tests/trace.mjs#accepted state moves to another machine as a checked file: no re-approval, joined decisions, and a conflict takes nothing in"
+        },
+        {
+          "id": "M-CLASHX",
+          "file": "factory/trace-trust.mjs",
+          "before": "const conflicts = [...keys(ahead)].filter((key) => keys(own).has(key)).sort(cmp)",
+          "after": "const conflicts = []",
+          "test": "factory/tests/trace.mjs#accepted state moves to another machine as a checked file: no re-approval, joined decisions, and a conflict takes nothing in"
+        },
+        {
+          "id": "M-PROJECTX",
+          "file": "factory/commands.mjs",
+          "before": "ensure(bundle.project === name,",
+          "after": "ensure(true,",
+          "test": "factory/tests/trace.mjs#accepted state moves to another machine as a checked file: no re-approval, joined decisions, and a conflict takes nothing in"
+        },
+        {
+          "id": "M-CARRYTOKEN",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.confirm === seen.token, 'Paketti tai paikallinen tila muuttui. Katso se uudelleen.')",
+          "after": "",
+          "test": "factory/tests/trace.mjs#accepted state moves to another machine as a checked file: no re-approval, joined decisions, and a conflict takes nothing in"
+        },
+        {
+          "id": "M-SAMEDECISION",
+          "file": "factory/trace-trust.mjs",
+          "before": "const ahead = theirs.log.slice(k).filter((x) => !text(mine.log.slice(k)).has(JSON.stringify(x))),",
+          "after": "const ahead = theirs.log.slice(k),",
+          "test": "factory/tests/trace.mjs#accepted state moves to another machine as a checked file: no re-approval, joined decisions, and a conflict takes nothing in"
+        }
+      ]
     }
   ]
 }

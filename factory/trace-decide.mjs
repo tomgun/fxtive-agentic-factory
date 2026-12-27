@@ -297,7 +297,7 @@ export function decide(input) {
     if (!was) say('warn', 'DRAFT', ref, 'Luonnos odottaa hyväksyntää.', '/req accept ' + rid, { key, from: null, to: mine.digest })
   }
   if (!base)
-    say('review', 'NO-BASELINE', registerName, 'Luotettua lähtötasoa ei ole vahvistettu. Valvonta on vain neuvoa antava.', '/req baseline')
+    say('review', 'NO-BASELINE', registerName, 'Luotettua lähtötasoa ei ole vahvistettu. Valvonta on vain neuvoa antava.', candidate.carried ? '/req carry in (projektissa on toiselta koneelta viety tila) tai /req baseline' : '/req baseline')
   else {
     // Compare the trusted baseline with the candidate. Both sides are walked so removals stay visible.
     const ask = (code, key, message, next, level = 'review') => {

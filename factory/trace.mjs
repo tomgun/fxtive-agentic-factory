@@ -7,3 +7,4 @@ export { items, inForce, guardsOf, decide, introduced, fold, evidenceFrom } from
 export { impact, brief } from './trace-impact.mjs'
 export { contract, exportView, readView, render, adaptQuality } from './trace-view.mjs'
 export { proposalFormat, amend, findProposal, readProposal, reviewProposal, applyProposal, proposalToken, proposalLines } from './trace-propose.mjs'
+export { trustFormat, sealBundle, readBundle, mergeTrust, mergeRows } from './trace-trust.mjs'

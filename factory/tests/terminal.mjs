@@ -186,10 +186,14 @@ test('terminal /req subcommands draft, link, approve, vouch, propose and close a
   assert.match(out, /"contract": "fxtive-trace",\n  "schema": "2\.\d+"/)
   // A model drafts in the same session: the reply is pasted by hand here. The person rewords one entry,
   // sees the proposal again and accepts only what was asked for. A file works the same way and can be declined.
-  out = session(['/req ask Lisää CSV-tuki', 'Ehdotan tätä.', '~~~fxtive-proposal', JSON.stringify(proposal), '~~~', '.', 'muokkaa a Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.', 'kyllä', '/req propose ehdotus.json', 'kaikki', '', '/log'].join('\n'))
+  out = session(['/req ask Lisää CSV-tuki', 'Ehdotan tätä.', '~~~fxtive-proposal', JSON.stringify(proposal), '~~~', '.', 'muokkaa a Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.', 'kyllä', '/req propose ehdotus.json', 'kaikki', '', '/log', '/req carry out', '/req carry in', '/req carry'].join('\n'))
   assert.match(out, /Pyyntö: Lisää CSV-tuki\nYmmärretty: Tuonti lukee myös CSV:tä\.\nPyysit:\n  ✔ \[a\] uusi vaatimus R-2 · Tuonti hyväksyy CSV-tiedoston\.\nLisäehdotukset, joita et pyytänyt \(tuntematon\)\. Mukaan vain valitsemalla:\n  · \[b\] uusi vaatimus R-3 · Tuonti kirjaa keston lokiin\./)
   assert.match(out, /✔ \[a\] uusi vaatimus R-2 · Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston\.[\s\S]*Kirjattu: R-2\nHyväksytty yhdellä päätöksellä: 1 muutosta\./)
   assert.match(out, /✔ \[z\] uusi vaatimus R-3 · Tuonti näyttää edistymisen\.[\s\S]*Peruttu\. Mitään ei kirjattu\./)
   assert.match(out, /Vaatimusehdotus, kirjattu: R-2/)
+  // The accepted state is written to a file that is not part of the project content, and read back as the same state.
+  assert.match(out, /Viety: [^\n]*\.fxtive-trust\.json · \d+ päätöstä · tarkistussumma [0-9a-f]{12}\nTiedosto ei ole allekirjoitettu\./)
+  assert.match(out, /Projekti laskutus · sama tila kuin tällä koneella\n/)
+  assert.match(out, /\/req carry out \[TIEDOSTO\] · \/req carry in \[TIEDOSTO\]/)
   assert.deepEqual(register().requirements.map((r) => [r.id, r.text]), [['R-1', 'Tuonti hyväksyy täsmälleen 200 riviä.'], ['R-2', 'Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.']])
 })

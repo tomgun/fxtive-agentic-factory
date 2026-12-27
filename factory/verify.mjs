@@ -81,6 +81,7 @@ export function profile(p) {
       typeof name === 'string' && /^[\w][\w./-]*\.(?:[cm]?js|ts)$/.test(name),
       'Virheellinen testipolku',
     )
+    ensure(fs.existsSync(path.join(p.root, name)), 'Testivalinnan tiedosto puuttuu: ' + name + '. Palauta tiedosto tai poista se testivalinnasta ja hyväksy muutos.')
     read(p, name)
   }
   const tied = Object.values(requirements).flat()
@@ -281,7 +282,9 @@ export function testResults(out, file) {
   return rows
 }
 // `only` names test files to run instead of the whole selection. The caller merges the results.
-export async function verify(p, batch, allowNode, signal, only) {
+// `tolerate` names tests that are accepted as failing for now: a known shortfall of the trusted
+// baseline. They may fail without failing the run. Any other failure, and any skipped test, still does.
+export async function verify(p, batch, allowNode, signal, only, tolerate = []) {
   const cfg = profile(p)
   ensure(
     !cfg.node.length || allowNode,
@@ -343,7 +346,8 @@ export async function verify(p, batch, allowNode, signal, only) {
     const node = async (name, files, red) => {
       const args = ['--permission', '--allow-fs-read=' + dir, '--test', '--test-isolation=none', '--test-reporter=tap']
       const n = { tests: 0, pass: 0, fail: 0, skipped: 0, todo: 0, cancelled: 0 },
-        r = { code: 0, out: '', err: '' }
+        r = { code: 0, out: '', err: '' },
+        failed = []
       for (const file of files) {
         const one = await run(dir, process.execPath, [...args, file], signal),
           sum = testSummary(one)
@@ -351,6 +355,7 @@ export async function verify(p, batch, allowNode, signal, only) {
         // Such a file proves nothing and is not counted, whatever its exit code.
         const rows = testResults(one.out, file).filter((x) => x.ref !== file + '#' + file)
         if (!rows.length) valid = false
+        failed.push(...rows.filter((x) => x.state === 'fail').map((x) => x.ref))
         if (!red) tests[file] = { valid: rows.length > 0, results: rows, exec: execOf(data), ...closure(file, sources, hashes) }
         for (const k of Object.keys(n)) n[k] += (rows.length || !['tests', 'pass'].includes(k) ? sum[k] : 0) || 0
         r.code ||= one.code
@@ -360,9 +365,10 @@ export async function verify(p, batch, allowNode, signal, only) {
       }
       const clean = n.skipped === 0 && n.todo === 0 && n.cancelled === 0
       // A new test may fail to load before its module exists. Not passing is the evidence.
+      const excused = failed.length > 0 && failed.length === n.fail && failed.every((ref) => tolerate.includes(ref)) && n.pass + n.fail === n.tests
       const ok = red
         ? r.code !== 0
-        : r.code === 0 && clean && n.tests >= (only ? 1 : cfg.minTests) && n.pass === n.tests && n.fail === 0
+        : clean && n.tests >= (only ? 1 : cfg.minTests) && (excused || (r.code === 0 && n.pass === n.tests && n.fail === 0))
       const details = r.out
         .split('\n')
         .filter((l) => /not ok|error:|expected:|actual:|location:|message:|failureType:/.test(l))
@@ -373,8 +379,11 @@ export async function verify(p, batch, allowNode, signal, only) {
         ok,
         count: (red ? n.fail : n.pass) || 0,
         errors: ok ? 0 : Math.max(n.fail || 0, 1),
+        ...(ok && excused ? { known: failed } : {}),
         detail:
-          ok || red
+          ok && excused
+            ? 'Tunnettu puute, epäonnistuu hyväksytysti: ' + failed.join(', ')
+            : ok || red
             ? ''
             : brief(
                 details + '\n' + r.err + '\n' + JSON.stringify(n) + ' · vähintään ' + cfg.minTests,

@@ -337,12 +337,13 @@ async function main() {
             ensure(s?.isFile() && s.size <= 512000, 'Anna ehdotustiedosto (JSON, enintään 500 kt).')
             await consider({ proposal: JSON.parse(fs.readFileSync(file, 'utf8')) })
           } else if (sub === 'review') await consider({ index: idOf(rest[0]) })
+          else if (sub === 'autolink') await consider({ auto: 'links' })
           else if (!sub || sub === 'status') show(await api('req'))
           else if (sub === 'all') show(await api('req', { all: true }))
           else if (sub === 'why') show(await api('req', { all: true }), rest[0])
           else if (sub === 'help')
             say(
-              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req carry out|in [TIEDOSTO] (hyväksytty tila toiselle koneelle) · /req probe VIITE TIEDOSTO · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
+              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N · /req autolink (linkitä testit nimen alun mukaan)\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req carry out|in [TIEDOSTO] (hyväksytty tila toiselle koneelle) · /req probe VIITE TIEDOSTO · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
             )
           else if (sub === 'add' || sub === 'change' || sub === 'retire') {
             ensure(edit, 'Käynnistä valinnalla --edit.')

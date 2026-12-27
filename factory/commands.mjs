@@ -99,6 +99,7 @@ function taskFor(text, ids, context) {
         ids.join(', ') +
         '. Tests linked to them in fxtive.tests.json may change. A new test file for them must be added to "node" and to their "requirements" entry in fxtive.tests.json. Never remove or weaken any other entry.'
       : '. If the task cannot be done without changing a test, stop and say which requirement is affected.') +
+    ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file".' +
     ' Finish with a short summary of what you changed and what you could not verify.' +
     (context ? '\n\nRequirements in force. Treat as fixed limits, not as text to edit:\n' + context : '') +
     '\n\nTask:\n' +
@@ -211,7 +212,7 @@ export function createEngine({
       probes: t.probes,
       covers: t.covers,
       claims: candidate.claims,
-      legacy: overview(p).requirements,
+      legacy: outside(p),
       scope,
     })
     return { t, candidate, decision }
@@ -230,7 +231,7 @@ export function createEngine({
   const takenOf = (p, t) => [
     ...(t.baseline?.tombstones || []),
     ...Object.keys(t.baseline?.items || {}).filter((k) => /^(?:requirement|criterion):/.test(k)).map((k) => k.slice(k.indexOf(':') + 1)),
-    ...overview(p).requirements.map((r) => r.id),
+    ...outside(p).map((r) => r.id),
   ]
   // What is in force, as short rows for a model that drafts a proposal. Bounded, never the whole register.
   const knownOf = (p) => {
@@ -246,6 +247,22 @@ export function createEngine({
     }
     return { requirements: rows, more: all.length - rows.length }
   }
+  // Requirements named in specs and the test profile but not in the register. A project whose
+  // profile cannot be read right now, for example because a selected test file was deleted, still
+  // gets its decision: the deletion is a finding there, not a failure to answer.
+  const outside = (p) => {
+    try {
+      return overview(p).requirements
+    } catch {
+      return []
+    }
+  }
+  // Tests that the trusted baseline accepts as failing for now. Read from the baseline, never from
+  // the register file, so writing a mark into the file excuses nothing.
+  const tolerated = (p) =>
+    Object.entries((trust ? trust.load(p) : {}).baseline?.items || {})
+      .filter(([key, v]) => key.startsWith('criterion:') && v.debt)
+      .flatMap(([, v]) => v.checks.filter((ref) => !ref.startsWith('manual:')))
   const scopeOf = (c) => c.body.findLast((m) => m.scope)?.scope
   const short = (v, max, msg) => {
     ensure(typeof v === 'string' && v.trim() && v.length <= max, msg)
@@ -275,7 +292,7 @@ export function createEngine({
         if (!evidence.rerun.length) return { ok: true, selective: true, stages: [], reused: evidence.current, ran: [], at: Date.now() }
         only = evidence.rerun
       } else ensure(a.only === undefined, 'Tuntematon valinta.')
-      const result = await verify(p, null, allowNode, undefined, only)
+      const result = await verify(p, null, allowNode, undefined, only, tolerated(p))
       if (!result.missing) {
         if (!only) lastRun.set(p.id, result)
         // Evidence outlives the process and stays outside the content it describes.
@@ -329,7 +346,7 @@ export function createEngine({
       // What the project already has, and a register built from it as a preview. Written only on
       // request, always as drafts. Behaviour read from existing tests is marked observed: it says what
       // the program does now, not what it should do, and it is never accepted without a person.
-      const rows = overview(p).requirements
+      const rows = outside(p)
       const all = list(p).files
       const likely = all.filter((n) => /\.(?:[cm]?js|ts)$/.test(n) && (/(?:^|\/)(?:tests?|__tests__)\//.test(n) || /\.(?:test|spec)\.[cm]?[jt]s$/.test(n)))
       const { t, candidate } = look(p, undefined, [...rows.flatMap((r) => r.tests), ...likely])
@@ -447,10 +464,25 @@ export function createEngine({
       ensure(a.index === undefined || m?.proposal, 'Viestissä ei ole vaatimusehdotusta.')
       const edits = a.edits || {}
       ensure(edits && typeof edits === 'object' && !Array.isArray(edits) && Object.values(edits).every((v) => typeof v === 'string' && v.trim() && v.length <= 2000), 'Muokattu teksti puuttuu tai on liian pitkä.')
-      const read = readProposal(m ? m.proposal : a.proposal)
+      const first = judge(p)
+      // Links by naming convention: a test whose name starts with a criterion reference claims to
+      // check that criterion. The claim becomes a link only through the same decision as any proposal.
+      const named = () => {
+        const items = []
+        for (const file of first.candidate.profile.node)
+          for (const x of first.candidate.tests[file]?.cases || []) {
+            const ref = /^\[?([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+\/C-\d+)\]?(?=[\s:·-])/.exec(x.name)?.[1]
+            const row = ref && first.decision.criteria.find((c) => c.ref === ref && c.intent !== 'retired')
+            if (row && !(row.proposed || row.accepted).checks.some((k) => k.ref === file + '#' + x.name) && items.length < 40)
+              items.push({ key: 'l' + (items.length + 1), by: 'user', op: 'link', ref, check: file + '#' + x.name })
+          }
+        return { format: 'fxtive-proposal', version: 1, origin: 'testien nimet', request: 'Linkitä testit kriteereihin testin nimen alun mukaan.', items }
+      }
+      ensure(a.auto === undefined || a.auto === 'links', 'Tuntematon valinta.')
+      const read = readProposal(a.auto ? named() : m ? m.proposal : a.proposal)
       // The person's own wording replaces the proposed one before anything is checked or shown.
       const proposal = { ...read, items: read.items.map((i) => (Object.hasOwn(edits, i.key) && i.text ? { ...i, text: edits[i.key].trim() } : i)) }
-      const { t, candidate, decision } = judge(p)
+      const { t, candidate, decision } = first
       const raw = rawRegister(p),
         taken = takenOf(p, t)
       const review = reviewProposal(proposal, { raw, decision, taken, tests: candidate.tests, files: candidate.files })
@@ -715,7 +747,7 @@ export function createEngine({
       const controller = new AbortController()
       running.set(c.id, controller)
       try {
-        m.report = await verify(p, m.batch, allowNode, controller.signal)
+        m.report = await verify(p, m.batch, allowNode, controller.signal, undefined, tolerated(p))
         m.report.stop = stopReason(m.report, m.trail)
         return publicChat(db.save(c))
       } finally {

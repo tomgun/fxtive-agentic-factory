@@ -1952,6 +1952,56 @@
           "test": "factory/tests/trace.mjs#accepted state moves to another machine as a checked file: no re-approval, joined decisions, and a conflict takes nothing in"
         }
       ]
+    },
+    {
+      "id": "FX-TRACE-21",
+      "must": "Vaatimustenhallinnan koko työnkulku toimii toistettavasti kirjaamattomassa projektissa ilman mallikutsuja: käyttöönotto, inventaario, lähtötaso, luonnostelu, yksi hyväksyntä, tehtävä, konteksti, testit ja toteutus tekijältä, näyttö, sulkeminen, riippumaton luonnos, refaktorointi, regressio, testin heikennys, tarkoituksellinen muutos, poistoehdotus, samanaikainen hyväksyntä, toinen kone ja vienti. Käyttäjän työmäärä pysyy kirjatuissa rajoissa, yhtään testitiedostoa ei ajeta tarpeettomasti valikoivassa ajossa eikä aiheettomia estoja synny. Lähtötasossa tunnetuksi puutteeksi hyväksytty epäonnistuva testi ei estä muutoksen tarkistusta, mikä tahansa muu epäonnistuminen estää. Poistettu testitiedosto on poikkeama eikä virhe tilakyselyssä. Tekijän testit linkitetään nimen alun mukaan yhdellä päätöksellä, ei tekijän ilmoituksella.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/verify.mjs",
+        "factory/trace-propose.mjs",
+        "factory/trace-view.mjs"
+      ],
+      "tests": [
+        "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
+      ],
+      "mutations": [
+        {
+          "id": "M-TOLERATE",
+          "file": "factory/verify.mjs",
+          "before": "failed.every((ref) => tolerate.includes(ref))",
+          "after": "failed.every(() => true)",
+          "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
+        },
+        {
+          "id": "M-EXCUSED",
+          "file": "factory/verify.mjs",
+          "before": "(excused || (r.code === 0 && n.pass === n.tests && n.fail === 0))",
+          "after": "(r.code === 0 && n.pass === n.tests && n.fail === 0)",
+          "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
+        },
+        {
+          "id": "M-AUTOLINK",
+          "file": "factory/commands.mjs",
+          "before": "items.push({ key: 'l' + (items.length + 1), by: 'user', op: 'link', ref, check: file + '#' + x.name })",
+          "after": "items.push({ key: 'l' + (items.length + 1), by: 'agent', op: 'link', ref, check: file + '#' + x.name })",
+          "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
+        },
+        {
+          "id": "M-MISSINGTEST",
+          "file": "factory/commands.mjs",
+          "before": "return overview(p).requirements\n    } catch {\n      return []",
+          "after": "return overview(p).requirements\n    } catch (e) {\n      throw e",
+          "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
+        },
+        {
+          "id": "M-BASELINEDEBT",
+          "file": "factory/commands.mjs",
+          "before": ".filter(([key, v]) => key.startsWith('criterion:') && v.debt)",
+          "after": ".filter(([key, v]) => key.startsWith('criterion:') && false)",
+          "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
+        }
+      ]
     }
   ]
 }

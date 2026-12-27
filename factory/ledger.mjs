@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto'
 import { ensure, hash } from './project.mjs'
 import { snapshot, contentOf, execOf, checker, settingsOf, configName } from './verify.mjs'
 import { materialize } from './batch.mjs'
-import { register, registerName, cases, edgesOf, closure } from './trace.mjs'
+import { register, registerName, casesFor, edgesOf } from './trace.mjs'
+import { adapterFor } from './adapters.mjs'
 const utf8 = (b) => b.toString('utf8')
 const code = (n) => /\.(?:[cm]?jsx?|tsx?)$/.test(n)
 // The project as a file map, optionally with a proposal applied. Nothing is written.
@@ -30,15 +31,20 @@ export function stateOf(data, watch = [], carried = false) {
     }
   }
   const reg = register(json(registerName))
-  const { node = [], minTests = 1, audit = 'off', requirements = {} } = json(configName, {})
+  const { node: js = [], python = [], minTests = 1, audit = 'off', requirements = {} } = json(configName, {})
+  // Every selected test file, whatever framework runs it. The field keeps the name `node` because
+  // trusted baselines made earlier store the selection under it.
+  const node = [...js, ...(Array.isArray(python) ? python : [])]
   const profile = { node, minTests, audit, requirements }
   const files = {},
     sources = {},
+    scripts = {},
     claims = []
   for (const name of [...data.keys()].sort()) {
     const bytes = data.get(name)
     files[name] = hash(bytes)
     if (code(name) && bytes.length <= 128000) sources[name] = utf8(bytes)
+    if (name.endsWith('.py') && bytes.length <= 128000) scripts[name] = utf8(bytes)
     // A guide states what it believes about a criterion on a line that starts with [ID/C-n].
     if (name.endsWith('.md') && bytes.length <= 128000)
       for (const [, ref, text] of utf8(bytes).matchAll(/^\s*(?:[-*>]\s*)?\[([A-Z][A-Z0-9]*-\d+\/C-\d+)\][ \t]*(\S.*)$/gm))
@@ -50,10 +56,10 @@ export function stateOf(data, watch = [], carried = false) {
     ...watch,
     ...reg.requirements.flatMap((r) => r.criteria.flatMap((c) => c.checks.filter((k) => k.kind === 'test').map((k) => k.file))),
   ]
-  for (const name of wanted) if (sources[name] !== undefined) tests[name] = cases(sources[name])
+  for (const name of wanted) if ((sources[name] ?? scripts[name]) !== undefined) tests[name] = casesFor(name, sources[name] ?? scripts[name])
   // What each test file can be shown to depend on, for deciding whether an earlier result still holds.
   const closures = {}
-  for (const name of new Set(wanted)) if (files[name]) closures[name] = closure(name, sources, files)
+  for (const name of new Set(wanted)) if (files[name]) closures[name] = adapterFor(name).closure(name, sources, files)
   return {
     register: reg,
     present: data.has(registerName),
@@ -107,7 +113,9 @@ export function saveRegister(p, raw) {
 }
 export const hasFile = (p, name) => Boolean(fs.lstatSync(path.join(p.root, name), { throwIfNoEntry: false }))
 // The first test profile of a project that has none. An existing profile is never replaced.
-export function writeProfile(p, conf) {
+export function writeProfile(p, found) {
+  const py = found.filter((n) => n.endsWith('.py')).slice(0, 20)
+  const conf = { schema: 1, node: found.filter((n) => !n.endsWith('.py')).slice(0, 20), ...(py.length ? { python: py } : {}), minTests: 1 }
   const file = path.join(p.root, configName)
   ensure(!fs.lstatSync(file, { throwIfNoEntry: false }) && fs.realpathSync(path.dirname(file)) === p.root, 'Testiprofiili on jo olemassa.')
   fs.writeFileSync(file, JSON.stringify(conf, null, 2) + '\n', { flag: 'wx', mode: 0o644 })

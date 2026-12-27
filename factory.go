@@ -65,6 +65,7 @@ func serveFactory(args []string) {
  --vm       tarjoa aiemmin määritetty Isolagent (Fable, Claude, Codex)
  --edit     salli tarkastetun muutosjoukon hyväksyminen
  --node-tests  salli tarkistamiesi Node-testien ajo väliaikaisessa kopiossa
+ --python-tests  salli myös Python unittest -testien ajo. Niiden prosessia ei rajata
  --theme=POLKU  käytä paikallista tarkistettua CSS-tiedostoa
  --open     avaa työtila Macin selaimessa
  Lopeta Ctrl-C. Älä valitse yksityistä ohjainrepoa tai kotihakemistoa.`)

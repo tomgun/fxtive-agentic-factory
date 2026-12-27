@@ -12,7 +12,8 @@ import { createEngine } from '../commands.mjs'
 import { trustStore, stateOf, contents } from '../ledger.mjs'
 import { valid } from './lib/schema.mjs'
 import { snapshot } from '../verify.mjs'
-import { register, decide as judged, fold, impact, brief, cases, closure, nextId, readView, exportView, items, introduced, render, digest, evidenceFrom, readProposal, contract } from '../trace.mjs'
+import { adapters } from '../adapters.mjs'
+import { register, decide as judged, fold, impact, brief, cases, closure, nextId, readView, exportView, items, introduced, render, digest, evidenceFrom, readProposal, contract, pyCases } from '../trace.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const accept = 'tests/accept.test.mjs',
@@ -1733,4 +1734,87 @@ test('a proposal from another tool validates against the published schema, is re
   const one = await run('propose', { proposal: example, select: ['tyhja'] })
   const done = await run('propose', { proposal: example, select: ['tyhja'], confirm: one.token })
   assert.deepEqual([done.made, done.requirements.find((r) => r.id === 'R-18').accepted.kind, /limits\.mjs/.test(text('fxtive.requirements.json'))], [[{ key: 'tyhja', op: 'add', ref: 'R-18' }], 'observed', false])
+})
+
+// A second test framework through the same small adapter boundary.
+const pyTest = `import unittest
+from src.grip import grip
+
+
+class GripTest(unittest.TestCase):
+    def test_soft_grips_more(self):
+        self.assertGreater(grip('soft', 'dry'), grip('hard', 'dry'))
+
+    def test_unknown_weather_is_refused(self):
+        with self.assertRaises(KeyError):
+            grip('soft', 'storm')
+`
+test('a Python unittest file is discovered, run, guarded and judged by the same rules as a node:test file', async (t) => {
+  const files = {
+    ...quiet,
+    'src/grip.py': "TYRES = {'soft': 1.1, 'hard': 0.95}\nWEATHER = {'dry': 1.0, 'wet': 0.7}\n\n\ndef grip(tyre, weather):\n    return TYRES[tyre] * WEATHER[weather]\n",
+    'src/__init__.py': '# package\n',
+    'tests/test_grip.py': pyTest,
+    'fxtive.tests.json': JSON.stringify({ schema: 1, node: [accept], python: ['tests/test_grip.py'], minTests: 1 }),
+  }
+  const py = 'tests/test_grip.py#GripTest.'
+  const reg = { schema: 1, project: 'kaksi-kehystä', requirements: [{ id: 'R-1', text: 'Tuonti hyväksyy täsmälleen 100 riviä.', checks: [t100], protected: true }, { id: 'R-2', text: 'Tuntematon sää hylätään.', checks: [py + 'test_unknown_weather_is_refused'], protected: true }] }
+  // The adapters differ only in what an adapter is for.
+  assert.deepEqual(Object.keys(adapters.node), Object.keys(adapters.python))
+  assert.deepEqual(Object.keys(adapters.node), ['key', 'label', 'file', 'cases', 'closure', 'command', 'results', 'summary'])
+  // Running project code needs the permission of its own framework: a Python process is not confined like a Node test.
+  const plain = setup(t, { node: null, reg, files })
+  await assert.rejects(plain.run('verify'), /Python-testit tarvitsevat --python-tests-valinnan\. Python-testin prosessia ei rajata/)
+  const { run, confirm, put, now, codes, crit } = setup(t, { node: null, reg, files, options: { allowPython: true } })
+  await confirm()
+  let r = await run('verify')
+  assert.deepEqual([r.ok, r.stages.map((s) => [s.name, s.ok, s.count]), r.results.map((x) => [x.ref, x.state])], [true, [['Node', true, 1], ['Python', true, 2]], [[t100, 'pass'], [py + 'test_soft_grips_more', 'pass'], [py + 'test_unknown_weather_is_refused', 'pass']]])
+  let d = await run('req')
+  assert.deepEqual([d.decision, now(d, 'R-1/C-1').verification, now(d, 'R-2/C-1').verification, now(d, 'R-2/C-1').checks[0].exists], ['pass', 'passed', 'passed', true])
+  // What a Python test imports is not analysed, so its result holds only for the same content. The Node test keeps its own.
+  put('src/report.mjs', 'export const title = "Raportti"\n')
+  d = await run('req')
+  assert.deepEqual(d.evidence.stale, [{ file: 'tests/test_grip.py', because: 'Projekti muuttui (src/report.mjs), eikä testin riippuvuuksia voi rajata: Python-testin riippuvuuksia ei rajata: tests/test_grip.py.' }])
+  assert.deepEqual([now(d, 'R-1/C-1').verification, now(d, 'R-2/C-1').verification], ['passed', 'stale'])
+  r = await run('verify', { only: 'stale' })
+  assert.deepEqual([r.ok, r.ran, r.reused, r.stages.map((s) => s.name)], [true, ['tests/test_grip.py'], [accept], ['Python, vain vanhentuneet']])
+  // A broken implementation fails the Python test and blocks, like any other failed evidence.
+  put('src/grip.py', files['src/grip.py'].replace('return TYRES[tyre] * WEATHER[weather]', 'return TYRES[tyre] * WEATHER.get(weather, 1.0)'))
+  r = await run('verify', { only: 'stale' })
+  assert.deepEqual([r.ok, codes(await run('req'), 'block')], [false, ['EVIDENCE-FAILED R-2/C-1']])
+  put('src/grip.py', files['src/grip.py'])
+  await run('verify')
+  // A protected Python test is guarded structurally: the lost expected error and a skip mark are named, and a passing run does not hide them.
+  put('tests/test_grip.py', pyTest.replace("        with self.assertRaises(KeyError):\n            grip('soft', 'storm')", "        grip('soft', 'dry')"))
+  assert.equal((await run('verify')).ok, true)
+  d = await run('req')
+  assert.deepEqual([d.decision, d.findings.filter((f) => f.level === 'review').map((f) => [f.code, f.target, f.message])], ['review', [['TEST-CHANGED', py + 'test_unknown_weather_is_refused', 'Odotettu hylkäys tai virhe poistui testistä.']]])
+  assert.equal(crit(d, 'R-2/C-1').accepted.checks[0].altered, true)
+  put('tests/test_grip.py', pyTest.replace('    def test_unknown_weather_is_refused', "    @unittest.skip('myöhemmin')\n    def test_unknown_weather_is_refused"))
+  r = await run('verify')
+  d = await run('req')
+  assert.deepEqual([r.ok, d.findings.find((f) => f.code === 'TEST-CHANGED').message, now(d, 'R-2/C-1').verification], [false, 'Testi on merkitty ohitettavaksi.', 'skipped'])
+  // A new test beside the protected one needs no approval. A file without tests is not evidence.
+  put('tests/test_grip.py', pyTest + "\n    def test_wet_grips_less(self):\n        self.assertLess(grip('soft', 'wet'), grip('soft', 'dry'))\n")
+  assert.equal((await run('verify')).ok, true)
+  assert.deepEqual(codes(await run('req'), 'review'), [])
+  put('tests/test_grip.py', 'import unittest\n')
+  r = await run('verify')
+  assert.deepEqual([r.ok, r.valid, codes(await run('req')).includes('TEST-REMOVED ' + py + 'test_unknown_weather_is_refused')], [false, false, true])
+  // The structure reader on its own: decorators belong to the test, helper code to every test, and an unclear file is guarded whole.
+  const seen = pyCases(pyTest)
+  assert.deepEqual([seen.uncertain, seen.cases.map((c) => [c.name, c.skip, c.asserts.throws || 0])], [false, [['GripTest.test_soft_grips_more', false, 0], ['GripTest.test_unknown_weather_is_refused', false, 1]]])
+  assert.notEqual(pyCases(pyTest.replace('import unittest', 'import unittest  # muutos')).harness, seen.harness)
+  assert.equal(pyCases(pyTest.replace('import unittest', 'import unittest  # muutos')).cases[0].digest, seen.cases[0].digest)
+  assert.notEqual(pyCases(pyTest.replace("grip('hard', 'dry'))", "grip('hard',  'dry'))")).cases[0].digest, seen.cases[0].digest)
+  assert.equal(pyCases(pyTest.replace('        self.assertGreater', '\tself.assertGreater')).uncertain, true)
+  assert.equal(pyCases('class A:\n    """\n    def test_not_a_test(self):\n    """\n').uncertain, true)
+  assert.deepEqual(pyCases('def test_function():\n    pass\n').cases, [])
+  // An existing project with Python tests is found by the inventory, and the first profile names them under their own key.
+  const fresh = setup(t, { node: null, reg: null, files: { 'src/grip.py': files['src/grip.py'], 'src/__init__.py': '', 'tests/test_grip.py': pyTest }, options: { allowPython: true } })
+  const inv = await fresh.run('adopt')
+  assert.deepEqual([inv.inventory.tests.found, inv.observed.map((o) => o.criteria.map((c) => c.text))], [['tests/test_grip.py'], [['GripTest.test_soft_grips_more', 'GripTest.test_unknown_weather_is_refused']]])
+  await fresh.run('adopt', { write: true })
+  assert.deepEqual(JSON.parse(fresh.text('fxtive.tests.json')), { schema: 1, node: [], python: ['tests/test_grip.py'], minTests: 1 })
+  assert.equal((await fresh.run('verify')).ok, true)
 })

@@ -208,3 +208,53 @@ export function closure(file, sources, files) {
   }
   return { deps, open }
 }
+// Structural picture of a Python unittest file, in the same shape as `cases`: test methods of
+// classes as Class.test_name, each compared exactly as written with its decorators. Everything
+// outside the test methods is helper code of every test in the file. Indentation decides where a
+// method ends. A file where that cannot be trusted (tabs in indentation, a test-looking line inside
+// a multi-line string) is marked uncertain and is then guarded as a whole.
+export function pyCases(source) {
+  const lines = source.split('\n')
+  const indent = (s) => s.match(/^ */)[0].length
+  let uncertain = lines.some((l) => /^ *\t/.test(l)),
+    quoted = false,
+    cls = null
+  const found = []
+  for (const [i, line] of lines.entries()) {
+    const marks = (line.match(/"""|'''/g) || []).length
+    const m = /^( +)(?:async +)?def (test\w*)\(/.exec(line)
+    if (quoted && m) uncertain = true
+    if (marks % 2) quoted = !quoted
+    if (quoted && !marks) continue
+    const c = /^( *)class (\w+)\b/.exec(line)
+    if (c) cls = { name: c[2], at: indent(line) }
+    else if (cls && line.trim() && !line.trim().startsWith('#') && indent(line) <= cls.at && !/^ *@/.test(line)) cls = null
+    if (m && cls && indent(line) > cls.at) {
+      // Decorators directly above belong to the test: a skip mark is part of what is compared.
+      let start = i
+      while (start > 0 && /^ *@/.test(lines[start - 1]) && indent(lines[start - 1]) === indent(line)) start--
+      let end = i + 1
+      while (end < lines.length && (!lines[end].trim() || indent(lines[end]) > indent(line))) end++
+      while (end > i + 1 && !lines[end - 1].trim()) end--
+      found.push({ name: cls.name + '.' + m[2], start, end })
+    }
+  }
+  if (quoted) uncertain = true
+  const outside = []
+  let at = 0
+  const list = found.map((f) => {
+    const body = lines.slice(f.start, f.end).join('\n')
+    outside.push(lines.slice(at, f.start).join('\n'))
+    at = f.end
+    const asserts = {}
+    for (const [, a] of body.matchAll(/\bself\.(assert\w+|fail)\s*\(/g)) asserts[a] = (asserts[a] || 0) + 1
+    // unittest names its negative assertions differently. They count as such for the weakening rule.
+    for (const [from, to] of [['assertRaises', 'throws'], ['assertRaisesRegex', 'throws'], ['assertNotEqual', 'notEqual']]) if (asserts[from]) asserts[to] = (asserts[to] || 0) + asserts[from]
+    const id = uncertain ? null : digest(body)
+    return { name: f.name, digest: id, asserts, skip: /@(?:unittest\.)?(?:skip\w*|expectedFailure)\b/.test(body) || /\bself\.skipTest\s*\(/.test(body) }
+  })
+  outside.push(lines.slice(at).join('\n'))
+  return { uncertain, harness: uncertain ? null : digest(outside.filter((s) => s.trim())), cases: list }
+}
+// The structure of a test file by its kind.
+export const casesFor = (name, source) => (name.endsWith('.py') ? pyCases(source) : cases(source))

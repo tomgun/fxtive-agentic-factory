@@ -41,7 +41,7 @@ async function main() {
   ensure(
     dirs.length === 1 &&
       args.every(
-        (x) => !x.startsWith('--') || ['--fable', '--codex', '--vm', '--edit', '--node-tests'].includes(x),
+        (x) => !x.startsWith('--') || ['--fable', '--codex', '--vm', '--edit', '--node-tests', '--python-tests'].includes(x),
       ),
     'Katso fxtive chat --help',
   )
@@ -61,6 +61,7 @@ async function main() {
     models,
     edit,
     allowNode,
+    allowPython: args.includes('--python-tests'),
     invoke,
     waitForReply: true,
     work: args.includes('--vm') ? work : undefined,
@@ -533,7 +534,7 @@ async function main() {
         if (op === '/verify') {
           const stale = arg === 'stale'
           const index = arg && !stale ? idOf(arg) : null
-          if (allowNode && (await ask('Suorita luotetun projektin koodia? kyllä > ')) !== 'kyllä')
+          if ((allowNode || args.includes('--python-tests')) && (await ask('Suorita luotetun projektin koodia? kyllä > ')) !== 'kyllä')
             continue
           if (stale) {
             // Only the test files whose earlier result no longer holds.

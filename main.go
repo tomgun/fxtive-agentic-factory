@@ -162,7 +162,7 @@ func usage() {
   fxtive serve [--claude] [--vm] [--edit] KANSIO ...
   fxtive chat [--fable] [--codex] [--vm] [--edit] [--node-tests] KANSIO   keskustele päätteessä
   fxtive commands [--history] [--edit] [--node-tests] KANSIO   JSON-rivirajapinta
-  fxtive verify [--node-tests] KANSIO   projektin testit erilliskopiossa
+  fxtive verify [--node-tests] [--python-tests] KANSIO   projektin testit erilliskopiossa
   fxtive req [status|why VIITE|impact|brief VIITE…|export] [--json] KANSIO   vaatimusten tila, paluukoodit 0/2/3
   fxtive ui-lab KANSIO          luo erillinen käyttöliittymän tyyliprojekti
   fxtive serve --help           keskustelut ja projektit
@@ -232,7 +232,8 @@ func cli(a []string) {
 			fmt.Println(`fxtive chat [--fable] [--codex] [--vm] [--edit] [--node-tests] KANSIO
 Paikallinen keskustelu. /help näyttää komennot. Kummankin mallin voi sallia.
 Ilman mallivalintaa vastaukset liitetään käsin. --edit sallii vahvistetun kirjoituksen.
---node-tests sallii projektikoodin suorituksen testien kautta.`)
+--node-tests sallii projektikoodin suorituksen testien kautta.
+--python-tests sallii myös Python unittest -testit. Niiden prosessia ei rajata.`)
 			return
 		}
 		launchFactory("terminal.mjs", a[1:])

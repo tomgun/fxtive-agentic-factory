@@ -16,7 +16,7 @@ import { createEngine } from './commands.mjs'
 import { trustStore } from './ledger.mjs'
 import { render } from './trace.mjs'
 const args = process.argv.slice(2)
-const usage = `fxtive verify [--node-tests] KANSIO
+const usage = `fxtive verify [--node-tests] [--python-tests] KANSIO
 fxtive req [status | why VIITE | impact | brief VIITE… | export | propose TIEDOSTO] [--json] KANSIO
 Paluukoodit: 0 kunnossa tai vain varoituksia · 1 käyttövirhe tai epäonnistunut testiajo · 2 estävä poikkeama · 3 tarvitaan ihmisen tarkastus`
 try {
@@ -55,10 +55,10 @@ try {
     else throw Error(usage)
     await engine.close()
   } else {
-    const dirs = args.filter((x) => x !== '--node-tests')
+    const dirs = args.filter((x) => !['--node-tests', '--python-tests'].includes(x))
     if (dirs.length !== 1) throw Error(usage)
     const p = project(dirs[0])
-    const engine = createEngine({ projects: [p], allowNode: args.includes('--node-tests'), trust })
+    const engine = createEngine({ projects: [p], allowNode: args.includes('--node-tests'), allowPython: args.includes('--python-tests'), trust })
     const report = await engine.execute({ op: 'verify', project: p.id })
     await engine.close()
     delete report.at

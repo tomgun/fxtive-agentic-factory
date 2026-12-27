@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
 import { project, list, read, hash, ensure } from './project.mjs'
 import { materialize, isLocked } from './batch.mjs'
-import { register, registerName, closure } from './trace.mjs'
+import { register, registerName } from './trace.mjs'
+import { adapters } from './adapters.mjs'
 export const configName = 'fxtive.tests.json'
 // Evidence is bound to the checker version and to the settings a run used.
 export const checker = '0.12.0'
@@ -18,7 +19,7 @@ export function profile(p) {
     conf = JSON.parse(read(p, configName).text)
     ensure(
       conf.schema === 1 &&
-        Object.keys(conf).every((k) => ['schema', 'audit', 'node', 'minTests', 'requirements'].includes(k)),
+        Object.keys(conf).every((k) => ['schema', 'audit', 'node', 'python', 'minTests', 'requirements'].includes(k)),
       'Tuntematon testiasetus.',
     )
   }
@@ -45,7 +46,7 @@ export function profile(p) {
       throw Error('Tarkista ' + registerName)
     }
   }
-  const { audit = 'off', node = [], minTests = 1, requirements: own = {} } = conf
+  const { audit = 'off', node = [], python = [], minTests = 1, requirements: own = {} } = conf
   // Tests linked in the register count as linked here too, so a link is written only once.
   const requirements = own && typeof own === 'object' && !Array.isArray(own) ? { ...own } : own
   for (const r of registered) {
@@ -84,15 +85,23 @@ export function profile(p) {
     ensure(fs.existsSync(path.join(p.root, name)), 'Testivalinnan tiedosto puuttuu: ' + name + '. Palauta tiedosto tai poista se testivalinnasta ja hyväksy muutos.')
     read(p, name)
   }
+  // Test files of another framework, run by their own adapter and only with their own permission.
+  ensure(Array.isArray(python) && python.length <= 20 && new Set(python).size === python.length, 'Virheellinen testiprofiili.')
+  for (const name of python) {
+    ensure(typeof name === 'string' && adapters.python.file.test(name), 'Virheellinen testipolku')
+    ensure(fs.existsSync(path.join(p.root, name)), 'Testivalinnan tiedosto puuttuu: ' + name + '. Palauta tiedosto tai poista se testivalinnasta ja hyväksy muutos.')
+    read(p, name)
+  }
   const tied = Object.values(requirements).flat()
   return {
     node,
+    python,
     audit,
     minTests,
     requirements,
     explicit,
     registered: registered.map(({ id, text }) => ({ id, text })),
-    locked: [...node, ...linked, ...tied, ...explicit],
+    locked: [...node, ...python, ...linked, ...tied, ...explicit],
   }
 }
 // A work copy may only add to the profile, and only for requirements the operator named:
@@ -106,6 +115,8 @@ export function widened(old, next, ids, existing) {
       Object.keys(old.requirements).every((id) => Object.hasOwn(next.requirements, id)),
     'Testiprofiilia saa vain laajentaa.',
   )
+  // A work copy cannot yet bring tests of another framework: that selection must stay as it is.
+  ensure(old.python.length === next.python.length && old.python.every((n) => next.python.includes(n)), 'Python-testien valintaa ei voi muuttaa työkopiosta.')
   const open = opened(next, ids)
   for (const [id, names] of Object.entries(next.requirements)) {
     const before = old.requirements[id] || []
@@ -263,34 +274,18 @@ function brief(raw, dir) {
     .replace(/\b(?:sk-|ghp_|github_pat_)[\w-]+/g, '[poistettu]')
     .slice(0, 2000)
 }
-export function testSummary(result) {
-  const nums = {}
-  for (const [, key, n] of result.out.matchAll(
-    /^# (tests|pass|fail|skipped|cancelled|todo) (\d+)\s*$/gm,
-  ))
-    nums[key] = Number(n)
-  return nums
-}
-// Outcome of each named test of one file, from TAP. Nested tests are listed by their own name.
-export function testResults(out, file) {
-  const rows = []
-  for (const [, state, name, mark] of out.matchAll(/^\s*(not ok|ok) \d+ - (.*?)(?: # (SKIP|TODO)\b.*)?$/gm))
-    rows.push({
-      ref: file + '#' + name.replaceAll('\\#', '#').replaceAll('\\\\', '\\'),
-      state: state === 'not ok' ? 'fail' : mark ? 'skip' : 'pass',
-    })
-  return rows
-}
 // `only` names test files to run instead of the whole selection. The caller merges the results.
 // `tolerate` names tests that are accepted as failing for now: a known shortfall of the trusted
 // baseline. They may fail without failing the run. Any other failure, and any skipped test, still does.
-export async function verify(p, batch, allowNode, signal, only, tolerate = []) {
+export async function verify(p, batch, allowNode, signal, only, tolerate = [], allowPython = false) {
   const cfg = profile(p)
   ensure(
     !cfg.node.length || allowNode,
     'Projektin Node-testit tarvitsevat --node-tests-valinnan. Tarkista testit ensin.',
   )
-  if (!cfg.node.length && cfg.audit === 'off' && !batch?.accept)
+  // A Python test runs as an ordinary process of this user. Unlike a Node test it is not confined to reading the copy.
+  ensure(!cfg.python.length || allowPython, 'Projektin Python-testit tarvitsevat --python-tests-valinnan. Python-testin prosessia ei rajata.')
+  if (!cfg.node.length && !cfg.python.length && cfg.audit === 'off' && !batch?.accept)
     return { ok: false, missing: true, stages: [], at: Date.now() }
   const { data, digest } = snapshot(p)
   const existing = new Set(data.keys())
@@ -343,20 +338,20 @@ export async function verify(p, batch, allowNode, signal, only, tolerate = []) {
     const results = [],
       tests = {}
     let valid = true
-    const node = async (name, files, red) => {
-      const args = ['--permission', '--allow-fs-read=' + dir, '--test', '--test-isolation=none', '--test-reporter=tap']
+    const node = async (name, files, red, how = adapters.node) => {
       const n = { tests: 0, pass: 0, fail: 0, skipped: 0, todo: 0, cancelled: 0 },
         r = { code: 0, out: '', err: '' },
         failed = []
       for (const file of files) {
-        const one = await run(dir, process.execPath, [...args, file], signal),
-          sum = testSummary(one)
-        // Node reports a file without tests as one passing test named after the file.
-        // Such a file proves nothing and is not counted, whatever its exit code.
-        const rows = testResults(one.out, file).filter((x) => x.ref !== file + '#' + file)
+        // The adapter says how the file is started and how its output reads. Everything else is the same for all.
+        const cmd = how.command(dir, file)
+        const one = await run(dir, cmd.bin, cmd.args, signal),
+          rows = how.results(one, file),
+          sum = how.summary(one, rows)
+        // A file without tests proves nothing and is not counted, whatever its exit code.
         if (!rows.length) valid = false
         failed.push(...rows.filter((x) => x.state === 'fail').map((x) => x.ref))
-        if (!red) tests[file] = { valid: rows.length > 0, results: rows, exec: execOf(data), ...closure(file, sources, hashes) }
+        if (!red) tests[file] = { valid: rows.length > 0, results: rows, exec: execOf(data), ...how.closure(file, sources, hashes) }
         for (const k of Object.keys(n)) n[k] += (rows.length || !['tests', 'pass'].includes(k) ? sum[k] : 0) || 0
         r.code ||= one.code
         r.out += one.out
@@ -368,7 +363,7 @@ export async function verify(p, batch, allowNode, signal, only, tolerate = []) {
       const excused = failed.length > 0 && failed.length === n.fail && failed.every((ref) => tolerate.includes(ref)) && n.pass + n.fail === n.tests
       const ok = red
         ? r.code !== 0
-        : clean && n.tests >= (only ? 1 : cfg.minTests) && (excused || (r.code === 0 && n.pass === n.tests && n.fail === 0))
+        : clean && n.tests >= (only || how !== adapters.node ? 1 : cfg.minTests) && (excused || (r.code === 0 && n.pass === n.tests && n.fail === 0))
       const details = r.out
         .split('\n')
         .filter((l) => /not ok|error:|expected:|actual:|location:|message:|failureType:/.test(l))
@@ -396,11 +391,18 @@ export async function verify(p, batch, allowNode, signal, only, tolerate = []) {
         rest = next.node.filter((n) => !open.includes(n))
       ensure(changed.length, 'Nimettyyn vaatimukseen ei ole linkitetty ajettavaa testiä.')
       if (rest.length) await node('Muut testit', rest, false)
+      if (next.python.length) await node('Python', next.python, false, adapters.python)
       await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, true)
     } else if (only) {
-      ensure(only.length && only.every((n) => cfg.node.includes(n)), 'Valikoiva ajo koskee vain testivalinnan tiedostoja.')
-      await node('Node, vain vanhentuneet', only, false)
-    } else if (cfg.node.length) await node('Node', cfg.node, false)
+      ensure(only.length && only.every((n) => cfg.node.includes(n) || cfg.python.includes(n)), 'Valikoiva ajo koskee vain testivalinnan tiedostoja.')
+      const js = only.filter((n) => cfg.node.includes(n)),
+        py = only.filter((n) => cfg.python.includes(n))
+      if (js.length) await node('Node, vain vanhentuneet', js, false)
+      if (py.length) await node('Python, vain vanhentuneet', py, false, adapters.python)
+    } else {
+      if (cfg.node.length) await node('Node', cfg.node, false)
+      if (cfg.python.length) await node('Python', cfg.python, false, adapters.python)
+    }
     const missing = !stages.length
     const ok = !missing && stages.every((x) => x.ok)
     const failures = stages.filter((s) => !s.ok)

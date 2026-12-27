@@ -392,7 +392,7 @@
         {
           "id": "M-MINIMUM",
           "file": "factory/verify.mjs",
-          "before": "n.tests >= (only ? 1 : cfg.minTests)",
+          "before": "n.tests >= (only || how !== adapters.node ? 1 : cfg.minTests)",
           "after": "n.tests >= 1",
           "test": "factory/tests/workflow.mjs#skipped and insufficient tests never pass, unknown settings rejected"
         }
@@ -1174,7 +1174,8 @@
         "factory/verify.mjs",
         "factory/ledger.mjs",
         "factory/commands.mjs",
-        "factory/trace-decide.mjs"
+        "factory/trace-decide.mjs",
+        "factory/adapters.mjs"
       ],
       "tests": [
         "factory/tests/trace.mjs#one proven criterion does not cover two, and a run with zero tests proves nothing",
@@ -1185,7 +1186,7 @@
       "mutations": [
         {
           "id": "M-EMPTY",
-          "file": "factory/verify.mjs",
+          "file": "factory/adapters.mjs",
           "before": ".filter((x) => x.ref !== file + '#' + file)",
           "after": "",
           "test": "factory/tests/trace.mjs#one proven criterion does not cover two, and a run with zero tests proves nothing"
@@ -2051,6 +2052,54 @@
           "before": "defaults: usable.filter((i) => i.by === 'user').map((i) => i.key),",
           "after": "defaults: usable.map((i) => i.key),",
           "test": "factory/tests/trace.mjs#a proposal from another tool validates against the published schema, is read as written and gains no authority"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-23",
+      "must": "Testikehys on sovittimen takana: sovitin tietää vain, mitkä tiedostot ovat sen testejä, miten yksi tiedosto käynnistetään, miten tuloste muuttuu nimetyiksi tuloksiksi ja mistä testi osoitettavasti riippuu. Ajon eristys, tuloksen merkitys, hyväksyntä ja riittävyys ovat kaikille sovittimille samat. Python unittest on toinen sovitin: sen testit löytyvät inventaariossa, ajetaan vain omalla ajoluvallaan, koska prosessia ei rajata, suojatun testin heikennys nimetään rakenteellisesti, ohitettu testi tai tyhjä tiedosto ei ole näyttöä, ja koska Python-testin riippuvuuksia ei analysoida, sen tulos on voimassa vain samalle sisällölle.",
+      "files": [
+        "factory/adapters.mjs",
+        "factory/verify.mjs",
+        "factory/ledger.mjs",
+        "factory/trace-scan.mjs",
+        "factory/commands.mjs",
+        "factory/server.mjs",
+        "factory/stdio.mjs",
+        "factory/terminal.mjs",
+        "factory/verify-cli.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#a Python unittest file is discovered, run, guarded and judged by the same rules as a node:test file"
+      ],
+      "mutations": [
+        {
+          "id": "M-PYCONSENT",
+          "file": "factory/verify.mjs",
+          "before": "ensure(!cfg.python.length || allowPython,",
+          "after": "ensure(true,",
+          "test": "factory/tests/trace.mjs#a Python unittest file is discovered, run, guarded and judged by the same rules as a node:test file"
+        },
+        {
+          "id": "M-PYOPEN",
+          "file": "factory/adapters.mjs",
+          "before": "open: 'Python-testin riippuvuuksia ei rajata: ' + file })",
+          "after": "open: null })",
+          "test": "factory/tests/trace.mjs#a Python unittest file is discovered, run, guarded and judged by the same rules as a node:test file"
+        },
+        {
+          "id": "M-PYSKIP",
+          "file": "factory/adapters.mjs",
+          "before": "def addSkip(self, test, reason):\n        self.note(test, 'skip')",
+          "after": "def addSkip(self, test, reason):\n        self.note(test, 'pass')",
+          "test": "factory/tests/trace.mjs#a Python unittest file is discovered, run, guarded and judged by the same rules as a node:test file"
+        },
+        {
+          "id": "M-PYNEG",
+          "file": "factory/trace-scan.mjs",
+          "before": "['assertRaises', 'throws']",
+          "after": "['assertRaises', 'thrown']",
+          "test": "factory/tests/trace.mjs#a Python unittest file is discovered, run, guarded and judged by the same rules as a node:test file"
         }
       ]
     }

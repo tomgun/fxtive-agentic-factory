@@ -32,7 +32,8 @@ const allowed = {
   'trace-propose.mjs': ['./trace-model.mjs'],
   'trace-trust.mjs': ['./trace-model.mjs'],
   'trace.mjs': ['./trace-model.mjs', './trace-scan.mjs', './trace-decide.mjs', './trace-impact.mjs', './trace-view.mjs', './trace-propose.mjs', './trace-trust.mjs'],
-  'ledger.mjs': ['node:fs', 'node:path', 'node:crypto', './project.mjs', './verify.mjs', './batch.mjs', './trace.mjs'],
+  'adapters.mjs': ['node:fs', 'node:path', './trace.mjs'],
+  'ledger.mjs': ['node:fs', 'node:path', 'node:crypto', './project.mjs', './verify.mjs', './batch.mjs', './trace.mjs', './adapters.mjs'],
   'verify.mjs': [
     'node:child_process',
     'node:fs',
@@ -41,6 +42,7 @@ const allowed = {
     './project.mjs',
     './batch.mjs',
     './trace.mjs',
+    './adapters.mjs',
   ],
   'workflow.mjs': ['./batch.mjs', './chat.mjs', './context.mjs', './verify.mjs', './project.mjs'],
   'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs', './ledger.mjs', './trace.mjs'],

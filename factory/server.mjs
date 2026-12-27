@@ -17,7 +17,7 @@ ensure(
   options.every(
     (x) =>
       x.startsWith('--theme=') ||
-      ['--codex', '--node-tests', '--edit', '--claude', '--vm', '--open'].includes(x),
+      ['--codex', '--node-tests', '--python-tests', '--edit', '--claude', '--vm', '--open'].includes(x),
   ),
   'Tuntematon valinta',
 )
@@ -61,6 +61,7 @@ const engine = createEngine({
   models,
   edit,
   allowNode,
+  allowPython: options.includes('--python-tests'),
   invoke,
   work: options.includes('--vm') ? work : undefined,
   trust: trustStore(path.join(dir, 'trust')),

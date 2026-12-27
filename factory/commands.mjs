@@ -24,7 +24,7 @@ import {
   nextId,
   guardsOf,
   items,
-  cases,
+  casesFor,
   digest as sum,
   registerName,
   render,
@@ -112,6 +112,7 @@ export function createEngine({
   models = ['manual'],
   edit = false,
   allowNode = false,
+  allowPython = false,
   invoke,
   authenticate,
   waitForReply = false,
@@ -273,7 +274,7 @@ export function createEngine({
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
     ensure(operations.includes(a.op), 'Tuntematon tai estetty komento.')
     if (a.op === 'init')
-      return { protocol, operations, projects, models, edit: !!db && edit, allowNode, history: !!db }
+      return { protocol, operations, projects, models, edit: !!db && edit, allowNode, allowPython, history: !!db }
     ensure(db || !a.id, 'Historia ei ole käytössä.')
     const p = projects.find((x) => x.id === a.project)
     ensure(p)
@@ -292,7 +293,7 @@ export function createEngine({
         if (!evidence.rerun.length) return { ok: true, selective: true, stages: [], reused: evidence.current, ran: [], at: Date.now() }
         only = evidence.rerun
       } else ensure(a.only === undefined, 'Tuntematon valinta.')
-      const result = await verify(p, null, allowNode, undefined, only, tolerated(p))
+      const result = await verify(p, null, allowNode, undefined, only, tolerated(p), allowPython)
       if (!result.missing) {
         if (!only) lastRun.set(p.id, result)
         // Evidence outlives the process and stays outside the content it describes.
@@ -348,7 +349,9 @@ export function createEngine({
       // the program does now, not what it should do, and it is never accepted without a person.
       const rows = outside(p)
       const all = list(p).files
-      const likely = all.filter((n) => /\.(?:[cm]?js|ts)$/.test(n) && (/(?:^|\/)(?:tests?|__tests__)\//.test(n) || /\.(?:test|spec)\.[cm]?[jt]s$/.test(n)))
+      const likely = all.filter(
+        (n) => (/\.(?:[cm]?js|ts)$/.test(n) && (/(?:^|\/)(?:tests?|__tests__)\//.test(n) || /\.(?:test|spec)\.[cm]?[jt]s$/.test(n))) || /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/.test(n),
+      )
       const { t, candidate } = look(p, undefined, [...rows.flatMap((r) => r.tests), ...likely])
       const named = (file) => (candidate.tests[file]?.cases || []).map((x) => x.name)
       const found = likely.filter((n) => !candidate.profile.node.includes(n) && named(n).length)
@@ -373,7 +376,7 @@ export function createEngine({
       }
       // Known and unmapped areas: implementation files that a selected or found test imports, directly or through other modules.
       const reached = new Set([...new Set([...candidate.profile.node, ...found])].flatMap((f) => Object.keys(candidate.closures[f]?.deps || {})))
-      const code = all.filter((n) => /\.(?:[cm]?jsx?|tsx?)$/.test(n) && !likely.includes(n))
+      const code = all.filter((n) => /\.(?:[cm]?jsx?|tsx?|py)$/.test(n) && !likely.includes(n))
       const inventory = {
         tests: { selected: candidate.profile.node, found, cases: [...candidate.profile.node, ...found].reduce((n, f) => n + named(f).length, 0) },
         specs: [...new Set(rows.map((r) => r.spec).filter((x) => x && x !== registerName))].sort(),
@@ -389,7 +392,7 @@ export function createEngine({
         ensure(edit && trust, 'Kirjoitus vaatii valinnan --edit.')
         ensure(want.length || (found.length && !inventory.profile), 'Ei lisättävää.')
         // A test profile is written only when the project has none. An existing one is never changed here.
-        if (!inventory.profile && found.length) writeProfile(p, { schema: 1, node: found.slice(0, 20), minTests: 1 })
+        if (!inventory.profile && found.length) writeProfile(p, found)
         if (want.length) saveRegister(p, raw)
       }
       return { added, observed, inventory, text: JSON.stringify(raw, null, 2), written: Boolean(a.write) }
@@ -438,7 +441,7 @@ export function createEngine({
           // A name is only a hint until the test is found in the file. Whether it ran is shown by status.
           const at = name.indexOf('#'),
             file = at < 0 ? name : name.slice(0, at)
-          const names = cases(read(p, file).text).cases.map((x) => x.name)
+          const names = casesFor(file, read(p, file).text).cases.map((x) => x.name)
           ensure(
             at > 0 && names.includes(name.slice(at + 1)),
             'Testiä ei löydy tiedostosta ' + file + '. Löytyvät testit: ' + (names.slice(0, 12).join(' | ') || '(ei nimettyjä testejä)'),
@@ -619,7 +622,7 @@ export function createEngine({
       ensure(linked.length, 'Kriteerillä ei ole linkitettyä testiä.')
       const src = read(p, a.file)
       const broken = batch('~~~fxtive\n' + JSON.stringify({ file: a.file, before: a.before, after: a.after }) + '\n~~~', [src], p, profile(p).locked)
-      const result = await verify(p, broken, allowNode)
+      const result = await verify(p, broken, allowNode, undefined, undefined, [], allowPython)
       const now = items(candidate)
       const rows = linked.map((k) => ({
         check: k.ref,
@@ -747,7 +750,7 @@ export function createEngine({
       const controller = new AbortController()
       running.set(c.id, controller)
       try {
-        m.report = await verify(p, m.batch, allowNode, controller.signal, undefined, tolerated(p))
+        m.report = await verify(p, m.batch, allowNode, controller.signal, undefined, tolerated(p), allowPython)
         m.report.stop = stopReason(m.report, m.trail)
         return publicChat(db.save(c))
       } finally {

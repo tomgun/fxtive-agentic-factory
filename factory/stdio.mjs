@@ -44,7 +44,7 @@ async function main() {
   ensure(
     dirs.length === 1 &&
       (!edit || history) &&
-      args.every((x) => !x.startsWith('--') || ['--history', '--edit', '--node-tests'].includes(x)),
+      args.every((x) => !x.startsWith('--') || ['--history', '--edit', '--node-tests', '--python-tests'].includes(x)),
     'Tarkista fxtive commands --help',
   )
   const p = project(dirs[0])
@@ -60,6 +60,7 @@ async function main() {
     db,
     edit,
     allowNode: args.includes('--node-tests'),
+    allowPython: args.includes('--python-tests'),
     trust: trustStore(path.join(homedir(), '.fxtive', 'trust')),
   })
   try {

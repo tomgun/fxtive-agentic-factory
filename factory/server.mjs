@@ -1,13 +1,14 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { homedir, tmpdir } from 'node:os'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
+import { trustStore } from './ledger.mjs'
 import { invoke, command, auth, work } from './provider.mjs'
 process.umask(0o077)
 const flags = process.argv.slice(2)
@@ -62,6 +63,8 @@ const engine = createEngine({
   allowNode,
   invoke,
   work: options.includes('--vm') ? work : undefined,
+  trust: trustStore(path.join(dir, 'trust')),
+  operator: userInfo().username,
   async authenticate() {
     const d = fs.mkdtempSync(path.join(tmpdir(), 'fx-auth-'))
     try {

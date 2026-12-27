@@ -20,10 +20,12 @@ try {
 const root = fileURLToPath(new URL('../factory/', import.meta.url))
 const allowed = {
   'web/app.js': [],
-  'context.mjs': [],
+  'context.mjs': ['./trace.mjs'],
   'project.mjs': ['node:crypto', 'node:fs', 'node:path', 'node:os'],
   'batch.mjs': ['./project.mjs'],
   'chat.mjs': ['./project.mjs'],
+  'trace.mjs': ['node:crypto'],
+  'ledger.mjs': ['node:fs', 'node:path', 'node:crypto', './project.mjs', './verify.mjs', './batch.mjs', './trace.mjs'],
   'verify.mjs': [
     'node:child_process',
     'node:fs',
@@ -31,9 +33,10 @@ const allowed = {
     'node:os',
     './project.mjs',
     './batch.mjs',
+    './trace.mjs',
   ],
   'workflow.mjs': ['./batch.mjs', './chat.mjs', './context.mjs', './verify.mjs', './project.mjs'],
-  'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs'],
+  'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs', './ledger.mjs', './trace.mjs'],
   'store.mjs': ['./project.mjs', 'node:sqlite', 'node:crypto'],
   'provider.mjs': ['node:child_process', 'node:fs', 'node:path', 'node:os', './project.mjs'],
   'server.mjs': [
@@ -48,6 +51,7 @@ const allowed = {
     './commands.mjs',
     './store.mjs',
     './provider.mjs',
+    './ledger.mjs',
   ],
   'terminal.mjs': [
     'node:fs',
@@ -59,6 +63,8 @@ const allowed = {
     './commands.mjs',
     './store.mjs',
     './provider.mjs',
+    './ledger.mjs',
+    './trace.mjs',
   ],
   'stdio.mjs': [
     'node:fs',
@@ -69,8 +75,9 @@ const allowed = {
     './project.mjs',
     './commands.mjs',
     './store.mjs',
+    './ledger.mjs',
   ],
-  'verify-cli.mjs': ['node:fs', 'node:path', 'node:url', './commands.mjs', './project.mjs'],
+  'verify-cli.mjs': ['node:fs', 'node:path', 'node:url', 'node:os', './commands.mjs', './project.mjs', './ledger.mjs', './trace.mjs'],
 }
 export function checkModule(name, source) {
   if (!Object.hasOwn(allowed, name)) throw Error('Unclassified module: ' + name)
@@ -94,7 +101,7 @@ export function checkModule(name, source) {
       throw Error('Indirect loading: ' + name + ' ' + n.text)
     if (
       ts.isIdentifier(n) &&
-      ['commands.mjs', 'context.mjs', 'workflow.mjs', 'chat.mjs', 'batch.mjs', 'web/app.js'].includes(
+      ['commands.mjs', 'context.mjs', 'workflow.mjs', 'chat.mjs', 'batch.mjs', 'trace.mjs', 'web/app.js'].includes(
         name,
       ) &&
       ['process', 'globalThis', 'fetch', 'window', 'document'].includes(n.text) &&

@@ -349,6 +349,36 @@ function show(chat) {
   drawFiles()
   render()
   sidebar()
+  trace()
+}
+// Requirement summary of the task. The decision and its wording come from the engine as they are.
+async function trace() {
+  const id = c?.id,
+    pid = p.id
+  let x
+  try {
+    x = await api('req')
+  } catch {
+    $('trace').hidden = true
+    return
+  }
+  if (c?.id !== id || p.id !== pid) return
+  $('trace').hidden = !x.present && x.trust !== 'baseline'
+  $('traceHead').textContent =
+    'Vaatimukset · ' + x.lines[0].replace('Päätös: ', '') + (x.scope ? ' · tehtävän kriteerit ' + x.scope.join(', ') : '')
+  $('traceBody').replaceChildren(...traceRows(x))
+}
+function traceRows(x) {
+  const chain = (k) => {
+    const d = el('details'),
+      body = el('div')
+    d.append(el('summary', k.ref + ' · jäljitysketju'), body)
+    d.ontoggle = async () => {
+      if (d.open) body.replaceChildren(...(await api('req', { ref: k.ref, all: true })).lines.slice(1).map((l) => el('p', l)))
+    }
+    return d
+  }
+  return [...x.lines.slice(1).map((l) => el('p', l, /^[✖?]/.test(l) ? 'warning' : '')), ...x.criteria.map(chain)]
 }
 async function openChat(id) {
   const project = p.id,
@@ -973,7 +1003,77 @@ $('overview').onclick = async () => {
         : (x.last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') +
             (x.last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'),
     ),
+    ...(await requirementPanel()),
   )
+}
+// Draft with one sentence, then approve after seeing the exact change. Same engine commands as the terminal.
+async function requirementPanel() {
+  const d = await api('req', { all: true })
+  const rows = [el('b', 'Vaatimusten tarkistus · ' + d.lines[0].replace('Päätös: ', '')), ...traceRows(d)]
+  if (!conf.edit || !conf.operations.includes('draft')) return rows
+  const again = () => $('overview').onclick()
+  const field = el('input')
+  field.id = 'newreq'
+  field.maxLength = 2000
+  field.placeholder = 'Uusi vaatimus yhdellä lauseella'
+  rows.push(
+    field,
+    btn('Kirjaa luonnos', async () => {
+      await api('draft', { text: field.value })
+      await again()
+      trace()
+    }),
+  )
+  if (d.trust !== 'baseline')
+    rows.push(
+      btn('Vahvista lähtötaso', async () => {
+        const x = await api('baseline')
+        dialog(
+          'Lähtötason vahvistus',
+          el('p', 'Projektin nykyinen tila vahvistetaan luotetuksi lähtötasoksi: ' + x.requirements + ' vaatimusta, ' + x.criteria + ' kriteeriä, joista suojattuja ' + x.protected + '.'),
+          el('p', 'Testivalinta: ' + (x.tests.join(', ') || 'ei testejä')),
+          ...x.problems.map((f) => el('p', 'Korjattava ensin: ' + f.code + ' ' + f.target + ' · ' + f.message, 'warning')),
+        )
+        if (!x.problems.length)
+          action(
+            'Vahvista',
+            async () => {
+              await api('baseline', { confirm: x.token })
+              await again()
+              trace()
+            },
+            true,
+          )
+      }),
+    )
+  else if (d.findings.some((f) => f.key))
+    rows.push(
+      btn('Hyväksy muutokset', async () => {
+        const seen = await api('approve')
+        const reason = el('input')
+        reason.id = 'reason'
+        reason.maxLength = 500
+        reason.placeholder = 'Perustelu'
+        dialog(
+          'Hyväksy muutokset',
+          ...seen.pending.flatMap((f) => [
+            el('b', f.code + ' · ' + f.target),
+            el('p', f.before !== f.after ? '− ' + (f.before ?? '(ei ollut)') + '\n+ ' + (f.after ?? '(poistuu)') : f.message),
+          ]),
+          reason,
+        )
+        action(
+          'Hyväksy',
+          async () => {
+            await api('approve', { confirm: seen.token, reason: reason.value })
+            await again()
+            trace()
+          },
+          true,
+        )
+      }),
+    )
+  return rows
 }
 // A worker edits a separate copy. Its changes come back as ordinary proposals to verify and approve.
 $('work').onclick = () => {

@@ -1,11 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { createInterface } from 'node:readline'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
+import { trustStore } from './ledger.mjs'
+import { render } from './trace.mjs'
 import { invoke, auth, work } from './provider.mjs'
 process.umask(0o077)
 process.on('exit', () => {
@@ -26,6 +28,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N] · /repair N · /apply N · /undo N · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
+/req näyttää poikkeamat, syyn ja seuraavan toimen · /req why VIITE avaa jäljitysketjun · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
 /delegate [VAATIMUS…] TEHTÄVÄ antaa työn agentille virtuaalikoneessa (--vm) ja tuo tuloksen ehdotuksiksi.
 /worktree KANSIO [HAARA] tekee Git-työpuun omalle haaralleen luotettua paikallista työtä varten.
@@ -61,6 +64,8 @@ async function main() {
     invoke,
     waitForReply: true,
     work: args.includes('--vm') ? work : undefined,
+    trust: trustStore(path.join(dir, 'trust')),
+    operator: userInfo().username,
   })
   const rl = createInterface({ input: process.stdin, output: process.stdout, crlfDelay: Infinity })
   const iter = rl[Symbol.asyncIterator]()
@@ -263,12 +268,127 @@ async function main() {
             say(r.id, '·', r.state, '·', r.title || '(ei otsikkoa)', '·', r.tests.join(', ') || '(ei testejä)')
           if (!x.requirements.length) say('Vaatimuksia ei löytynyt. Otsikoi speksi muodossa "# TUNNUS-1 · Nimi".')
           if (x.loose.length) say('Testit ilman vaatimusta:', x.loose.join(', '))
+          if (x.trace?.decision) say('Vaatimusten tarkistus:', x.trace.decision, '·', x.trace.open, 'poikkeamaa ·', x.trace.next || 'ei toimia', '· /req')
           say(
             !x.last
               ? 'Testejä ei ole ajettu tässä istunnossa. Aja /verify.'
               : (x.last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') +
                   (x.last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'),
           )
+          continue
+        }
+        if (op === '/req') {
+          const [sub = '', ...rest] = arg.split(/\s+/).filter(Boolean)
+          const tail = (n = 0) => rest.slice(n).join(' ')
+          const show = (d, ref) => render(d, ref).forEach((line) => say(line))
+          // Every approval shows the exact differences first and asks for a reason.
+          const approve = async (extra = {}) => {
+            const seen = await api('approve', extra)
+            if (!seen.pending.length) return say('Ei hyväksyttävää.')
+            for (const f of seen.pending) {
+              say(f.code, f.target, '·', f.message)
+              if (f.before !== f.after) say('  −', f.before ?? '(ei ollut)', '\n  +', f.after ?? '(poistuu)')
+            }
+            const reason = await ask('Hyväksy kirjoittamalla perustelu, tyhjä peruu > ')
+            if (!reason.trim()) return say('Peruttu.')
+            const done = await api('approve', { ...extra, confirm: seen.token, reason })
+            say('Hyväksytty', done.approved, 'muutosta.')
+            if (done.decision) show(done)
+          }
+          if (!sub || sub === 'status') show(await api('req'))
+          else if (sub === 'all') show(await api('req', { all: true }))
+          else if (sub === 'why') show(await api('req', { all: true }), rest[0])
+          else if (sub === 'help')
+            say(
+              '/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req probe VIITE TIEDOSTO · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
+            )
+          else if (sub === 'add' || sub === 'change' || sub === 'retire') {
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            const known = /^[A-Z][A-Z0-9-]*-\d+(?:\/C-\d+)?$/.test(rest[0] || '')
+            const source = rest[0]?.startsWith('@') ? rest[0].slice(1) : chat ? 'tehtävä: ' + chat.title : undefined
+            const made = await api(
+              'draft',
+              sub === 'retire'
+                ? { ref: rest[0], retire: tail(1) }
+                : sub === 'change'
+                  ? { ref: rest[0], text: tail(1) }
+                  : known
+                    ? { to: rest[0], text: tail(1) }
+                    : { text: tail(rest[0]?.startsWith('@') ? 1 : 0), source },
+            )
+            say('Kirjattu', made.ref)
+            show(made, made.ref)
+          } else if (['link', 'unlink', 'protect', 'unprotect', 'lock', 'unlock'].includes(sub)) {
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            const remove = sub.startsWith('un')
+            const what = tail(1)
+            const made = await api(
+              'link',
+              sub.endsWith('lock')
+                ? { lock: rest[0], remove }
+                : sub.endsWith('protect')
+                  ? { ref: rest[0], protect: !remove }
+                  : what.startsWith('component:')
+                    ? { ref: rest[0], component: what.slice(10), remove }
+                    : { ref: rest[0], check: what, remove },
+            )
+            show(made, made.ref)
+            if (made.findings.some((f) => f.key && f.level === 'review')) await approve()
+          } else if (sub === 'accept') {
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            await approve({ ids: rest })
+          } else if (sub === 'approve') {
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            await approve(rest[0] ? { index: idOf(rest[0]) } : {})
+          } else if (sub === 'baseline') {
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            const x = await api('baseline')
+            say('Lähtötasoksi vahvistetaan projektin nykyinen tila:', x.requirements, 'vaatimusta,', x.criteria, 'kriteeriä, joista suojattuja', x.protected + '.')
+            say('Testivalinta:', x.tests.join(', ') || '(ei testejä)')
+            if (x.unmapped.requirements.length) say('Rekisterin ulkopuolella:', x.unmapped.requirements.join(', '), '· /req adopt')
+            if (x.unmapped.tests.length) say('Testejä ilman kriteeriä:', x.unmapped.tests.length)
+            for (const f of x.problems) say('Korjattava ensin:', f.code, f.target, f.message)
+            if (!x.problems.length && (await ask('Vahvista lähtötaso? kyllä > ')) === 'kyllä')
+              show(await api('baseline', { confirm: x.token }))
+          } else if (sub === 'adopt') {
+            const x = await api('adopt')
+            if (!x.added.length) say('Ei rekisterin ulkopuolisia vaatimuksia.')
+            for (const r of x.added) say(r.id, '·', r.text, '·', r.checks.length, 'testiä')
+            if (x.added.length && edit && (await ask('Kirjoita luonnoksina fxtive.requirements.json-tiedostoon? kyllä > ')) === 'kyllä') {
+              await api('adopt', { write: true })
+              say('Kirjoitettu luonnoksina. Mikään ei ole hyväksytty ennen komentoa /req accept tai /req baseline.')
+            }
+          } else if (sub === 'manual') {
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            show(await api('manual', { ref: rest[0], result: rest[1], note: tail(2) || undefined }), rest[0])
+          } else if (sub === 'probe') {
+            ensure(edit && allowNode, 'Käynnistä valinnoilla --edit ja --node-tests.')
+            say('Rikotaan yksi kohta yksityisessä kopiossa. Projektia ei muuteta.')
+            const before = await ask('Korvattava kohta tiedostossa ' + rest[1] + ' > ')
+            const after = await ask('Rikottu versio > ')
+            const x = await api('probe', { ref: rest[0], file: rest[1], before, after })
+            for (const r of x.probes) say(r.check, r.state === 'killed' ? 'huomasi rikotun toteutuksen' : 'EI huomannut rikottua toteutusta')
+          } else if (sub === 'impact') {
+            const x = await api('impact', rest[0] ? { index: idOf(rest[0]) } : {})
+            for (const h of x.hits) say(h.file, '(' + h.how + ')', '→', h.path.slice(1).join(' → ') || 'suoraan', '→', h.criterion, '·', h.via)
+            if (x.tests.length) say('Ajettavat testit:', x.widen ? 'kaikki' : x.tests.join(', '))
+            if (x.uncertain.length) say('Riippuvuuksia ei voi rajata:', x.uncertain.join(', '))
+            if (x.unlinked.length) say('Ei tunnettua linkkiä:', x.unlinked.join(', '))
+            say(x.note)
+          } else if (sub === 'brief') {
+            const x = await api('brief', { refs: rest })
+            say(x.text)
+            if (x.over) say('Pakolliset ehdot ylittävät budjetin. Niitä ei ole jätetty pois.')
+            if (x.missing.length) say('Tuntematon viite:', x.missing.join(', '))
+          } else if (sub === 'export') say(JSON.stringify(await api('export'), null, 2))
+          else if (sub === 'scope') {
+            await ensureChat()
+            chat = await api('scope', { refs: rest })
+            say(chat.body.at(-1).text)
+          } else if (sub === 'done') {
+            chat = await api('done')
+            say(chat.body.at(-1).text)
+          } else say('Tuntematon alikomento. /req help')
           continue
         }
         if (op === '/delegate') {

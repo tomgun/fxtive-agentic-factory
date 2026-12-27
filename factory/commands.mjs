@@ -12,9 +12,28 @@ import {
   baseOf,
 } from './verify.mjs'
 import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
+import { contents, stateOf, evidenceOf, rawRegister, saveRegister } from './ledger.mjs'
+import {
+  decide,
+  introduced,
+  fold,
+  impact,
+  brief,
+  exportView,
+  nextId,
+  guardsOf,
+  items,
+  cases,
+  digest as sum,
+  registerName,
+  render,
+} from './trace.mjs'
 
 export const protocol = 1
 const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status']
+// Requirement tracing. Reading needs no permission. Writing needs --edit and the trusted store.
+const tracing = ['req', 'impact', 'brief', 'export', 'adopt']
+const accepting = ['draft', 'link', 'approve', 'baseline', 'manual', 'probe']
 const history = [
   'get',
   'new',
@@ -58,15 +77,17 @@ function upgrade(p, c) {
   return c
 }
 // What a worker is told. The rules repeat what the import enforces, so honest work is not rejected.
-function taskFor(text, ids) {
+function taskFor(text, ids, context) {
   return (
-    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Only text source files are brought back: images and other binary files are dropped. Do not change fxtive.tests.json, requirements.json, package.json or existing tests' +
+    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Only text source files are brought back: images and other binary files are dropped. Do not change fxtive.tests.json, fxtive.requirements.json, requirements.json, package.json or existing tests' +
     (ids.length
       ? ', except for these requirements named by the user: ' +
         ids.join(', ') +
         '. Tests linked to them in fxtive.tests.json may change. A new test file for them must be added to "node" and to their "requirements" entry in fxtive.tests.json. Never remove or weaken any other entry.'
       : '. If the task cannot be done without changing a test, stop and say which requirement is affected.') +
-    ' Finish with a short summary of what you changed and what you could not verify.\n\nTask:\n' +
+    ' Finish with a short summary of what you changed and what you could not verify.' +
+    (context ? '\n\nRequirements in force. Treat as fixed limits, not as text to edit:\n' + context : '') +
+    '\n\nTask:\n' +
     text
   )
 }
@@ -81,9 +102,14 @@ export function createEngine({
   waitForReply = false,
   audit,
   work,
+  trust,
+  operator = 'operaattori',
 }) {
   const operations = [
     ...base,
+    ...tracing,
+    ...(edit && trust ? accepting : []),
+    ...(db && edit && trust ? ['scope', 'done'] : []),
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
     ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree'] : []),
@@ -154,6 +180,42 @@ export function createEngine({
     add(acceptance, 'Hyväksymisehdon muutos (' + ids.join(', ') + ')')
     add(work, 'Muutosjoukko')
   }
+  // One calculation for every interface: terminal, browser, JSON lines and the apply gate.
+  const look = (p, batch, more = []) => {
+    const t = trust ? trust.load(p) : { baseline: null, approvals: [], manual: [], probes: [], run: null }
+    const watch = guardsOf(t.baseline).map((k) => k.slice(k.indexOf(':') + 1).split('#')[0])
+    return { t, candidate: stateOf(contents(p, batch), [...watch, ...more]) }
+  }
+  const judge = (p, { batch, run, scope } = {}) => {
+    const { t, candidate } = look(p, batch)
+    const decision = decide({
+      candidate,
+      baseline: t.baseline,
+      approvals: t.approvals,
+      run: run === undefined ? t.run : run,
+      manual: t.manual,
+      probes: t.probes,
+      claims: candidate.claims,
+      legacy: overview(p).requirements,
+      scope,
+    })
+    return { t, candidate, decision }
+  }
+  const report = (p, scope, ref) => {
+    const { t, candidate, decision } = judge(p, { scope })
+    const full = { ...decision, present: candidate.present, scope, log: (t.baseline?.log || []).slice(-40) }
+    return { ...full, lines: render(full, ref) }
+  }
+  const advance = (t, candidate, reason) => {
+    const next = fold(t.baseline, candidate, t.approvals, reason)
+    t.approvals = t.approvals.filter((x) => !next.used.includes(x))
+    t.baseline = { items: next.items, tombstones: next.tombstones, log: next.log.slice(-400), files: candidate.files, edges: candidate.edges }
+  }
+  const scopeOf = (c) => c.body.findLast((m) => m.scope)?.scope
+  const short = (v, max, msg) => {
+    ensure(typeof v === 'string' && v.trim() && v.length <= max, msg)
+    return v.trim()
+  }
   async function action(a) {
     ensure(!closed, 'Moottori on suljettu.')
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
@@ -171,15 +233,268 @@ export function createEngine({
         ...a,
       })
     if (a.op === 'verify' && !a.id) {
-      const report = await verify(p, null, allowNode)
-      if (!report.missing) lastRun.set(p.id, report)
-      return report
+      const result = await verify(p, null, allowNode)
+      if (!result.missing) {
+        lastRun.set(p.id, result)
+        // Evidence outlives the process and stays outside the content it describes.
+        if (trust) {
+          const t = trust.load(p)
+          t.run = evidenceOf(result)
+          trust.save(p, t)
+        }
+      }
+      return result
+    }
+    if (a.op === 'req') return report(p, a.id && !a.all ? scopeOf(db.get(p, a.id)) : undefined, typeof a.ref === 'string' ? a.ref : undefined)
+    if (a.op === 'impact') {
+      const m = a.index !== undefined ? upgrade(p, db.get(p, a.id)).body[a.index] : undefined
+      ensure(a.index === undefined || m?.batch, 'Ehdotus puuttuu.')
+      const { t, candidate } = look(p, m?.batch)
+      const old = t.baseline?.files || candidate.files
+      const changed = [...new Set([...Object.keys(old), ...Object.keys(candidate.files)])]
+        .filter((n) => old[n] !== candidate.files[n] && n !== registerName)
+        .map((name) => ({ name, how: !old[name] ? 'lisätty' : !candidate.files[name] ? 'poistettu' : 'muutettu' }))
+      return {
+        baseline: Boolean(t.baseline),
+        ...impact({ changed, edges: candidate.edges, baseEdges: t.baseline?.edges, states: [t.baseline?.items, items(candidate)] }),
+        ...(t.baseline ? {} : { note: 'Luotettua lähtötasoa ei ole, joten muutoksia ei voi verrata. Aja /req baseline.' }),
+      }
+    }
+    if (a.op === 'brief') {
+      ensure(Array.isArray(a.refs) && a.refs.length >= 1 && a.refs.length <= 20 && a.refs.every((r) => typeof r === 'string'))
+      const { t, candidate, decision } = judge(p)
+      const max = Number.isInteger(a.max) ? Math.min(20000, Math.max(500, a.max)) : 6000
+      return brief({ refs: a.refs, decision, register: candidate.register, baseline: t.baseline, max })
+    }
+    if (a.op === 'export') {
+      const { t, candidate, decision } = judge(p)
+      return exportView({
+        project: candidate.register.project || p.name,
+        candidate,
+        decision,
+        baseline: t.baseline,
+        producer: { name: 'fxtive', version: candidate.checker },
+      })
+    }
+    if (a.op === 'adopt') {
+      // Preview of a register built from what the project already has. Written only on request.
+      const rows = overview(p).requirements
+      const { candidate } = look(p, undefined, rows.flatMap((r) => r.tests))
+      const raw = rawRegister(p)
+      const added = rows
+        .filter((r) => !raw.requirements.some((x) => x.id === r.id))
+        .map((r) => ({
+          id: r.id,
+          text: r.title || r.id,
+          ...(r.spec ? { source: r.spec } : {}),
+          checks: r.tests.flatMap((file) => (candidate.tests[file]?.cases || []).map((x) => file + '#' + x.name)),
+        }))
+      raw.requirements.push(...added)
+      if (a.write) {
+        ensure(edit && trust, 'Kirjoitus vaatii valinnan --edit.')
+        ensure(added.length, 'Ei lisättävää.')
+        saveRegister(p, raw)
+      }
+      return { added, text: JSON.stringify(raw, null, 2), written: Boolean(a.write) }
+    }
+    if (a.op === 'draft') {
+      const raw = rawRegister(p),
+        t = trust.load(p)
+      const find = (id) => {
+        const r = raw.requirements.find((x) => x.id === id)
+        ensure(r, 'Tuntematon vaatimus: ' + id)
+        return r
+      }
+      let ref = a.ref
+      if (a.ref) {
+        const [rid, cid] = short(a.ref, 80).split('/'),
+          r = find(rid)
+        const own = Array.isArray(r.criteria) && r.criteria.length > 0
+        if (a.retire !== undefined) r.retired = short(a.retire, 500, 'Kirjoita poiston peruste.')
+        else if (own && cid) {
+          const c = r.criteria.find((x) => x.id === cid)
+          ensure(c, 'Tuntematon kriteeri: ' + a.ref)
+          c.text = short(a.text, 2000, 'Kirjoita teksti.')
+        } else {
+          ensure(!cid || cid === 'C-1', 'Tuntematon kriteeri: ' + a.ref)
+          r.text = short(a.text, 2000, 'Kirjoita teksti.')
+        }
+      } else if (a.to) {
+        const r = find(a.to)
+        if (!Array.isArray(r.criteria) || !r.criteria.length) {
+          // The sentence that served as the only criterion becomes C-1 without a change of meaning.
+          const { checks, components, protected: locked } = r
+          r.criteria = [{ id: 'C-1', text: r.text, ...(checks && { checks }), ...(components && { components }), ...(locked && { protected: true }) }]
+          delete r.checks
+          delete r.components
+          delete r.protected
+        }
+        const taken = [
+          ...r.criteria.map((c) => c.id),
+          ...Object.keys(t.baseline?.items || {}).filter((k) => k.startsWith('criterion:' + a.to + '/')).map((k) => k.split('/')[1]),
+        ]
+        const n = Math.max(0, ...taken.map((id) => Number(String(id).slice(2)) || 0)) + 1
+        r.criteria.push({ id: 'C-' + n, text: short(a.text, 2000, 'Kirjoita teksti.') })
+        ref = a.to + '/C-' + n
+      } else {
+        // Identifiers of removed, retired and not yet adopted requirements stay taken.
+        ref = nextId([
+          ...raw.requirements.map((r) => r.id),
+          ...(t.baseline?.tombstones || []),
+          ...Object.keys(t.baseline?.items || {}).filter((k) => k.startsWith('requirement:')).map((k) => k.slice(12)),
+          ...overview(p).requirements.map((r) => r.id),
+        ])
+        const supersedes = a.supersedes || []
+        ensure(Array.isArray(supersedes) && supersedes.length <= 8 && supersedes.every((id) => typeof id === 'string'))
+        raw.requirements.push({
+          id: ref,
+          text: short(a.text, 2000, 'Kirjoita vaatimus yhdellä lauseella.'),
+          ...(a.source ? { source: short(a.source, 300) } : {}),
+          ...(supersedes.length ? { supersedes } : {}),
+        })
+      }
+      saveRegister(p, raw)
+      return { ref, ...report(p) }
+    }
+    if (a.op === 'link') {
+      const raw = rawRegister(p)
+      const toggle = (list = [], v) => (a.remove ? list.filter((x) => x !== v) : [...new Set([...list, v])])
+      if (a.lock !== undefined) {
+        if (!a.remove) read(p, a.lock)
+        raw.locked = toggle(raw.locked, short(a.lock, 300))
+        saveRegister(p, raw)
+        return report(p)
+      }
+      const [rid, cid = 'C-1'] = short(a.ref, 80, 'Anna kriteerin viite, esimerkiksi R-1/C-1.').split('/')
+      const r = raw.requirements.find((x) => x.id === rid)
+      ensure(r, 'Tuntematon vaatimus: ' + rid)
+      const own = Array.isArray(r.criteria) && r.criteria.length > 0
+      const target = own ? r.criteria.find((c) => c.id === cid) : cid === 'C-1' ? r : undefined
+      ensure(target, 'Tuntematon kriteeri: ' + a.ref)
+      if (a.check !== undefined) {
+        const ref = short(a.check, 400)
+        if (!a.remove && !ref.startsWith('manual:')) {
+          // A name is only a hint until the test is found in the file. Whether it ran is shown by status.
+          const at = ref.indexOf('#'),
+            file = at < 0 ? ref : ref.slice(0, at)
+          const names = cases(read(p, file).text).cases.map((x) => x.name)
+          ensure(
+            at > 0 && names.includes(ref.slice(at + 1)),
+            'Testiä ei löydy tiedostosta ' + file + '. Löytyvät testit: ' + (names.slice(0, 12).join(' | ') || '(ei nimettyjä testejä)'),
+          )
+        }
+        target.checks = toggle(target.checks, ref)
+      }
+      if (a.component !== undefined) {
+        if (!a.remove) read(p, a.component)
+        target.components = toggle(target.components, short(a.component, 300))
+      }
+      if (typeof a.protect === 'boolean') {
+        if (a.protect) target.protected = true
+        else delete target.protected
+      }
+      saveRegister(p, raw)
+      return { ref: rid + '/' + cid, ...report(p) }
+    }
+    if (a.op === 'approve') {
+      // Two steps: see the exact differences, then confirm that same set with a reason.
+      const m = a.index !== undefined ? upgrade(p, db.get(p, a.id)).body[a.index] : undefined
+      ensure(a.index === undefined || (m?.batch && !m.batch.applied && !m.superseded), 'Ehdotus ei ole aktiivinen.')
+      const { t, candidate, decision } = judge(p, { batch: m?.batch })
+      ensure(t.baseline, 'Vahvista ensin lähtötaso komennolla /req baseline.')
+      const ids = a.ids || []
+      ensure(Array.isArray(ids) && ids.length <= 20 && ids.every((id) => typeof id === 'string'))
+      const now = items(candidate, guardsOf(t.baseline))
+      const pending = decision.findings
+        .filter((f) => f.key && (!ids.length || ids.some((id) => f.target === id || f.target.startsWith(id + '/') || f.key === id)))
+        .map(({ code, target, message, key, from, to }) => ({
+          code,
+          target,
+          message,
+          key,
+          from,
+          to,
+          before: t.baseline.items[key]?.text,
+          after: now[key]?.text,
+        }))
+      const token = sum(pending.map((f) => [f.key, f.from, f.to]))
+      if (a.confirm === undefined) return { pending, token }
+      ensure(pending.length, 'Ei hyväksyttävää.')
+      ensure(a.confirm === token, 'Hyväksyttävä muutos vaihtui. Katso se uudelleen.')
+      const reason = short(a.reason, 500, 'Kirjoita perustelu.')
+      for (const f of pending) t.approvals.push({ key: f.key, from: f.from, to: f.to, reason })
+      // An approval of a proposal waits until the proposal is applied. Others take effect now.
+      if (!m) advance(t, candidate)
+      trust.save(p, t)
+      return { approved: pending.length, ...(m ? {} : report(p)) }
+    }
+    if (a.op === 'baseline') {
+      const { t, candidate, decision } = judge(p)
+      ensure(!t.baseline, 'Lähtötaso on jo vahvistettu. Muutokset hyväksytään komennolla /req approve.')
+      const problems = decision.findings.filter((f) => ['DUP-ID', 'BAD-ENTRY', 'BAD-CHECK', 'BROKEN-REF', 'ID-REUSED'].includes(f.code))
+      const summary = {
+        requirements: candidate.register.requirements.length,
+        criteria: decision.criteria.length,
+        protected: decision.criteria.filter((c) => c.protected).length,
+        tests: candidate.profile.node,
+        unmapped: decision.unmapped,
+        problems,
+        token: candidate.content,
+      }
+      if (a.confirm === undefined) return summary
+      ensure(!problems.length, 'Korjaa ensin rekisterin virheet: ' + problems.map((f) => f.code + ' ' + f.target).join(', '))
+      ensure(a.confirm === candidate.content, 'Projekti muuttui. Katso yhteenveto uudelleen.')
+      advance(t, candidate, a.reason ? short(a.reason, 500) : '')
+      trust.save(p, t)
+      return report(p)
+    }
+    if (a.op === 'probe') {
+      // Negative control: break one place on a private copy and see whether the linked tests notice.
+      const { t, candidate, decision } = judge(p)
+      const c = decision.criteria.find((x) => x.ref === a.ref)
+      const linked = (c?.checks || []).filter((k) => k.kind === 'test')
+      ensure(linked.length, 'Kriteerillä ei ole linkitettyä testiä.')
+      const src = read(p, a.file)
+      const broken = batch('~~~fxtive\n' + JSON.stringify({ file: a.file, before: a.before, after: a.after }) + '\n~~~', [src], p, profile(p).locked)
+      const result = await verify(p, broken, allowNode)
+      const now = items(candidate)
+      const rows = linked.map((k) => ({
+        check: k.ref,
+        test: now['test:' + k.ref].digest,
+        file: a.file,
+        source: src.digest,
+        state: result.results.some((r) => r.ref === k.ref && r.state === 'fail') ? 'killed' : 'survived',
+      }))
+      t.probes = [...t.probes.filter((x) => !rows.some((r) => r.check === x.check)), ...rows].slice(-500)
+      trust.save(p, t)
+      return { probes: rows, ...report(p) }
+    }
+    if (a.op === 'manual') {
+      // A person states the result for this exact content. A file such as a screenshot is not a result.
+      const { t, candidate, decision } = judge(p)
+      const c = decision.criteria.find((x) => x.ref === a.ref)
+      const mine = (c?.checks || []).filter((k) => k.kind === 'manual' && (a.check === undefined || k.ref === a.check))
+      ensure(mine.length === 1, 'Kriteerillä pitää olla yksi nimetty manual:-tarkistus.')
+      ensure(['pass', 'fail'].includes(a.result), 'Tulos on pass tai fail.')
+      const row = { ref: c.ref, check: mine[0].ref, content: candidate.content, by: operator, result: a.result, note: a.note ? short(a.note, 500) : '' }
+      t.manual = [...t.manual.filter((x) => !(x.ref === row.ref && x.check === row.check && x.content === row.content)), row].slice(-500)
+      trust.save(p, t)
+      return report(p)
     }
     if (a.op === 'status') {
       const last = lastRun.get(p.id)
       return {
         ...overview(p),
         last: last && { ok: last.ok, at: last.at, current: last.digest === snapshot(p).digest },
+        // The same decision the apply gate and /req use, in brief.
+        trace: (() => {
+          try {
+            const { decision, trust: basis, next, findings } = report(p)
+            return { decision, trust: basis, next, open: findings.filter((f) => f.level !== 'info').length }
+          } catch (e) {
+            return { error: e.message }
+          }
+        })(),
       }
     }
     if (a.op === 'list') return { chats: db ? db.list(p) : [], ...list(p) }
@@ -245,7 +560,7 @@ export function createEngine({
           ('Haara · ' + c.title).slice(0, 100),
           c.body
             .slice(0, a.index + 1)
-            .map(({ patch, batch, report, trail, ...m }) => ({ ...m, charged: false })),
+            .map(({ patch, batch, report, trail, done, ...m }) => ({ ...m, charged: false })),
         ),
       )
     } else if (a.op === 'verify') {
@@ -260,6 +575,34 @@ export function createEngine({
       } finally {
         running.delete(c.id)
       }
+    } else if (a.op === 'scope') {
+      // A task names the criteria it works on. The requirement outlives the task.
+      ensure(Array.isArray(a.refs) && a.refs.length >= 1 && a.refs.length <= 20 && a.refs.every((r) => typeof r === 'string'))
+      const all = judge(p).decision.criteria
+      const refs = a.refs.flatMap((r) => {
+        const hit = all.filter((x) => x.ref === r || x.requirement === r).map((x) => x.ref)
+        ensure(hit.length, 'Tuntematon viite: ' + r)
+        return hit
+      })
+      c.body.push({ role: 'note', model: 'manual', text: 'Tehtävän kriteerit: ' + refs.join(', '), at: Date.now(), scope: [...new Set(refs)] })
+    } else if (a.op === 'done') {
+      const scope = scopeOf(c)
+      ensure(scope, 'Nimeä ensin tehtävän kriteerit: /req scope VIITE…')
+      const { decision } = judge(p, { scope })
+      const open = decision.findings.find((f) => ['block', 'review'].includes(f.level))
+      ensure(!open, open && 'Tehtävää ei voi sulkea: ' + open.code + ' ' + open.target + ' · ' + open.message + ' → ' + open.next)
+      const mine = decision.criteria.filter((x) => scope.includes(x.ref))
+      ensure(
+        mine.length === scope.length && mine.every((x) => x.intent === 'accepted' && x.verification === 'passed'),
+        'Tehtävää ei voi sulkea: jokin kriteeri on hyväksymättä tai ilman läpäistyä näyttöä.',
+      )
+      c.body.push({
+        role: 'note',
+        model: 'manual',
+        text: 'Tehtävä suljettu · ' + scope.join(', ') + ' · näyttö ' + decision.content.slice(0, 12),
+        at: Date.now(),
+        done: { content: decision.content, criteria: scope },
+      })
     } else if (a.op === 'candidate') {
       ensure(!c.archived && typeof a.dir === 'string' && a.dir.length <= 4000)
       bring(p, c, a.dir, a.changes)
@@ -284,6 +627,7 @@ export function createEngine({
       )
       room(c)
       const made = workCopy(p, a.dir)
+      const frame = changes.length ? brief({ refs: changes, ...(({ t, candidate, decision }) => ({ decision, register: candidate.register, baseline: t.baseline }))(judge(p)) }) : null
       c.body.push({ role: 'user', text: a.text, model: a.model, at: Date.now(), files: [], charged: true })
       db.save(c)
       const controller = new AbortController()
@@ -291,7 +635,7 @@ export function createEngine({
       try {
         const result = await work(
           a.model.slice(3),
-          taskFor(a.text, changes),
+          taskFor(a.text, changes, frame?.text),
           made.dir,
           { turns, minutes },
           controller.signal,
@@ -343,11 +687,27 @@ export function createEngine({
         'Väärä ehdotus tai kirjoitusoikeus puuttuu.',
       )
       if (!undo) canWrite(p, d, m.report, a.untested, allowNode)
+      // The same decision as status. A change may not bring in a new deviation.
+      if (!undo && trust) {
+        const before = judge(p)
+        if (before.t.baseline) {
+          const after = judge(p, { batch: d, run: evidenceOf(m.report) }).decision
+          const bad = introduced(before.decision, after).filter((f) => !d.accept || !/^EVIDENCE|^NO-CHECK/.test(f.code))
+          ensure(!bad.length, bad[0] && 'Vaatimusten tarkistus estää hyväksynnän: ' + bad[0].code + ' ' + bad[0].target + ' · ' + bad[0].message + ' → ' + bad[0].next)
+        }
+      }
       const ready = materialize(p, d, undo)
       if (!undo) ready.forEach((f, i) => (d.changes[i].old = f.old))
       db.save(c)
       commitBatch(p, d, undo)
       d.applied = !undo
+      if (trust) {
+        const { t, candidate } = look(p)
+        if (t.baseline) advance(t, candidate)
+        const proof = undo ? null : evidenceOf(m.report)
+        if (proof?.content === candidate.content) t.run = proof
+        trust.save(p, t)
+      }
     } else if (a.op === 'preview' || a.op === 'send') {
       ensure(models.includes(a.model) && !c.archived)
       const work = workFor(p, c, a)

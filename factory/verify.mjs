@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
 import { project, list, read, hash, ensure } from './project.mjs'
 import { materialize, isLocked } from './batch.mjs'
+import { register, registerName } from './trace.mjs'
 export const configName = 'fxtive.tests.json'
+// Evidence is bound to the checker version and to the settings a run used.
+export const checker = '0.12.0'
+export const settingsOf = (cfg) =>
+  hash(JSON.stringify([[...cfg.node].sort(), cfg.minTests, cfg.audit, process.version.split('.')[0]]))
 export function profile(p) {
   let conf = {},
     linked = []
@@ -27,7 +32,26 @@ export function profile(p) {
       throw Error('Tarkista requirements.json')
     }
   }
-  const { audit = 'off', node = [], minTests = 1, requirements = {} } = conf
+  // Files the requirement register locks by name are closed to every proposal, like tests.
+  let explicit = [],
+    registered = []
+  if (fs.existsSync(path.join(p.root, registerName))) {
+    try {
+      const reg = register(JSON.parse(read(p, registerName).text))
+      explicit = reg.locked
+      registered = reg.requirements
+    } catch {
+      throw Error('Tarkista ' + registerName)
+    }
+  }
+  const { audit = 'off', node = [], minTests = 1, requirements: own = {} } = conf
+  // Tests linked in the register count as linked here too, so a link is written only once.
+  const requirements = own && typeof own === 'object' && !Array.isArray(own) ? { ...own } : own
+  for (const r of registered) {
+    const files = r.criteria.flatMap((c) => c.checks.filter((k) => k.kind === 'test').map((k) => k.file))
+    const names = [...new Set([...(requirements[r.id] || []), ...files.filter((n) => fs.existsSync(path.join(p.root, n)))])]
+    if (names.length && names.length <= 20) requirements[r.id] = names
+  }
   ensure(
     requirements &&
       typeof requirements === 'object' &&
@@ -59,7 +83,15 @@ export function profile(p) {
     read(p, name)
   }
   const tied = Object.values(requirements).flat()
-  return { node, audit, minTests, requirements, locked: [...node, ...linked, ...tied] }
+  return {
+    node,
+    audit,
+    minTests,
+    requirements,
+    explicit,
+    registered: registered.map(({ id, text }) => ({ id, text })),
+    locked: [...node, ...linked, ...tied, ...explicit],
+  }
 }
 // A work copy may only add to the profile, and only for requirements the operator named:
 // new tests for them, in files the project did not have. Returns the files those names open.
@@ -118,6 +150,9 @@ export function snapshot(p) {
   }
   return { data, digest: hash(JSON.stringify(hashes)) }
 }
+// Same identifier as snapshot().digest for a file set held in memory.
+export const contentOf = (data) =>
+  hash(JSON.stringify([...data.keys()].sort().map((name) => [name, hash(data.get(name))])))
 // A new folder outside the project, so a copy can never be mistaken for or nested in the original.
 function place(p, target) {
   ensure(
@@ -138,6 +173,8 @@ export function workCopy(p, target) {
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     fs.writeFileSync(dest, value, { flag: 'wx' })
   }
+  // A locked file is read-only for the worker. The import refuses a change to it in any case.
+  for (const name of profile(p).explicit) if (data.has(name)) fs.chmodSync(path.join(dir, name), 0o444)
   remember(dir, data)
   return { dir, files: data.size, digest }
 }
@@ -228,6 +265,16 @@ export function testSummary(result) {
     nums[key] = Number(n)
   return nums
 }
+// Outcome of each named test of one file, from TAP. Nested tests are listed by their own name.
+export function testResults(out, file) {
+  const rows = []
+  for (const [, state, name, mark] of out.matchAll(/^\s*(not ok|ok) \d+ - (.*?)(?: # (SKIP|TODO)\b.*)?$/gm))
+    rows.push({
+      ref: file + '#' + name.replaceAll('\\#', '#').replaceAll('\\\\', '\\'),
+      state: state === 'not ok' ? 'fail' : mark ? 'skip' : 'pass',
+    })
+  return rows
+}
 export async function verify(p, batch, allowNode, signal) {
   const cfg = profile(p)
   ensure(
@@ -279,17 +326,26 @@ export async function verify(p, batch, allowNode, signal) {
       })
     }
     // A changed acceptance test is evidence only if it fails on the code it is meant to change.
+    // Each file runs alone, so every result belongs to a known file and test name.
+    const results = []
+    let valid = true
     const node = async (name, files, red) => {
-      const args = [
-        '--permission',
-        '--allow-fs-read=' + dir,
-        '--test',
-        '--test-isolation=none',
-        '--test-reporter=tap',
-        ...files,
-      ]
-      const r = await run(dir, process.execPath, args, signal),
-        n = testSummary(r)
+      const args = ['--permission', '--allow-fs-read=' + dir, '--test', '--test-isolation=none', '--test-reporter=tap']
+      const n = { tests: 0, pass: 0, fail: 0, skipped: 0, todo: 0, cancelled: 0 },
+        r = { code: 0, out: '', err: '' }
+      for (const file of files) {
+        const one = await run(dir, process.execPath, [...args, file], signal),
+          sum = testSummary(one)
+        // Node reports a file without tests as one passing test named after the file.
+        // Such a file proves nothing and is not counted, whatever its exit code.
+        const rows = testResults(one.out, file).filter((x) => x.ref !== file + '#' + file)
+        if (!rows.length) valid = false
+        for (const k of Object.keys(n)) n[k] += (rows.length || !['tests', 'pass'].includes(k) ? sum[k] : 0) || 0
+        r.code ||= one.code
+        r.out += one.out
+        r.err += one.err
+        if (!red) results.push(...rows)
+      }
       const clean = n.skipped === 0 && n.todo === 0 && n.cancelled === 0
       // A new test may fail to load before its module exists. Not passing is the evidence.
       const ok = red
@@ -329,8 +385,13 @@ export async function verify(p, batch, allowNode, signal) {
       ok,
       missing,
       digest,
+      // What was actually checked: the project with the proposal applied.
+      content: contentOf(data),
+      settings: settingsOf(next),
+      results,
+      valid: valid && results.length > 0,
       stages,
-      version: '0.12.0',
+      version: checker,
       proposal: batch?.id,
       red: batch?.accept ? true : undefined,
       open: batch?.accept ? [...open, configName] : undefined,

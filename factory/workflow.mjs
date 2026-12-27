@@ -1,7 +1,7 @@
 import { read, list, ensure } from './project.mjs'
 import { rankContext } from './context.mjs'
 import { prepare } from './chat.mjs'
-import { profile, snapshot } from './verify.mjs'
+import { profile, snapshot, checker } from './verify.mjs'
 import { isLocked } from './batch.mjs'
 export function suggest(p, c, a) {
   const names = list(p)
@@ -50,6 +50,9 @@ export function overview(p) {
     for (const [, id, title] of text.matchAll(/^#{1,3} +([A-Z][A-Z0-9]*-\d+) *[·:–-] *(.+)$/gm))
       if (!heads.has(id)) heads.set(id, { title: title.trim().slice(0, 120), spec: name })
   }
+  // A requirement written in the register needs no heading of its own.
+  for (const r of cfg.registered)
+    if (!heads.has(r.id)) heads.set(r.id, { title: r.text.slice(0, 120), spec: 'fxtive.requirements.json' })
   const key = (id) => [id.replace(/-\d+$/, ''), Number(id.match(/\d+$/)[0])]
   const ids = [...new Set([...Object.keys(cfg.requirements), ...heads.keys()])].sort((x, y) => {
     const [a, m] = key(x),
@@ -143,7 +146,7 @@ export function canWrite(p, d, report, untested, allowNode) {
   ensure(
     report?.ok &&
       report.proposal === d.id &&
-      report.version === '0.12.0' &&
+      report.version === checker &&
       report.digest === snapshot(p).digest,
     'Aja testit uudelleen ennen hyväksyntää.',
   )

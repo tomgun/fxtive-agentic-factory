@@ -1,0 +1,334 @@
+{
+  "contract": "fxtive-trace",
+  "schema": "1.0",
+  "project": {
+    "id": "laskutus-esimerkki"
+  },
+  "sources": [
+    {
+      "id": "workdir",
+      "kind": "workdir",
+      "revision": "sha256:85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb"
+    }
+  ],
+  "producer": {
+    "name": "fxtive",
+    "version": "0.12.0"
+  },
+  "coverage": {
+    "requirements": "fxtive.requirements.json",
+    "tests": "node:test files named in fxtive.tests.json",
+    "relations": "declared links only",
+    "unmapped": {
+      "tests": 0,
+      "requirements": []
+    },
+    "unknown": [
+      "Kirjaamattomia käyttötapauksia ei tunnisteta.",
+      "Kriteerin tekstin ja testin merkitysvastaavuutta ei todisteta.",
+      "Testin riittävyys on tuntematon, ellei sitä ole osoitettu rikotulla toteutuksella."
+    ]
+  },
+  "authority": {
+    "decides": [
+      "intent",
+      "protection",
+      "verification"
+    ],
+    "trust": "baseline",
+    "decision": "block"
+  },
+  "items": [
+    {
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "component:src/importer.mjs"
+      },
+      "type": "component",
+      "title": "src/importer.mjs",
+      "digest": "65d8e27cb9dbe85a53fd02d4026f837792bed246021118626b8f26cf2c2c23ea",
+      "basis": "observation",
+      "axes": {
+        "intent": "unknown",
+        "implementation": "present",
+        "verification": "unknown",
+        "protection": "unknown",
+        "deployment": "unknown"
+      }
+    },
+    {
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-1"
+      },
+      "type": "criterion",
+      "title": "Tuonti hyväksyy täsmälleen 100 riviä.",
+      "digest": "ad4a2dee35e17afa72653ece5794fd20a867aeb0d35d5d63b3f9e5ca23dbe965",
+      "version": 1,
+      "basis": "decision",
+      "axes": {
+        "intent": "accepted",
+        "implementation": "unknown",
+        "verification": "passed",
+        "protection": "protected",
+        "deployment": "unknown"
+      }
+    },
+    {
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-2"
+      },
+      "type": "criterion",
+      "title": "Tuonti hylkää 101 riviä.",
+      "digest": "7e64280874e8af43303ae83ff11457609a1bab6e6cddb1dea0fe64af2f5aaa4e",
+      "version": 1,
+      "basis": "decision",
+      "axes": {
+        "intent": "accepted",
+        "implementation": "unknown",
+        "verification": "missing",
+        "protection": "protected",
+        "deployment": "unknown"
+      }
+    },
+    {
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "document:docs/ohje.md"
+      },
+      "type": "document",
+      "title": "docs/ohje.md",
+      "digest": "ec678f750d08296f30e9e3fe1b28662f995d45c3a2d84d1323ef48eb8e74d409",
+      "basis": "observation",
+      "axes": {
+        "intent": "unknown",
+        "implementation": "unknown",
+        "verification": "unknown",
+        "protection": "unknown",
+        "deployment": "unknown"
+      }
+    },
+    {
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "evidence:85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb"
+      },
+      "type": "evidence",
+      "title": "test run",
+      "digest": "85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb",
+      "basis": "observation",
+      "axes": {
+        "intent": "unknown",
+        "implementation": "unknown",
+        "verification": "unknown",
+        "protection": "unknown",
+        "deployment": "unknown"
+      }
+    },
+    {
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "requirement:R-17"
+      },
+      "type": "requirement",
+      "title": "Laskurivien tuonnilla on kiinteä yläraja.",
+      "digest": "e87da77588d404cb1754188fe59dac1c1cd0f2e961c1431863ad0f39decc48e6",
+      "basis": "decision",
+      "axes": {
+        "intent": "accepted",
+        "implementation": "unknown",
+        "verification": "unknown",
+        "protection": "unknown",
+        "deployment": "unknown"
+      }
+    },
+    {
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "test:tests/accept.test.mjs#T100 accepts exactly 100 rows"
+      },
+      "type": "test",
+      "title": "tests/accept.test.mjs#T100 accepts exactly 100 rows",
+      "digest": "74b43e9ee47730f9b645d8e0e9414d595a973d4552967b19aad1bad41534781e",
+      "basis": "observation",
+      "manual": false,
+      "exists": true,
+      "adequacy": "unknown",
+      "axes": {
+        "intent": "unknown",
+        "implementation": "unknown",
+        "verification": "passed",
+        "protection": "unknown",
+        "deployment": "unknown"
+      }
+    },
+    {
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "test:tests/reject.test.mjs#T101 rejects 101 rows"
+      },
+      "type": "test",
+      "title": "tests/reject.test.mjs#T101 rejects 101 rows",
+      "digest": "ec542c04e3eeaa3126410e897ebac9ae664c6790ae442ba565e3bd6aae13efea",
+      "basis": "observation",
+      "manual": false,
+      "exists": true,
+      "adequacy": "unknown",
+      "axes": {
+        "intent": "unknown",
+        "implementation": "unknown",
+        "verification": "missing",
+        "protection": "unknown",
+        "deployment": "unknown"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "type": "concerns",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "evidence:85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "test:tests/accept.test.mjs#T100 accepts exactly 100 rows"
+      },
+      "origin": "run",
+      "basis": "observation"
+    },
+    {
+      "type": "contains",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "requirement:R-17"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-1"
+      },
+      "origin": "register",
+      "basis": "claim"
+    },
+    {
+      "type": "contains",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "requirement:R-17"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-2"
+      },
+      "origin": "register",
+      "basis": "claim"
+    },
+    {
+      "type": "contradicts",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "document:docs/ohje.md"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-1"
+      },
+      "origin": "doc",
+      "basis": "claim",
+      "at": "docs/ohje.md",
+      "note": "docs/ohje.md väittää: \"Tuonti hyväksyy täsmälleen 200 riviä.\". Hyväksytty: \"Tuonti hyväksyy täsmälleen 100 riviä.\". Luvut eroavat: 100 ≠ 200."
+    },
+    {
+      "type": "describes",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "document:docs/ohje.md"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "requirement:R-17"
+      },
+      "origin": "register",
+      "basis": "claim"
+    },
+    {
+      "type": "implements",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "component:src/importer.mjs"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-1"
+      },
+      "origin": "register",
+      "basis": "claim"
+    },
+    {
+      "type": "implements",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "component:src/importer.mjs"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-2"
+      },
+      "origin": "register",
+      "basis": "claim"
+    },
+    {
+      "type": "verifies",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "test:tests/accept.test.mjs#T100 accepts exactly 100 rows"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-1"
+      },
+      "origin": "register",
+      "basis": "claim"
+    },
+    {
+      "type": "verifies",
+      "from": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "test:tests/reject.test.mjs#T101 rejects 101 rows"
+      },
+      "to": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-2"
+      },
+      "origin": "register",
+      "basis": "claim"
+    }
+  ]
+}

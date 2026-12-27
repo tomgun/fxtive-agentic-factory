@@ -26,6 +26,7 @@ help_text = """Fxtive · työkalun kehittäminen
 ./dev full              Sama selaimella ja raportilla
 ./dev impact [--json] [POLKU…]  Suorat vaatimus- ja testilinkit sekä tuontien kautta mahdollinen vaikutus
 ./dev history [--json] [VANHA UUSI]  Vertaa kahta laaturaporttia paikallisesti
+./dev req [FX-TUNNUS]   Pilotti: yksi Fxtiven oma vaatimus vaatimustenhallinnan päätösfunktion läpi
 ./dev handoff           Tiivis työtilanne ja seuraava tehtävä
 ./dev fable [TEHTÄVÄ]   Käynnistä interaktiivinen Claude Code Fablella
 ./dev codex [TEHTÄVÄ]   Käynnistä interaktiivinen Codex CLI
@@ -244,6 +245,8 @@ def main(action, args):
         impact(args)
     elif action == 'history':
         history(args)
+    elif action == 'req':
+        run('node', 'quality/pilot.mjs', *args[:1])
     elif action in ('fable', 'codex'):
         if not local_git():
             raise SystemExit('Käynnistä ensin ./dev init tai käytä omaa Git-kloonia.')

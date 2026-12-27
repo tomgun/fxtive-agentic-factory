@@ -180,7 +180,14 @@ try {
   assert.equal(await q('article').count(), 0)
   await click('#overview')
   await page.getByText('Testejä ei ole ajettu tämän käynnistyksen aikana.').waitFor()
+  // The same requirement decision as in the terminal, and a draft from one sentence.
+  await page.getByText('Vaatimusten tarkistus · TARKASTETTAVA').waitFor()
+  await q('#newreq').fill('Tyyli pysyy luettavana.')
+  await button('Kirjaa luonnos')
+  await q('#body').getByText('R-1/C-1 · luonnos · näyttö ei tarkistusta · Tyyli pysyy luettavana.').waitFor()
+  assert.match(readFileSync(join(other, 'fxtive.requirements.json'), 'utf8'), /"id": "R-1",\n\s+"text": "Tyyli pysyy luettavana\."/)
   await click('#close')
+  await page.getByText('Vaatimukset · TARKASTETTAVA').waitFor()
   const work = join(home, 'labwork'),
     labStyle = readFileSync(join(other, 'style.css'), 'utf8')
   await click('#work')

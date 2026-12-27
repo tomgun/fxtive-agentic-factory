@@ -14,6 +14,7 @@ import { homedir } from 'node:os'
 import { once } from 'node:events'
 import { project, ensure } from './project.mjs'
 import { createEngine, protocol } from './commands.mjs'
+import { trustStore } from './ledger.mjs'
 // A request occupies one bounded line. Drain overlong frames without retaining them.
 async function* lines() {
   let buffers = [],
@@ -54,7 +55,13 @@ async function main() {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
     db = store(path.join(dir, 'factory.sqlite'))
   }
-  const engine = createEngine({ projects: [p], db, edit, allowNode: args.includes('--node-tests') })
+  const engine = createEngine({
+    projects: [p],
+    db,
+    edit,
+    allowNode: args.includes('--node-tests'),
+    trust: trustStore(path.join(homedir(), '.fxtive', 'trust')),
+  })
   try {
     for await (const line of lines()) {
       let reply,

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fxtive-trace-1.schema.json",
+  "title": "fxtive-trace 1.x",
+  "description": "Read-only projection of requirements, criteria, links and evidence of one project. Unknown properties are allowed everywhere. A reader refuses another major version.",
+  "type": "object",
+  "required": ["contract", "schema", "project", "sources", "producer", "coverage", "items", "relations"],
+  "properties": {
+    "contract": { "const": "fxtive-trace" },
+    "schema": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "project": {
+      "type": "object",
+      "required": ["id"],
+      "properties": { "id": { "type": "string", "minLength": 1, "description": "Stable project identifier chosen by the owner. Never a path." } }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "revision"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "enum": ["workdir", "git"] },
+          "revision": { "type": "string", "description": "Exact revision: sha256:<content identifier of the checked files> or a commit id." }
+        }
+      }
+    },
+    "producer": { "type": "object", "required": ["name", "version"], "properties": { "name": { "type": "string" }, "version": { "type": "string" } } },
+    "coverage": { "type": "object", "description": "What the view covers and what it cannot see." },
+    "authority": { "type": "object", "description": "Which facts the producer decides, and whether a trusted baseline existed." },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "relations": { "type": "array", "items": { "$ref": "#/$defs/relation" } },
+    "meta": { "type": "object", "description": "Not part of the comparable content, for example generatedAt." }
+  },
+  "$defs": {
+    "ref": {
+      "type": "object",
+      "required": ["project", "source", "id"],
+      "properties": {
+        "project": { "type": "string" },
+        "source": { "type": "string" },
+        "id": { "type": "string", "description": "<type>:<identifier given by the owner>. Never a title, line number or absolute path." }
+      }
+    },
+    "state": { "type": "string", "description": "Any value a reader does not know is treated as unknown." },
+    "item": {
+      "type": "object",
+      "required": ["ref", "type"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/ref" },
+        "type": { "enum": ["capability", "requirement", "criterion", "component", "test", "document", "evidence"] },
+        "title": { "type": "string" },
+        "digest": { "type": ["string", "null"], "description": "Content digest of this version. Identity is ref, not digest." },
+        "version": { "type": "integer" },
+        "basis": { "enum": ["observation", "claim", "inference", "decision"] },
+        "axes": {
+          "type": "object",
+          "properties": {
+            "intent": { "$ref": "#/$defs/state" },
+            "implementation": { "$ref": "#/$defs/state" },
+            "verification": { "$ref": "#/$defs/state" },
+            "protection": { "$ref": "#/$defs/state" },
+            "deployment": { "$ref": "#/$defs/state" }
+          }
+        }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "required": ["type", "from", "to", "origin", "basis"],
+      "properties": {
+        "type": { "type": "string", "description": "contains, implements, verifies, concerns, describes, contradicts, supersedes. Direction is from → to." },
+        "from": { "$ref": "#/$defs/ref" },
+        "to": { "$ref": "#/$defs/ref" },
+        "origin": { "type": "string", "description": "Where the relation was read from: register, profile, run, doc." },
+        "basis": { "enum": ["observation", "claim", "inference", "decision"] },
+        "at": { "type": "string", "description": "Optional place in the source, relative to the project." }
+      }
+    }
+  }
+}

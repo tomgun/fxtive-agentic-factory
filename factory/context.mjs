@@ -1,4 +1,5 @@
 // Pure ranking over a bounded snapshot. Ties are settled by code-unit order.
+import { imports } from './trace.mjs'
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const words = (s) =>
   new Set(
@@ -74,20 +75,6 @@ export function rankContext(paths, load, query, manual, budget, byteCount) {
   const targets = order()
     .slice(0, 16)
     .map((r) => r.name)
-  // Relative imports of a file as candidate project paths.
-  function imports(name, text) {
-    const found = []
-    for (const match of text.matchAll(/(?:from\s+|import\s*\(?|require\s*\()\s*['"](\.[^'"]+)['"]/g)) {
-      const stack = name.split('/').slice(0, -1)
-      for (const part of match[1].split('/')) {
-        if (part === '..') stack.pop()
-        else if (part !== '.') stack.push(part)
-      }
-      for (const ext of ['', '.ts', '.tsx', '.js', '.mjs', '/index.ts', '/index.js'])
-        found.push(stack.join('/') + ext)
-    }
-    return found
-  }
   for (const name of targets)
     for (const dep of imports(name, source(name))) add(dep, 62, 'Tuonti · ' + name)
   for (const x of order().slice(0, 24)) source(x.name)

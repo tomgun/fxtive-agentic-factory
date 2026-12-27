@@ -2,7 +2,7 @@ import { read, list, absent, hash, ensure, apply } from './project.mjs'
 export function isLocked(name, tests = []) {
   return (
     tests.includes(name) ||
-    /(^|\/)(?:fxtive\.tests\.json|requirements\.json|package\.json|tests?|__tests__|native-tests\.mjs)(\/|$)|\.(spec|test)\.[^/]+$/i.test(
+    /(^|\/)(?:fxtive\.tests\.json|fxtive\.requirements\.json|requirements\.json|package\.json|tests?|__tests__|native-tests\.mjs)(\/|$)|\.(spec|test)\.[^/]+$/i.test(
       name,
     )
   )

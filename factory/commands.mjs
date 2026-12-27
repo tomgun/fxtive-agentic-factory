@@ -128,7 +128,7 @@ export function createEngine({
     ...(db && edit && trust ? ['scope', 'done'] : []),
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
-    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree'] : []),
+    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land'] : []),
     ...(db && edit && work ? ['delegate'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
@@ -264,6 +264,19 @@ export function createEngine({
     Object.entries((trust ? trust.load(p) : {}).baseline?.items || {})
       .filter(([key, v]) => key.startsWith('criterion:') && v.debt)
       .flatMap(([, v]) => v.checks.filter((ref) => !ref.startsWith('manual:')))
+  // Links by naming convention: a test whose name starts with a criterion reference claims to
+  // check that criterion. The claim becomes a link only through a decision of the person.
+  const linksByName = (candidate, decision) => {
+    const items = []
+    for (const file of candidate.profile.node)
+      for (const x of candidate.tests[file]?.cases || []) {
+        const ref = /^\[?([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+\/C-\d+)\]?(?=[\s:·-])/.exec(x.name)?.[1]
+        const row = ref && decision.criteria.find((c) => c.ref === ref && c.intent !== 'retired')
+        if (row && !(row.proposed || row.accepted).checks.some((k) => k.ref === file + '#' + x.name) && items.length < 40)
+          items.push({ key: 'l' + (items.length + 1), by: 'user', op: 'link', ref, check: file + '#' + x.name })
+      }
+    return items
+  }
   const scopeOf = (c) => c.body.findLast((m) => m.scope)?.scope
   const short = (v, max, msg) => {
     ensure(typeof v === 'string' && v.trim() && v.length <= max, msg)
@@ -481,19 +494,7 @@ export function createEngine({
       const edits = a.edits || {}
       ensure(edits && typeof edits === 'object' && !Array.isArray(edits) && Object.values(edits).every((v) => typeof v === 'string' && v.trim() && v.length <= 2000), 'Muokattu teksti puuttuu tai on liian pitkä.')
       const first = judge(p)
-      // Links by naming convention: a test whose name starts with a criterion reference claims to
-      // check that criterion. The claim becomes a link only through the same decision as any proposal.
-      const named = () => {
-        const items = []
-        for (const file of first.candidate.profile.node)
-          for (const x of first.candidate.tests[file]?.cases || []) {
-            const ref = /^\[?([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+\/C-\d+)\]?(?=[\s:·-])/.exec(x.name)?.[1]
-            const row = ref && first.decision.criteria.find((c) => c.ref === ref && c.intent !== 'retired')
-            if (row && !(row.proposed || row.accepted).checks.some((k) => k.ref === file + '#' + x.name) && items.length < 40)
-              items.push({ key: 'l' + (items.length + 1), by: 'user', op: 'link', ref, check: file + '#' + x.name })
-          }
-        return { format: 'fxtive-proposal', version: 1, origin: 'testien nimet', request: 'Linkitä testit kriteereihin testin nimen alun mukaan.', items }
-      }
+      const named = () => ({ format: 'fxtive-proposal', version: 1, origin: 'testien nimet', request: 'Linkitä testit kriteereihin testin nimen alun mukaan.', items: linksByName(first.candidate, first.decision) })
       ensure(a.auto === undefined || a.auto === 'links', 'Tuntematon valinta.')
       const read = readProposal(a.auto ? named() : m ? m.proposal : a.proposal)
       // The person's own wording replaces the proposed one before anything is checked or shown.
@@ -532,11 +533,24 @@ export function createEngine({
         advance(after.t, after.candidate)
         trust.save(p, after.t)
       }
-      if (m) {
-        m.taken = [...(m.taken || []), ...made]
-        db.save(chat)
+      if (m) m.taken = [...(m.taken || []), ...made]
+      // The accepted entries are what the conversation now works on: the task names its criteria by itself.
+      const owner = chat || (db && a.id && a.scope !== false ? db.get(p, a.id) : undefined)
+      const touched = new Set(made.filter((x) => x.op !== 'retire').map((x) => x.ref))
+      const refs = after.decision.criteria.filter((c) => c.intent !== 'retired' && (touched.has(c.ref) || touched.has(c.requirement))).map((c) => c.ref)
+      if (owner && a.scope !== false && refs.length) owner.body.push({ role: 'note', model: 'manual', text: 'Tehtävän kriteerit: ' + refs.join(', '), at: Date.now(), scope: refs })
+      if (owner && (m || refs.length)) db.save(owner)
+      // With the same decision the person may hand the accepted change to a worker. The worker's
+      // result comes back as proposals and is checked like any other.
+      let delegated = false
+      if (a.then?.delegate) {
+        ensure(owner && operations.includes('delegate'), 'Toteutuksen antaminen tekijälle vaatii keskustelun ja valinnan --vm.')
+        const ids = [...new Set(made.filter((x) => x.op !== 'retire').map((x) => x.ref.split('/')[0]))].slice(0, 8)
+        const now = db.get(p, owner.id)
+        await action({ v: protocol, op: 'delegate', project: p.id, id: now.id, rev: now.rev, model: a.then.delegate.model, dir: a.then.delegate.dir, changes: ids, text: ('Toteuta hyväksytyt vaatimukset ' + ids.join(', ') + '.' + (proposal.request ? ' Pyyntö: ' + proposal.request : '')).slice(0, 8000) })
+        delegated = true
       }
-      return { made, approved, ...report(p) }
+      return { made, approved, scoped: owner && a.scope !== false ? refs : [], delegated, ...report(p) }
     }
     if (a.op === 'carry') {
       // Accepted state moves between machines as a file the person carries or commits. Taking one in
@@ -564,6 +578,55 @@ export function createEngine({
       t.probes = mergeRows(t.probes, bundle.probes)
       trust.save(p, t)
       return { ...seen, taken: merged.incoming.length, ...report(p) }
+    }
+    if (a.op === 'land') {
+      // One review of the result: every open change set of the conversation is tested and saved in
+      // order, the tests are linked by their names, and the task is closed if the evidence allows.
+      // Nothing is skipped: each step is the same command with the same gates as when run one by one,
+      // and the first step that does not pass stops the rest.
+      const start = upgrade(p, db.get(p, a.id))
+      const open = start.body.map((m, index) => ({ m, index })).filter(({ m }) => m.batch && !m.batch.applied && !m.superseded)
+      ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
+      const { t, decision } = judge(p)
+      // What the project would hold with every open change set saved, to show the links before deciding.
+      const data = contents(p)
+      for (const { m } of open)
+        for (const f of materialize(p, m.batch))
+          if (f.removed) data.delete(f.name)
+          else data.set(f.name, Buffer.from(f.after))
+      const links = linksByName(stateOf(data), decision).map(({ ref, check }) => ({ ref, check }))
+      const token = sum([open.map(({ m }) => m.batch.id), links, snapshot(p).digest, t.rev || 0])
+      const seen = { batches: open.map(({ m, index }) => ({ index, accept: m.batch.accept || null, files: m.batch.changes.map((f) => f.name) })), links, scope: scopeOf(start) || null, token }
+      if (a.confirm === undefined) return seen
+      ensure(a.confirm === token, 'Muutosjoukot tai projekti muuttuivat. Katso ne uudelleen.')
+      const out = { applied: [], linked: 0, closed: false, steps: 0 }
+      let c = start
+      const call = async (op, extra = {}) => {
+        out.steps++
+        return action({ v: protocol, op, project: p.id, id: c.id, rev: c.rev, ...extra })
+      }
+      try {
+        for (const { index } of open) {
+          c = await call('verify', { index })
+          const r = c.body[index].report
+          ensure(r.ok, 'Testit eivät menneet läpi: ' + (r.stages.filter((x) => !x.ok).map((x) => x.name).join(', ') || 'ei tulosta'))
+          c = await call('apply', { index, digest: c.body[index].batch.id })
+          out.applied.push(index)
+        }
+        if (links.length) {
+          const offer = await call('propose', { auto: 'links', scope: false })
+          // What is linked is exactly what was shown before the decision.
+          ensure(JSON.stringify(offer.items.map((i) => ({ ref: i.target, check: i.check }))) === JSON.stringify(links) && offer.selected.length === links.length, 'Testien linkit poikkeavat näytetystä. Tarkista ne: /req autolink')
+          out.linked = (await call('propose', { auto: 'links', scope: false, confirm: offer.token })).made.length
+        }
+        if (seen.scope) {
+          c = await call('done')
+          out.closed = true
+        }
+      } catch (e) {
+        out.stopped = e.message
+      }
+      return { ...out, ...report(p, seen.scope || undefined) }
     }
     if (a.op === 'approve') {
       // Two steps: see the exact differences, then confirm that same set with a reason.

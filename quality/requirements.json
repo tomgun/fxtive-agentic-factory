@@ -2029,6 +2029,13 @@
           "before": ".filter(([key, v]) => key.startsWith('criterion:') && v.debt)",
           "after": ".filter(([key, v]) => key.startsWith('criterion:') && false)",
           "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
+        },
+        {
+          "id": "M-AUTOSCOPE",
+          "file": "factory/commands.mjs",
+          "before": "if (owner && a.scope !== false && refs.length) owner.body.push(",
+          "after": "if (false) owner.body.push(",
+          "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
         }
       ]
     },
@@ -2167,6 +2174,40 @@
           "before": "for (const spec of found.specs) {",
           "after": "for (const spec of []) {",
           "test": "factory/tests/trace.mjs#review 5e4d91a: an import the reader does not recognise is an unknown dependency, never a missing one"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-25",
+      "must": "Tavallinen ominaisuuskehitys vaatii käyttäjältä kolme toimea: kuvaus, vaatimusten hyväksyntä ja lopputuloksen katselmointi. Hyväksytty ehdotus rajaa tehtävän itse, ja sama päätös voi antaa muutoksen tekijälle. Lopputuloksen katselmointi näyttää tallennettavat muutosjoukot ja nimen mukaan syntyvät testilinkit, ja yksi vahvistus testaa ja tallentaa muutosjoukot järjestyksessä, linkittää testit täsmälleen näytetysti ja sulkee tehtävän, jos näyttö riittää. Jokainen vaihe on sama komento samoin portein kuin yksitellen ajettuna: epäonnistunut testi pysäyttää eikä mitään tallenneta, suojatun testin muutos vaatii yhä oman hyväksyntänsä, muuttunut projekti mitätöi vahvistuksen, eikä tekijä voi itse valita kevyempää polkua. Yksittäiset vaiheet ovat edelleen ajettavissa käsin.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#one review of the result runs the same gates as the single steps: a failure stops it and a protected test still needs its own approval"
+      ],
+      "mutations": [
+        {
+          "id": "M-LANDTOKEN",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.confirm === token, 'Muutosjoukot tai projekti muuttuivat. Katso ne uudelleen.')",
+          "after": "",
+          "test": "factory/tests/trace.mjs#one review of the result runs the same gates as the single steps: a failure stops it and a protected test still needs its own approval"
+        },
+        {
+          "id": "M-LANDTESTS",
+          "file": "factory/commands.mjs",
+          "before": "ensure(r.ok, 'Testit eivät menneet läpi: '",
+          "after": "ensure(true, 'Testit eivät menneet läpi: '",
+          "test": "factory/tests/trace.mjs#one review of the result runs the same gates as the single steps: a failure stops it and a protected test still needs its own approval"
+        },
+        {
+          "id": "M-LANDORDER",
+          "file": "factory/commands.mjs",
+          "before": "if (seen.scope) {\n          c = await call('done')",
+          "after": "if (false) {\n          c = await call('done')",
+          "test": "factory/tests/trace.mjs#one review of the result runs the same gates as the single steps: a failure stops it and a protected test still needs its own approval"
         }
       ]
     }

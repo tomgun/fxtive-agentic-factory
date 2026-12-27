@@ -1895,3 +1895,52 @@ test('review 5e4d91a: a selective run that repeats nothing still reports a curre
   r = await run('verify', { only: 'stale' })
   assert.deepEqual([r.ok, r.passed, r.failed, r.complete, r.decision], [true, true, [], true, 'warn'])
 })
+
+test('one review of the result runs the same gates as the single steps: a failure stops it and a protected test still needs its own approval', async (t) => {
+  const { run, confirm, approve, put, text, home, dir } = setup(t, both)
+  await confirm()
+  await run('verify')
+  let chat = await run('new')
+  await assert.rejects(run('land', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
+  chat = await run('scope', { id: chat.id, rev: chat.rev, refs: ['R-17/C-2'] })
+  const copy = (name, change) => {
+    const target = path.join(home, name)
+    fs.cpSync(dir, target, { recursive: true })
+    change((file, body) => put(file, body, target))
+    return target
+  }
+  // An implementation that breaks a test: the review stops at the test run and nothing is saved.
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy('bad', (w) => w('src/limits.mjs', 'export const limit = 99\n')) })
+  let seen = await run('land', { id: chat.id })
+  assert.deepEqual([seen.batches.map((b) => [b.accept, b.files]), seen.links, seen.scope], [[[null, ['src/limits.mjs']]], [], ['R-17/C-2']])
+  // Looking saves nothing, and a confirmation of an earlier state of the project is refused.
+  put('docs/muistio.md', '# Muistio\n')
+  await assert.rejects(run('land', { id: chat.id, confirm: seen.token }), /Muutosjoukot tai projekti muuttuivat/)
+  seen = await run('land', { id: chat.id })
+  let done = await run('land', { id: chat.id, confirm: seen.token })
+  assert.deepEqual([done.applied, done.closed, /^Testit eivät menneet läpi: Node/.test(done.stopped), text('src/limits.mjs')], [[], false, true, sources['src/limits.mjs']])
+  // A worker changes the limit and rewrites both protected tests for the named requirement.
+  chat = await run('new')
+  chat = await run('scope', { id: chat.id, rev: chat.rev, refs: ['R-17/C-2'] })
+  const work = copy('work', (w) => {
+    w('src/limits.mjs', 'export const limit = 150\n')
+    w(accept, sources[accept].replace('Array(100)', 'Array(150)').replace(',100))', ',150))'))
+    w(reject, sources[reject].replace('Array(101)', 'Array(151)'))
+  })
+  // It cannot choose a lighter path itself: without the person naming the requirement the import is refused.
+  await assert.rejects(run('candidate', { id: chat.id, rev: chat.rev, dir: work }), /toteutustiedosto|Suojattu/)
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: work, changes: ['R-17'] })
+  seen = await run('land', { id: chat.id })
+  assert.deepEqual(seen.batches.map((b) => [b.accept, b.files]), [[['R-17'], [accept, reject]], [null, ['src/limits.mjs']]])
+  // The combined review does not approve a change of a protected test. It stops there and says why.
+  done = await run('land', { id: chat.id, confirm: seen.token })
+  assert.deepEqual([done.applied, done.closed, text(reject)], [[], false, sources[reject]])
+  assert.match(done.stopped, /Vaatimusten tarkistus estää hyväksynnän: TEST-CHANGED/)
+  // After the separate approval of exactly that change the same review goes through and closes the task.
+  const index = seen.batches[0].index
+  await approve('Raja nostetaan 150 riviin, testit kirjoitettu sille', { id: chat.id, index })
+  seen = await run('land', { id: chat.id })
+  done = await run('land', { id: chat.id, confirm: seen.token })
+  assert.deepEqual([done.applied.length, done.stopped, done.closed, done.steps, /150/.test(text('src/limits.mjs')), /151/.test(text(reject))], [2, undefined, true, 5, true, true])
+  assert.deepEqual((await run('req')).findings.filter((f) => ['block', 'review'].includes(f.level)), [])
+})

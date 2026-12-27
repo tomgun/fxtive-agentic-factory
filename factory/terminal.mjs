@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { homedir, userInfo } from 'node:os'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import { createInterface } from 'node:readline'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
@@ -26,7 +26,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /list · /open TUNNUS · /new · /log · /pin N · /note TEKSTI
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
-/verify [N | stale] · /repair N · /apply N · /undo N · /quit
+/verify [N | stale] · /repair N · /apply N · /undo N · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
@@ -310,13 +310,19 @@ async function main() {
               x.lines.forEach((l) => say(l))
               if (!x.items.some((i) => !i.problems.length)) return say('Ehdotuksessa ei ole hyväksyttäviä kohtia.')
               if (!edit) return say('Hyväksyntä vaatii valinnan --edit.')
-              const answer = (await ask('kyllä = hyväksy ✔-merkityt · kaikki · avaimet (esim. a c) · muokkaa AVAIN TEKSTI · tyhjä peruu > ')).trim()
+              // With a worker available the same decision can also hand the accepted change over for implementation.
+              const worker = models.includes('vm-fable') && source.auto === undefined
+              const answer = (await ask('kyllä = hyväksy ✔-merkityt' + (worker ? ' · toteuta = hyväksy ja anna tekijälle' : '') + ' · kaikki · avaimet (esim. a c) · muokkaa AVAIN TEKSTI · tyhjä peruu > ')).trim()
               if (!answer) return say('Peruttu. Mitään ei kirjattu.')
-              if (answer === 'kyllä') {
-                const done = await api('propose', { ...source, select: x.selected, edits, confirm: x.token })
+              if (answer === 'kyllä' || (worker && answer === 'toteuta')) {
+                if (answer === 'toteuta') await ensureChat()
+                const then = answer === 'toteuta' ? { delegate: { model: 'vm-fable', dir: path.join(fs.realpathSync(tmpdir()), 'fxtive-work-' + p.name + '-' + Date.now()) } } : undefined
+                const done = await api('propose', { ...source, select: x.selected, edits, confirm: x.token, then })
+                if (done.scoped?.length) say('Tehtävän kriteerit:', done.scoped.join(', '))
+                if (done.delegated) say('Annettu tekijälle. Kun työ on tuotu ehdotuksiksi, katselmoi ja vie loppuun: /land')
                 say('Kirjattu:', done.made.map((m) => m.ref).join(', '))
                 say(done.trust === 'baseline' ? 'Hyväksytty yhdellä päätöksellä: ' + done.approved + ' muutosta.' : 'Kirjattu luonnoksina. Lähtötasoa ei ole vahvistettu, joten mitään ei ole hyväksytty: /req baseline')
-                if (source.index !== undefined) chat = await api('get')
+                if (chat) chat = await api('get')
                 return show(done)
               }
               if (answer === 'kaikki') select = 'all'
@@ -547,6 +553,24 @@ async function main() {
             report(chat.body[index].report)
             if (chat.body[index].stop) say(chat.body[index].stop)
           }
+          continue
+        }
+        if (op === '/land') {
+          // One review of the result: test and save every open change set, link the tests, close the task.
+          ensure(edit, 'Käynnistä valinnalla --edit.')
+          const x = await api('land')
+          for (const b of x.batches) say('Muutosjoukko', b.index + 1, b.accept ? '(testit vaatimuksille ' + b.accept.join(', ') + ')' : '', '·', b.files.join(', '))
+          for (const l of x.links) say('Linkitetään', l.ref, '←', l.check)
+          say(x.scope ? 'Tehtävä ' + x.scope.join(', ') + ' suljetaan, jos näyttö riittää.' : 'Keskustelulla ei ole nimettyjä kriteerejä, joten tehtävää ei suljeta.')
+          if ((await ask('Testaa, tallenna ja linkitä nämä? Ajaa projektin testit. kyllä > ')) !== 'kyllä') {
+            say('Peruttu. Mitään ei tallennettu.')
+            continue
+          }
+          const done = await api('land', { confirm: x.token })
+          chat = await api('get')
+          say('Tallennettu', done.applied.length + '/' + x.batches.length, 'muutosjoukkoa · linkitetty', done.linked, 'testiä ·', done.closed ? 'tehtävä suljettu' : 'tehtävä avoinna')
+          if (done.stopped) say('Pysähtyi:', done.stopped)
+          render(done).forEach((line) => say(line))
           continue
         }
         if (op === '/apply' || op === '/undo') {

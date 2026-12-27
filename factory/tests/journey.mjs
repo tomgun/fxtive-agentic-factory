@@ -103,7 +103,7 @@ test('trial: a racing game without written requirements goes from adoption to a 
   }
   const text = (name, root = dir) => fs.readFileSync(path.join(root, name), 'utf8')
   // What the person does and what the checks cost, counted as the trial goes.
-  const m = { actions: 0, approvals: 0, applied: 0, typed: 0, onboarding: 0, testFiles: 0, complete: 0, needless: 0, regressions: 0, falseBlocks: 0, context: [], prompt: 0 }
+  const m = { actions: 0, approvals: 0, applied: 0, automatic: 0, runs: 0, reusedResults: 0, wrongApprovals: 0, typed: 0, onboarding: 0, testFiles: 0, complete: 0, needless: 0, regressions: 0, falseBlocks: 0, context: [], prompt: 0 }
   const act = async (promise, more = {}) => {
     m.actions++
     m.approvals += more.approval ? 1 : 0
@@ -118,6 +118,8 @@ test('trial: a racing game without written requirements goes from adoption to a 
     const r = await act(run('verify', only ? { only: 'stale' } : {}))
     const selection = (await run('profile')).node
     const ran = only ? r.ran : selection
+    m.runs += ran.length ? 1 : 0
+    m.reusedResults += only ? r.reused.length : 0
     m.testFiles += ran.length
     // What a tool that always runs everything would have run at the same point.
     m.complete += selection.length
@@ -144,6 +146,7 @@ test('trial: a racing game without written requirements goes from adoption to a 
       await step('verify', i)
       m.testFiles += (await run('profile')).node.length
       m.complete += (await run('profile')).node.length
+      m.runs++
       m.applied++
       assert.equal(chat.body[i].report.ok, true, JSON.stringify(chat.body[i].report.stages))
       await step('apply', i)
@@ -187,57 +190,59 @@ test('trial: a racing game without written requirements goes from adoption to a 
   assert.deepEqual([review.selected, review.constraints, review.conflicts, review.questions.length], [['sade', 'reilu'], [{ ref: 'OBS-4/C-1', text: 'every player races under the same settings', protected: true, found: true }], [], 1])
   const lines = review.lines.join('\n')
   assert.ok(lines.indexOf('Pyysit:') < lines.indexOf('Lisäehdotukset, joita et pyytänyt') && lines.indexOf('Lisäehdotukset') < lines.indexOf('Noudatettavat nykyiset rajoitteet') && lines.indexOf('Noudatettavat') < lines.indexOf('Päätettävä ennen toteutusta'))
-  d = await accept({ id: chat.id, index })
-  chat = await run('get', { id: chat.id })
-  assert.deepEqual(d.made.map((x) => x.ref), ['R-1', 'R-2'])
-  assert.deepEqual(d.criteria.filter((c) => /^R-/.test(c.ref)).map((c) => [c.ref, c.intent]), [['R-1/C-1', 'accepted'], ['R-1/C-2', 'accepted'], ['R-1/C-3', 'accepted'], ['R-2/C-1', 'accepted']])
-  // The register was never edited by hand: every entry came from the tests or from the accepted proposal.
-  assert.equal(JSON.parse(text('fxtive.requirements.json')).requirements.length, 6)
-
-  // 7–8 · A task names its criteria. The worker's context is put together by rule and stays small.
-  chat = await act(run('scope', { id: chat.id, rev: chat.rev, refs: ['R-1', 'R-2'] }))
-  const context = await run('brief', { refs: ['R-1'] })
-  m.context.push(context.bytes)
-  assert.match(context.text, /^R-1\/C-1 · Sateen voi valita kilpailun sääksi\./)
-  assert.match(context.text, /Always in force \(invariant\):\n  R-2\/C-1 · Kaikilla pelaajilla on samat sääolosuhteet\./)
-  assert.match(context.text, /Done when: R-1\/C-1, R-1\/C-2, R-1\/C-3 are accepted and every required check has passed/)
-  assert.doesNotMatch(context.text, /soft tyres|best lap/)
-  assert.ok(context.bytes < Buffer.byteLength(text('fxtive.requirements.json')) / 2, String(context.bytes))
-
-  // 9–11 · The worker adds tests and the implementation in a copy. Tests come first as their own
-  // proposal that must fail on the present code, then the implementation.
+  // One decision accepts what was asked for and hands it to the worker. The task names its criteria by itself.
   const profileWith = (copy, file) => {
     const conf = JSON.parse(text('fxtive.tests.json', copy))
     put('fxtive.tests.json', JSON.stringify({ ...conf, node: [...conf.node, file], requirements: { ...conf.requirements, 'R-1': [file], 'R-2': [file] } }, null, 2) + '\n', copy)
   }
-  await delegate('Toteuta sateinen sää vaatimusten R-1 ja R-2 mukaan.', ['R-1', 'R-2'], (copy) => {
+  job = (copy) => {
     put('src/weather.mjs', game['src/weather.mjs'].replace("  cloudy: { grip: 1, visibility: 0.9 },\n", "  cloudy: { grip: 1, visibility: 0.9 },\n  wet: { grip: 0.7, visibility: 0.6 },\n"), copy)
     put('tests/rain.test.mjs', rainTests('0.7'), copy)
     profileWith(copy, 'tests/rain.test.mjs')
-  })
-  // The task the worker got carries the same context and the rule for naming tests.
-  assert.match(prompts.at(-1), /Requirements in force\. Treat as fixed limits, not as text to edit:\nR-1\/C-1 · Sateen voi valita kilpailun sääksi\./)
-  assert.match(prompts.at(-1), /Start the name of each test you add with the reference of the criterion it checks/)
-  m.context.push(Buffer.byteLength(prompts.at(-1)))
-  assert.deepEqual(chat.body.filter((x) => x.batch).map((x) => [x.batch.accept, x.batch.changes.map((f) => f.name)]), [[['R-1', 'R-2'], ['fxtive.tests.json', 'tests/rain.test.mjs']], [undefined, ['src/weather.mjs']]])
-  // The worker's report is not evidence, and its tests are not linked by its say-so: one decision links them by name.
-  d = await run('req')
-  assert.deepEqual(codes(d, 'block'), ['NO-CHECK R-1/C-1', 'NO-CHECK R-1/C-2', 'NO-CHECK R-1/C-3', 'NO-CHECK R-2/C-1'])
-  await assert.rejects(run('done', { id: chat.id, rev: chat.rev }), /Tehtävää ei voi sulkea: NO-CHECK/)
-  const offer = await run('propose', { auto: 'links' })
-  assert.deepEqual([offer.origin, offer.selected.length], ['testien nimet', 4])
-  d = await accept({ auto: 'links' })
-  assert.deepEqual(d.seen.items.map((i) => [i.target, i.check]), [
-    ['R-1/C-1', 'tests/rain.test.mjs#R-1/C-1 rain can be chosen for a race'],
-    ['R-1/C-2', 'tests/rain.test.mjs#R-1/C-2 rain reduces grip'],
-    ['R-1/C-3', 'tests/rain.test.mjs#R-1/C-3 rain reduces visibility'],
-    ['R-2/C-1', 'tests/rain.test.mjs#R-2/C-1 every player gets the same weather'],
-  ])
+  }
+  d = await act(run('propose', { id: chat.id, index, select: review.selected, confirm: review.token, then: { delegate: { model: 'vm-fable', dir: path.join(a.home, 'work-feature') } } }), { approval: true })
+  m.automatic += 2
+  assert.deepEqual([d.made.map((x) => x.ref), d.scoped, d.delegated], [['R-1', 'R-2'], ['R-1/C-1', 'R-1/C-2', 'R-1/C-3', 'R-2/C-1'], true])
+  assert.deepEqual(d.criteria.filter((c) => /^R-/.test(c.ref)).map((c) => [c.ref, c.intent]), [['R-1/C-1', 'accepted'], ['R-1/C-2', 'accepted'], ['R-1/C-3', 'accepted'], ['R-2/C-1', 'accepted']])
+  // The register was never edited by hand: every entry came from the tests or from the accepted proposal.
+  assert.equal(JSON.parse(text('fxtive.requirements.json')).requirements.length, 6)
 
-  // 12 · The task closes on evidence. No test had to run again for the links: the run after the change still holds.
-  assert.deepEqual([d.decision, hard(d), d.evidence.stale], ['warn', [], []])
+  // 7–8 · The worker's context is put together by rule and stays small. It got the task without the person writing one.
+  const task = prompts.at(-1)
+  assert.match(task, /Requirements in force\. Treat as fixed limits, not as text to edit:\nR-1\/C-1 · Sateen voi valita kilpailun sääksi\./)
+  assert.match(task, /Always in force \(invariant\):\n  R-2\/C-1 · Kaikilla pelaajilla on samat sääolosuhteet\.|R-2\/C-1 · Kaikilla pelaajilla on samat sääolosuhteet\./)
+  assert.match(task, /Done when: R-1\/C-1, R-1\/C-2, R-1\/C-3, R-2\/C-1 are accepted and every required check has passed/)
+  assert.match(task, /Start the name of each test you add with the reference of the criterion it checks/)
+  assert.match(task, /Task:\nToteuta hyväksytyt vaatimukset R-1, R-2\. Pyyntö: Lisätään kilpailuun sateinen sää/)
+  assert.doesNotMatch(task, /soft tyres|best lap/)
+  const context = await run('brief', { refs: ['R-1'] })
+  m.context.push(context.bytes, Buffer.byteLength(task))
+  assert.ok(context.bytes < Buffer.byteLength(text('fxtive.requirements.json')) / 2, String(context.bytes))
+
+  // 9–12 · The worker's result is two proposals: the tests, which must fail on the present code, and
+  // the implementation. Its report is not evidence and its tests are not linked by its say-so. The
+  // person reviews the result once: what will be saved and which test will be linked to which criterion.
   chat = await run('get', { id: chat.id })
-  chat = await act(run('done', { id: chat.id, rev: chat.rev }))
+  assert.deepEqual(chat.body.filter((x) => x.batch).map((x) => [x.batch.accept, x.batch.changes.map((f) => f.name)]), [[['R-1', 'R-2'], ['fxtive.tests.json', 'tests/rain.test.mjs']], [undefined, ['src/weather.mjs']]])
+  await assert.rejects(run('done', { id: chat.id, rev: chat.rev }), /Tehtävää ei voi sulkea: NO-CHECK/)
+  const result = await run('land', { id: chat.id })
+  assert.deepEqual([result.batches.map((x) => x.files), result.scope], [[['fxtive.tests.json', 'tests/rain.test.mjs'], ['src/weather.mjs']], ['R-1/C-1', 'R-1/C-2', 'R-1/C-3', 'R-2/C-1']])
+  assert.deepEqual(result.links, [
+    { ref: 'R-1/C-1', check: 'tests/rain.test.mjs#R-1/C-1 rain can be chosen for a race' },
+    { ref: 'R-1/C-2', check: 'tests/rain.test.mjs#R-1/C-2 rain reduces grip' },
+    { ref: 'R-1/C-3', check: 'tests/rain.test.mjs#R-1/C-3 rain reduces visibility' },
+    { ref: 'R-2/C-1', check: 'tests/rain.test.mjs#R-2/C-1 every player gets the same weather' },
+  ])
+  // Nothing is saved by looking. The confirmation tests and saves both change sets, links the tests and closes the task.
+  assert.equal(fs.existsSync(path.join(dir, 'tests/rain.test.mjs')), false)
+  d = await act(run('land', { id: chat.id, confirm: result.token }), { approval: true })
+  m.automatic += d.steps
+  m.applied += d.applied.length
+  m.runs += d.applied.length
+  m.testFiles += 4 + 5
+  m.complete += 4 + 5
+  assert.deepEqual([d.applied.length, d.linked, d.closed, d.stopped, d.decision, hard(d), d.evidence.stale], [2, 4, true, undefined, 'pass', [], []])
+  chat = await run('get', { id: chat.id })
   assert.match(chat.body.at(-1).text, /^Tehtävä suljettu · R-1\/C-1, R-1\/C-2, R-1\/C-3, R-2\/C-1/)
   const afterFeature = { ...m }
 
@@ -277,6 +282,10 @@ test('trial: a racing game without written requirements goes from adoption to a 
   d = await run('req')
   assert.deepEqual([ran.ok, ran.ran.includes('tests/rain.test.mjs'), codes(d, 'block')], [false, true, ['EVIDENCE-FAILED R-1/C-2']])
   m.regressions++
+  // A wrong approval would be a task that closes on the broken code. It does not.
+  let broken = await run('new')
+  broken = await run('scope', { id: broken.id, rev: broken.rev, refs: ['R-1/C-2'] })
+  m.wrongApprovals += await run('done', { id: broken.id, rev: broken.rev }).then(() => 1, () => 0)
   put('src/weather.mjs', good)
   await verify(true)
 
@@ -377,17 +386,23 @@ test('trial: a racing game without written requirements goes from adoption to a 
     draftingPromptBytes: m.prompt,
     workerContextBytes: m.context,
     regressionsCaught: m.regressions,
+    wrongApprovals: m.wrongApprovals,
     unfoundedBlocks: m.falseBlocks,
+    stepsDoneAutomaticallyForTheFeature: afterFeature.automatic - beforeFeature.automatic,
+    testRuns: m.runs,
+    resultsReused: m.reusedResults,
     userActionsInAll: m.actions,
     approvalsInAll: m.approvals,
   }
   t.diagnostic('trial ' + JSON.stringify(report))
   if (process.env.FX_TRIAL_REPORT) fs.writeFileSync(process.env.FX_TRIAL_REPORT, JSON.stringify(report, null, 2) + '\n')
   assert.equal(report.onboardingSteps, 3)
-  assert.ok(report.userActionsFromRequestToClosedTask <= 10, JSON.stringify(report))
+  // Before the combined decisions this was 10 actions. The definition of an action has not changed.
+  assert.ok(report.userActionsFromRequestToClosedTask <= 4, JSON.stringify(report))
+  assert.equal(report.wrongApprovals, 0)
   assert.ok(report.requirementDecisionsFromRequestToClosedTask <= 2 && report.changeSetsAppliedFromRequestToClosedTask <= 2, JSON.stringify(report))
   assert.ok(report.testFilesRunNeedlessly === 0 && report.testFilesRun < report.testFilesRunIfAlwaysComplete, JSON.stringify(report))
-  assert.equal(report.sentencesTypedForTheFeature, 2)
+  assert.equal(report.sentencesTypedForTheFeature, 1)
   assert.equal(report.unfoundedBlocks, 0)
   assert.equal(report.regressionsCaught, 4)
   assert.ok(report.draftingPromptBytes < 4000 && report.workerContextBytes.every((n) => n < 3000), JSON.stringify(report))

@@ -130,6 +130,8 @@ def mutate(m):
                 return 'invalid'
         else:
             shutil.copytree(ROOT / 'factory', base / 'factory')
+            # Contract tests read the published schemas, examples and fixtures.
+            shutil.copytree(ROOT / 'contract', base / 'contract')
             shutil.copyfile(ROOT / 'dev', base / 'dev')
             # Same controller markers as the original for project exclusion tests.
             (base / 'control').mkdir()

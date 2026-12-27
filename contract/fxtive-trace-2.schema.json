@@ -99,6 +99,41 @@
     "meta": {
       "type": "object",
       "description": "Not part of the comparable content, for example generatedAt."
+    },
+    "findings": {
+      "type": "array",
+      "description": "Since 2.1. Deviations behind authority.decision, most severe first. level: block, review, warn or info. code: stable reason code. about: the producer's own name of the target. ref: present when the target is an item of this view. message: text for a person, in the producer's language.",
+      "items": {
+        "type": "object",
+        "required": [
+          "level",
+          "code",
+          "about",
+          "message"
+        ],
+        "properties": {
+          "level": {
+            "enum": [
+              "block",
+              "review",
+              "warn",
+              "info"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "about": {
+            "type": "string"
+          },
+          "ref": {
+            "$ref": "#/$defs/ref"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -243,6 +278,18 @@
         "adequacy": {
           "type": "string",
           "description": "On a test: killed, survived or unknown."
+        },
+        "rationale": {
+          "type": "string",
+          "description": "Since 2.1. On a requirement: why it exists, as its author wrote it."
+        },
+        "category": {
+          "type": "string",
+          "description": "Since 2.1. On a requirement: free label of what sort of statement it is. Fxtive gives meaning to invariant, constraint and observed (behaviour read from existing tests, not a normative statement until accepted)."
+        },
+        "debt": {
+          "type": "string",
+          "description": "Since 2.1. On a criterion: a shortfall accepted as known for now. Its missing or failing evidence warns instead of blocking."
         }
       }
     },
@@ -258,7 +305,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "contains (requirement → criterion), implements (component → criterion or proposal), verifies (test or check → criterion or proposal), concerns (evidence → test or check), describes (document → requirement or proposal), contradicts (document → criterion), supersedes, proposes (proposal → its target). Direction is from → to."
+          "description": "contains (requirement → criterion), implements (component → criterion or proposal), verifies (test or check → criterion or proposal), concerns (evidence → test or check), describes (document → requirement or proposal), contradicts (document → criterion), supersedes, proposes (proposal → its target). Direction is from → to. Since 2.1: depends (requirement → requirement it builds on)."
         },
         "from": {
           "$ref": "#/$defs/ref"
@@ -297,6 +344,13 @@
         "altered": {
           "type": "boolean",
           "description": "On verifies of an accepted version: the protected test has changed without approval, so its result is not of the accepted test."
+        },
+        "coverage": {
+          "enum": [
+            "attested",
+            "unassessed"
+          ],
+          "description": "Since 2.1. On verifies of a test that is unchanged since before the text of its criterion changed. unassessed: the passing result does not show the new text, and state is unassessed. attested: a named person stated that it does. Absent otherwise: coverage is then unknown, as always."
         }
       }
     }

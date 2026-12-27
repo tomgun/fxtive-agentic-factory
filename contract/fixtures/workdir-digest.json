@@ -1,0 +1,94 @@
+{
+  "about": "Working directory identifier of fxtive-trace (sources[].revision without the sha256: prefix). Each case is a set of files as path → UTF-8 text, the paths that count in order, and the expected identifier. See contract/README.md.",
+  "cases": [
+    {
+      "name": "plain",
+      "files": {
+        "src/a.mjs": "export const a = 1\n",
+        "README.md": "# Projekti\n",
+        "tests/a.test.mjs": "import { a } from '../src/a.mjs'\n"
+      },
+      "listed": [
+        "README.md",
+        "src/a.mjs",
+        "tests/a.test.mjs"
+      ],
+      "digest": "c00e61d8e168605f1da8eb5b7b8bbe1ff1339ee3cc55b6df06b54f2378d4db42"
+    },
+    {
+      "name": "ignored, private and unread names are not part of the content",
+      "files": {
+        "src/a.mjs": "export const a = 1\n",
+        ".env": "KEY=1\n",
+        ".hidden/b.md": "# b\n",
+        "node_modules/x/index.js": "x\n",
+        "dist/out.js": "x\n",
+        "Build/out.js": "x\n",
+        "image.png": "not text\n",
+        "secret-notes.md": "x\n",
+        "src/Token.ts": "x\n",
+        "package-lock.json": "{}\n",
+        "app.min.js": "x\n",
+        "docs/GUIDE.MD": "# Ohje\n",
+        "docs/passwords/list.md": "x\n",
+        "Makefile": "all:\n",
+        "go.mod": "module x\n"
+      },
+      "listed": [
+        "docs/GUIDE.MD",
+        "go.mod",
+        "src/a.mjs"
+      ],
+      "digest": "d1861a0ede0cbc4b6316bd548578aee79ec19ea24ef0d3a7ffc69800e8d77905"
+    },
+    {
+      "name": "order is by UTF-16 code units, names are JSON strings, content is bytes",
+      "files": {
+        "a/b.md": "x",
+        "a.md": "x",
+        "a-b.md": "x",
+        "ä.md": "ääkköset äö\n",
+        "😀.md": "x",
+        "～.md": "x",
+        "z/ö/x.txt": "rivi\r\nrivi\r\n",
+        "q\"uote.md": "x",
+        "tyhjä.json": ""
+      },
+      "listed": [
+        "a-b.md",
+        "a.md",
+        "a/b.md",
+        "q\"uote.md",
+        "tyhjä.json",
+        "z/ö/x.txt",
+        "ä.md",
+        "😀.md",
+        "～.md"
+      ],
+      "digest": "27bb2b092e558707c1071f4c2914e0eeb6d807f3bfb9eaa69219e64c9d2053dc"
+    },
+    {
+      "name": "nothing readable",
+      "files": {
+        "image.png": "x",
+        ".gitignore": "x\n"
+      },
+      "listed": [],
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "the requirement register and the test profile are content like any other file",
+      "files": {
+        "fxtive.requirements.json": "{\"schema\":1,\"requirements\":[]}\n",
+        "fxtive.tests.json": "{\"schema\":1,\"node\":[]}\n",
+        "src/a.mjs": "export const a = 1\n"
+      },
+      "listed": [
+        "fxtive.requirements.json",
+        "fxtive.tests.json",
+        "src/a.mjs"
+      ],
+      "digest": "242017f12b7b318506b0fd037bae504156612a39e08c877054ebfef11d0e09ff"
+    }
+  ]
+}

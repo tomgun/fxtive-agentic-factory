@@ -2002,6 +2002,57 @@
           "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
         }
       ]
+    },
+    {
+      "id": "FX-TRACE-22",
+      "must": "Toiselle työkalulle julkaistut sopimukset ovat koneellisesti todennettavia. fxtive-trace 2.1 lisää versioon 2.0 vain valinnaisia kenttiä (perustelu, laji, tunnettu puute, riippuvuus, kattavuus ja poikkeamien luettelo), validoituu julkaistua skeemaa vasten ja on ilman lisäyksiä täysi 2.0-näkymä. Työhakemiston sisältötunniste on dokumentoitu sääntö, jonka vertailuaineisto sitoo Fxtiven laskennan ja jonka Python-viitetoteutus toistaa. Ehdotusten tuontimuodolla fxtive-proposal 1 on skeema ja esimerkki: lukija tuntee täsmälleen skeeman muutoslajit, toisen työkalun ehdotuksesta ei valita mitään oletuksena, eikä hyväksyntää väittävä kenttä hyväksy mitään.",
+      "files": [
+        "factory/trace-view.mjs",
+        "factory/trace-propose.mjs",
+        "factory/project.mjs",
+        "factory/verify.mjs",
+        "contract/fxtive-trace-2.schema.json",
+        "contract/fxtive-proposal-1.schema.json",
+        "contract/example-proposal.json",
+        "contract/fixtures/workdir-digest.json",
+        "contract/workdir_digest.py",
+        "checks/test_contract.py"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader",
+        "factory/tests/trace.mjs#the working directory identifier is the published one for every fixture",
+        "factory/tests/trace.mjs#a proposal from another tool validates against the published schema, is read as written and gains no authority"
+      ],
+      "mutations": [
+        {
+          "id": "M-FINDINGREF",
+          "file": "factory/trace-view.mjs",
+          "before": "...(id ? { ref: ref(id) } : {}), message: f.message }",
+          "after": "message: f.message }",
+          "test": "factory/tests/trace.mjs#contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader"
+        },
+        {
+          "id": "M-COVERAGEOUT",
+          "file": "factory/trace-view.mjs",
+          "before": "...(k.coverage && k.coverage !== 'unknown' ? { coverage: k.coverage } : {})",
+          "after": "",
+          "test": "factory/tests/trace.mjs#contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader"
+        },
+        {
+          "id": "M-LISTORDER",
+          "file": "factory/project.mjs",
+          "before": "return { files: files.sort(), limited",
+          "after": "return { files: files.sort().reverse(), limited",
+          "test": "factory/tests/trace.mjs#the working directory identifier is the published one for every fixture"
+        },
+        {
+          "id": "M-NOAUTHORITY",
+          "file": "factory/trace-propose.mjs",
+          "before": "defaults: usable.filter((i) => i.by === 'user').map((i) => i.key),",
+          "after": "defaults: usable.map((i) => i.key),",
+          "test": "factory/tests/trace.mjs#a proposal from another tool validates against the published schema, is read as written and gains no authority"
+        }
+      ]
     }
   ]
 }

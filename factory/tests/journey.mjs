@@ -13,6 +13,7 @@ import { store } from '../store.mjs'
 import { createEngine } from '../commands.mjs'
 import { trustStore } from '../ledger.mjs'
 import { readView } from '../trace.mjs'
+import { valid } from './lib/schema.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const lib = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\n"
@@ -55,28 +56,6 @@ const rainTests = (factor) =>
   "test('R-1/C-2 rain reduces grip', () => assert.equal(grip('soft', 'wet') / grip('soft', 'dry'), " + factor + '))\n' +
   "test('R-1/C-3 rain reduces visibility', () => assert.ok(visibility('wet', 100) < visibility('dry', 100)))\n" +
   "test('R-2/C-1 every player gets the same weather', () => {\n  const race = createRace({ weather: 'wet', players: ['a', 'b'] })\n  assert.deepEqual(race.players.map((p) => p.settings.weather), ['wet', 'wet'])\n})\n"
-// A small validator for the part of JSON Schema the contract files use.
-function valid(schema, value, root = schema, at = '') {
-  if (schema.$ref) return valid(root.$defs[schema.$ref.split('/').pop()], value, root, at)
-  const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v)
-  const types = [].concat(schema.type || [])
-  if (types.length && !types.includes(kind(value)) && !(types.includes('number') && kind(value) === 'integer')) return at + ': type ' + kind(value)
-  if (schema.const !== undefined && value !== schema.const) return at + ': const'
-  if (schema.enum && !schema.enum.includes(value)) return at + ': enum ' + value
-  if (schema.pattern && typeof value === 'string' && !new RegExp(schema.pattern).test(value)) return at + ': pattern'
-  if (kind(value) === 'object') {
-    for (const k of schema.required || []) if (!Object.hasOwn(value, k)) return at + ': missing ' + k
-    for (const [k, v] of Object.entries(value)) {
-      const sub = schema.properties?.[k] ?? (typeof schema.additionalProperties === 'object' ? schema.additionalProperties : undefined)
-      if (!sub && schema.additionalProperties === false) return at + ': unknown ' + k
-      const bad = sub && valid(sub, v, root, at + '/' + k)
-      if (bad) return bad
-    }
-  }
-  if (kind(value) === 'array' && schema.items) for (const [i, v] of value.entries()) if (valid(schema.items, v, root, at + '/' + i)) return valid(schema.items, v, root, at + '/' + i)
-  return ''
-}
-
 test('trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort', async (t) => {
   const made = []
   t.after(async () => {

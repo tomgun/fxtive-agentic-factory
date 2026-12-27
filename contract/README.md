@@ -1,22 +1,67 @@
-# fxtive-trace 2.0 · luettava tietonäkymä
+# fxtive-trace 2.1 ja fxtive-proposal 1 · sopimukset toiselle työkalulle
 
 Pieni versioitu JSON-näkymä, jonka toinen työkalu (esimerkiksi Atlas) voi lukea paikallisesta tiedostosta. Yhteistä palvelinta, tietokantaa tai ajonaikaista riippuvuutta ei ole. Fxtiven sisäinen malli (`fxtive.requirements.json`, luotettu tila) pysyy itsenäisenä: tämä on sen projektio.
 
 | Osa | Polku |
 | --- | --- |
-| Koneellisesti validoitava sopimus | `contract/fxtive-trace-2.schema.json` (JSON Schema 2020-12) |
+| Koneellisesti validoitava sopimus | `contract/fxtive-trace-2.schema.json` (JSON Schema 2020-12, kattaa versiot 2.0 ja 2.1) |
 | Esimerkkivienti laskutusesimerkistä | `contract/example-billing.json` |
 | Tuottaja ja lukija | `factory/trace.mjs`: `exportView`, `readView`, vakio `contract` |
-| Sopimustestit | `factory/tests/trace.mjs`, nimet alla |
+| Työhakemiston sisältötunniste | sääntö alla, vertailuaineisto `contract/fixtures/workdir-digest.json`, Python-viitetoteutus `contract/workdir_digest.py` |
+| Ehdotusten tuontimuoto | `contract/fxtive-proposal-1.schema.json`, esimerkki `contract/example-proposal.json` |
+| Sopimustestit | `factory/tests/trace.mjs` (nimet alla), `factory/tests/journey.mjs`, `checks/test_contract.py` |
 | Tuottaminen | `fxtive req export KANSIO` tai keskustelussa `/req export` |
 
-Ajo: `node --test --test-name-pattern='exported view|checked-in billing|unapproved proposal|same name stay' factory/tests/trace.mjs`.
+Ajo: `node --test --test-name-pattern='exported view|checked-in billing|unapproved proposal|same name stay|contract 2.1|working directory identifier|proposal from another tool' factory/tests/trace.mjs` ja `python3 -m unittest checks.test_contract`.
+
+- "contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader"
+- "the working directory identifier is the published one for every fixture"
+- "a proposal from another tool validates against the published schema, is read as written and gains no authority"
 
 - "the exported view is deterministic, private and readable; an unknown major version is refused"
 - "the checked-in billing example is the current export of the fictional project"
 - "an unapproved proposal never changes the description of the accepted version"
 - "manual checks with the same name stay separate, and evidence belongs to one check, one criterion version and one content"
 - "the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
+
+## Versio 2.1 · vain valinnaisia lisäyksiä
+
+Versiota 2.0 lukeva työkalu lukee 2.1-tiedoston sellaisenaan: jokainen 2.0:n kenttä on samassa paikassa samalla merkityksellä, ja testi varmistaa, että 2.1-näkymä ilman lisäyksiä on täysi 2.0-näkymä. Lisäykset on tehty vain tiedolle, jota Fxtive nyt oikeasti tuottaa:
+
+| Lisäys | Paikka | Merkitys |
+| --- | --- | --- |
+| `rationale` | vaatimus | Kirjoittajan perustelu vaatimukselle |
+| `category` | vaatimus | Vapaa laji. Fxtive antaa merkityksen arvoille `invariant`, `constraint` ja `observed` (testeistä luettu nykyinen käyttäytyminen, ei normatiivinen ennen hyväksyntää) |
+| `debt` | kriteeri | Tunnetuksi hyväksytty puute: puuttuva tai epäonnistuva näyttö varoittaa eikä estä |
+| suhde `depends` | vaatimus → vaatimus | Vaatimus rakentuu toisen varaan. Väite kuten muutkin linkit |
+| `coverage` | suhde `verifies` | `unassessed`: testi on sama kuin ennen kriteerin tekstin muutosta, joten läpäisty tulos ei osoita uutta tekstiä. `attested`: nimetty ihminen on vahvistanut kattavuuden. Puuttuu, kun kattavuus on tuntematon, kuten aina muulloin |
+| tila `unassessed` | `verifies.state`, kriteerin `axes.verification` | Testi meni läpi, mutta sen kattavuutta uudelle tekstille ei ole arvioitu. Testin oma `axes.verification` on silti `passed` |
+| `findings` | juuri | Päätöksen takana olevat poikkeamat vakavimmasta alkaen: `level`, `code`, `about`, `message` ja `ref`, kun kohde on näkymässä |
+
+Harkittu ja jätetty pois, koska todellista käyttöä ei vielä ole: lasketut vaikutussuhteet (Atlas muodostaa oman graafinsa, ja Fxtiven vaikutus lasketaan pyydettäessä), arkkitehtuurirajoitteen koneellinen muoto (rajoite on vaatimus lajilla `constraint` ja sen tarkistus on testi), hyväksyntähistoria ja kellonajat.
+
+Näytön kenttä `content` tarkoittaa edelleen sisältöä, jolle tulos on voimassa. Fxtive pitää testitiedoston tuloksen voimassa, kun mikään testin osoitettavasti käyttämä ei ole muuttunut ([VAATIMUSTENHALLINTA.md](../VAATIMUSTENHALLINTA.md)), joten näyttö voi olla voimassa sisällölle, jota varten testejä ei ajettu uudelleen.
+
+## Työhakemiston sisältötunniste
+
+`sources[].revision` on `sha256:` ja 64 heksamerkkiä. Arvo lasketaan näin, ja Atlas voi laskea saman ilman Fxtiveä:
+
+1. **Tiedostojoukko.** Käy projektikansio läpi rekursiivisesti enintään 20 tason syvyyteen. Symbolista linkkiä ei seurata eikä lueta. Polun osa (kansion tai tiedoston nimi) ohitetaan, jos se alkaa pisteellä, on jokin nimistä `node_modules`, `vendor`, `target`, `dist`, `build`, `coverage`, `out`, `cache`, `venv`, `Pods`, `DerivedData`, `__pycache__`, sisältää jonkin yksityiseltä näyttävän osan (`credential`, `secret`, `passwd`, `password`, `token`, `keychain`, `id_rsa`, `private-key` eri välimerkein, tai alkaa `auth.`, `config.local`, `package-lock`, `pnpm-lock`, `yarn.lock`, tai sisältää `.min.`) tai sisältää ohjausmerkin tai kenoviivan. Vertailut eivät erota isoja ja pieniä kirjaimia. Tiedosto on mukana vain, jos sen suhteellinen polku päättyy johonkin luetelluista tekstitiedoston päätteistä. Täsmälliset säännölliset lausekkeet ovat tiedostossa `contract/workdir_digest.py` (`IGNORED`, `PRIVATE`, `ALLOWED`, `CONTROL`) ja samat tiedostossa `factory/project.mjs`.
+2. **Nimet.** Suhteellinen polku kauttaviivoin, ilman alkukauttaviivaa.
+3. **Järjestys.** Nimet järjestetään UTF-16-koodiyksiköiden mukaan, kuten JavaScriptin oletuslajittelu. Tämä poikkeaa koodipistejärjestyksestä Unicode-perustason ulkopuolisilla merkeillä. Pythonissa: `sorted(names, key=lambda s: s.encode('utf-16-be'))`.
+4. **Tiedoston tiiviste.** SHA-256 tiedoston tavuista sellaisenaan, pienin heksamerkein. Rivinvaihtoja tai merkistöä ei muunneta.
+5. **Kokonaisuus.** Muodosta lista pareista `[nimi, tiiviste]`, kirjoita se JSONiksi ilman välilyöntejä ja ilman ASCII-pakotusta (Pythonissa `json.dumps(pairs, separators=(',', ':'), ensure_ascii=False)`), koodaa UTF-8:ksi ja laske SHA-256. Tyhjän joukon arvo on merkkijonon `[]` tiiviste.
+
+Rajat: Fxtive ei laske tunnistetta, jos tiedostoja on yli 4000, yksittäinen tiedosto on yli 2 Mt, sisältö yhteensä yli 32 Mt tai tiedostolla on kovia linkkejä. Vaatimusrekisteri ja testiprofiili kuuluvat sisältöön kuten muutkin tiedostot. Tiedostonimen Unicode-normalisointia ei tehdä: nimi on se, jonka tiedostojärjestelmä palauttaa. Vertailuaineisto kattaa ohitetut ja yksityiset nimet, järjestyksen, lainausmerkin nimessä, CRLF-rivinvaihdot ja tyhjän joukon. `checks/test_contract.py` ajaa Python-viitetoteutuksen jokaista tapausta vasten, ja Node-testi sitoo Fxtiven oman laskennan samoihin arvoihin.
+
+## Ehdotusten tuonti · fxtive-proposal 1
+
+Toinen työkalu voi ehdottaa Fxtivelle muutoksia vaatimusrekisteriin samassa muodossa, jossa kielimalli vastaa ja jonka ihminen voi kirjoittaa käsin. Skeema on `contract/fxtive-proposal-1.schema.json` ja esimerkki `contract/example-proposal.json`.
+
+- **Mitä voi ehdottaa:** uusi vaatimus (`add`, myös havaittu käyttäytyminen lajilla `observed`), uusi kriteeri (`criterion`), sanamuodon muutos (`change`), käytöstä poisto (`retire`), testin, käsin tehtävän tarkistuksen tai komponentin linkki (`link`), suojaus (`protect`), noudatettavat rajoitteet (`constraints`), mahdolliset ristiriidat (`conflicts`), päätöstä vaativat kysymykset (`questions`) ja muut huomiot kuten dokumentointipuutteet (`notes`).
+- **Ei hyväksyntävaltaa.** Ehdotus on tuottajansa väite. Fxtive tarkistaa sen projektia vasten, näyttää sen ihmiselle ja kirjoittaa vain ne kohdat, jotka ihminen hyväksyy näkemässään muodossa. Kohta on oletuksena valittu vain, jos `by` on `user`, eli ihmisen oma pyyntö pyytää sitä. Työkalun omasta aloitteestaan tekemä ehdotus merkitään `by: "agent"`, eikä siitä valita mitään oletuksena. Tuntematon kenttä, myös hyväksyntää väittävä, ohitetaan ja nimetään.
+- **Käyttö:** `fxtive req propose TIEDOSTO KANSIO [--json]` tarkistaa tiedoston kirjoittamatta mitään (paluukoodi 0 kunnossa, 2 käyttökelvoton kohta, 3 ristiriita tai kysymys odottaa ihmistä). Hyväksyntä tehdään keskustelussa (`/req propose TIEDOSTO`) tai selaimen Tilanne-näkymässä (Tuo ehdotus).
+- **Riippuvuus:** Atlas ei ole Fxtiven riippuvuus. Muoto toimii ilman kumpaakaan työkalua.
 
 ## Miksi 2.0 eikä 1.1
 
@@ -51,11 +96,11 @@ Hyväksytyn tilan saa näkymästä näin: kohteet, joiden `basis` on `decision`,
 
 ## Mitä ei viedä
 
-Lähdekoodia, testien sisältöä, raakaa lokia, salaisuuksia, konekohtaisia polkuja, tarkastajan nimeä tai kellonaikaa. Testi varmistaa tämän esimerkillä. Myöskään havaintoja (poikkeamien luetteloa) ei viedä: mukana on vain kokonaispäätös kentässä `authority.decision`.
+Lähdekoodia, testien sisältöä, raakaa lokia, salaisuuksia, konekohtaisia polkuja, tarkastajan nimeä tai kellonaikaa. Testi varmistaa tämän esimerkillä. Poikkeamien luettelo on mukana versiosta 2.1 alkaen kentässä `findings`. Sen viestit nimeävät tiedostoja ja testejä, jotka ovat näkymässä muutenkin, ja ohjeen ristiriidasta kyseisen rivin tekstin.
 
 ## Ero ehdotettuun vähimmäissisältöön
 
 - Tuottajan versio ja kattavuusrajat ovat mukana. Repo-ID ja Git-revisio puuttuvat: lähde on työhakemiston sisältötunniste, koska Fxtive ei vaadi Gitiä ja tunniste kattaa commitoimattomat muutokset.
 - Kyvykkyyttä ja käyttöönoton tilaa ei tuoteta. Molemmille on paikka skeemassa.
 - "Kuka saa vahvistaa" on näkymän tasolla (`authority`), ei kohdekohtaisesti: Fxtivessä kaikki hyväksynnät tekee paikallinen operaattori.
-- Atlaksen ehdotusten tuontia ei ole. Lähteistetty ehdotus kirjataan luonnokseksi komennolla `/req add @LÄHDE LAUSE`, eikä se muuta voimassa olevaa tietoa ennen hyväksyntää.
+- Atlaksen ehdotukset tuodaan muodossa fxtive-proposal 1 (yllä). Ne eivät muuta voimassa olevaa tietoa ennen ihmisen hyväksyntää.

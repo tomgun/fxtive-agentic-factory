@@ -1,0 +1,52 @@
+{
+  "format": "fxtive-proposal",
+  "version": 1,
+  "origin": "software-atlas",
+  "request": "Kartoita laskutuksen tuonnin kirjaamattomat säännöt.",
+  "understood": "Tuonnissa on käyttäytymistä, jolle ei ole vaatimusta, ja ohje on ristiriidassa hyväksytyn rajan kanssa.",
+  "items": [
+    {
+      "key": "tyhja",
+      "by": "agent",
+      "op": "add",
+      "text": "Tyhjä tiedosto tuottaa selkeän virheen.",
+      "kind": "observed",
+      "source": "src/importer.mjs",
+      "why": "Koodi heittää virheen tyhjälle syötteelle, mutta vaatimusta ei ole."
+    },
+    {
+      "key": "linkki",
+      "by": "agent",
+      "op": "link",
+      "ref": "R-17/C-2",
+      "component": "src/limits.mjs"
+    },
+    {
+      "key": "suoja",
+      "by": "agent",
+      "op": "protect",
+      "ref": "R-17/C-1"
+    },
+    {
+      "key": "raja",
+      "by": "agent",
+      "op": "criterion",
+      "to": "R-17",
+      "text": "Rivirajan ylitys kerrotaan käyttäjälle rivimäärän kanssa."
+    }
+  ],
+  "constraints": [
+    "R-17/C-1"
+  ],
+  "conflicts": [
+    {
+      "refs": [
+        "R-17/C-1"
+      ],
+      "text": "docs/ohje.md kertoo rajaksi 200 riviä, hyväksytty kriteeri 100."
+    }
+  ],
+  "notes": [
+    "Tiedostolle src/limits.mjs ei ole ohjetta."
+  ]
+}

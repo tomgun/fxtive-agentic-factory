@@ -5,7 +5,8 @@ import { inForce } from './trace-decide.mjs'
 // code, logs, secrets, names or machine paths. Wall-clock time is kept outside the comparable content.
 // An item of a requirement or criterion is the version in force. A pending change is a separate
 // `proposal` item, and every link hangs on the version it belongs to.
-export const contract = { name: 'fxtive-trace', major: 2, minor: 0 }
+// 2.1 adds optional fields only: a reader of 2.0 reads a 2.1 file and ignores what it does not know.
+export const contract = { name: 'fxtive-trace', major: 2, minor: 1 }
 export function exportView({ project, candidate, decision, producer, legacy = [] }) {
   const source = 'workdir'
   const ref = (id) => ({ project, source, id })
@@ -36,8 +37,11 @@ export function exportView({ project, candidate, decision, producer, legacy = []
         rel('describes', 'document:' + v.source, id, origin, 'claim')
       }
     }
-    add('requirement', key, { ...head(r, inForce(r)), axes: axes({ intent: intentOf(r) }) })
-    links(key, inForce(r), r.accepted ? 'baseline' : 'register')
+    const now = inForce(r)
+    add('requirement', key, { ...head(r, now), ...(now.why ? { rationale: now.why } : {}), ...(now.kind ? { category: now.kind } : {}), axes: axes({ intent: intentOf(r) }) })
+    links(key, now, r.accepted ? 'baseline' : 'register')
+    // What a requirement builds on, as its register says. A claim like every other link.
+    for (const dep of now.depends || []) if (decision.requirements.some((x) => x.id === dep)) rel('depends', key, 'requirement:' + dep, r.accepted ? 'baseline' : 'register', 'claim')
     if (r.accepted && r.change) {
       add('proposal', 'proposal:' + key, { ...(r.proposed ? { title: r.proposed.text } : {}), digest: r.proposed?.digest ?? null, change: r.change, ...(r.proposed?.retired ? { note: r.proposed.retired } : {}), basis: 'claim', axes: axes({ intent: r.intent }) })
       rel('proposes', 'proposal:' + key, key, 'register', 'claim')
@@ -58,7 +62,7 @@ export function exportView({ project, candidate, decision, producer, legacy = []
         if (k.kind === 'manual') add('check', from, { title: k.ref.slice(7), manual: true, basis: 'claim', axes: axes({}) })
         else add('test', from, { title: k.ref, digest: k.digest, basis: 'observation', exists: k.exists, adequacy: k.adequacy, axes: axes({ verification: k.result }) })
         // The state of this check for this version, as the decision has it.
-        rel('verifies', from, id, origin, 'claim', { state: k.state, ...(k.altered ? { altered: true } : {}) })
+        rel('verifies', from, id, origin, 'claim', { state: k.state, ...(k.altered ? { altered: true } : {}), ...(k.coverage && k.coverage !== 'unknown' ? { coverage: k.coverage } : {}) })
         if (!proven(k)) continue
         // A result exists only for the checked content: the latest test run, or the latest manual
         // result given for exactly this version of the criterion.
@@ -79,7 +83,7 @@ export function exportView({ project, candidate, decision, producer, legacy = []
       }
     }
     const v = inForce(c)
-    add('criterion', key, { ...head(c, v), axes: axes({ intent: intentOf(c), verification: v.verification, protection: v.protected ? 'protected' : 'none' }) })
+    add('criterion', key, { ...head(c, v), ...(v.debt ? { debt: v.debt } : {}), axes: axes({ intent: intentOf(c), verification: v.verification, protection: v.protected ? 'protected' : 'none' }) })
     rel('contains', 'requirement:' + c.requirement, key, c.accepted ? 'baseline' : 'register', 'claim')
     links(key, v, c.accepted ? 'baseline' : 'register')
     if (c.accepted && ['edit', 'remove'].includes(c.change)) {
@@ -110,6 +114,12 @@ export function exportView({ project, candidate, decision, producer, legacy = []
       unknown: decision.unknown,
     },
     authority: { decides: ['intent', 'protection', 'verification'], trust: decision.trust, decision: decision.decision },
+    // Why the decision is what it is: the deviations as the producer found them, most severe first.
+    // `ref` is present when the deviation is about an item of this view.
+    findings: decision.findings.map((f) => {
+      const id = ['criterion:', 'requirement:', 'test:'].map((kind) => kind + f.target).find((x) => list.has(x))
+      return { level: f.level, code: f.code, about: f.target, ...(id ? { ref: ref(id) } : {}), message: f.message }
+    }),
     items: [...list.values()].sort((a, b) => cmp(a.ref.id, b.ref.id)),
     relations: rows.sort((a, b) => cmp(order(a), order(b))),
   }

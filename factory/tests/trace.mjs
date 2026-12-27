@@ -5,11 +5,14 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import { project } from '../project.mjs'
 import { store } from '../store.mjs'
 import { createEngine } from '../commands.mjs'
 import { trustStore, stateOf, contents } from '../ledger.mjs'
-import { register, decide as judged, fold, impact, brief, cases, closure, nextId, readView, exportView, items, introduced, render, digest, evidenceFrom } from '../trace.mjs'
+import { valid } from './lib/schema.mjs'
+import { snapshot } from '../verify.mjs'
+import { register, decide as judged, fold, impact, brief, cases, closure, nextId, readView, exportView, items, introduced, render, digest, evidenceFrom, readProposal, contract } from '../trace.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const accept = 'tests/accept.test.mjs',
@@ -623,7 +626,7 @@ test('the exported view is deterministic, private and readable; an unknown major
   for (const secret of [home, 'tarkastaja', 'RangeError', 'importRows(']) assert.ok(!json.includes(secret), secret)
   assert.doesNotMatch(json, /\d{13}|generatedAt/)
   const read = readView(view)
-  assert.deepEqual([read.project, read.schema, read.broken, read.trusted], ['laskutus-esimerkki', '2.0', [], false])
+  assert.deepEqual([read.project, read.schema, read.broken, read.trusted], ['laskutus-esimerkki', '2.1', [], false])
   const by = (id) => view.items.find((x) => x.ref.id === id)
   assert.deepEqual(by('criterion:R-17/C-1').axes, { intent: 'accepted', implementation: 'unknown', verification: 'passed', protection: 'protected', deployment: 'unknown' })
   assert.deepEqual([by('criterion:R-17/C-2').axes.verification, by('criterion:R-17/C-2').basis], ['missing', 'decision'])
@@ -1626,4 +1629,108 @@ test('accepted state moves to another machine as a checked file: no re-approval,
   // Moving state is the person's act: a session without the right to write cannot do it in either direction.
   const { run: reader } = setup(t, { ...both, options: { edit: false } })
   await assert.rejects(reader('carry'), /Tuntematon tai estetty komento/)
+})
+
+// Contract tests for other tools. The files in contract/ are what a reader outside Fxtive is given.
+const published = (name) => JSON.parse(fs.readFileSync(path.join(here, '../../contract', name), 'utf8'))
+test('contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader', async (t) => {
+  const reg = structuredClone(billing)
+  Object.assign(reg.requirements[0], { why: 'Asiakkaan järjestelmä ei käsittele suurempia eriä.', kind: 'constraint' })
+  reg.requirements.push({ id: 'R-18', text: 'Raportti näyttää tuodut rivit.', depends: ['R-17'], debt: 'Testi puuttuu.' })
+  const { run, confirm, approve } = setup(t, { ...both, reg })
+  await confirm()
+  await run('verify')
+  await run('draft', { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 200 riviä.' })
+  await approve('Raja sovittu', { ids: ['R-17'] })
+  const view = await run('export')
+  const schema = published('fxtive-trace-2.schema.json')
+  assert.equal(valid(schema, view), '')
+  assert.deepEqual([view.schema, contract], ['2.1', { name: 'fxtive-trace', major: 2, minor: 1 }])
+  const item = (id) => view.items.find((i) => i.ref.id === id)
+  // The new facts, each where the schema says it is.
+  assert.deepEqual([item('requirement:R-17').rationale, item('requirement:R-17').category, item('criterion:R-18/C-1').debt], ['Asiakkaan järjestelmä ei käsittele suurempia eriä.', 'constraint', 'Testi puuttuu.'])
+  assert.deepEqual(view.relations.filter((r) => r.type === 'depends').map((r) => [r.from.id, r.to.id, r.origin, r.basis]), [['requirement:R-18', 'requirement:R-17', 'baseline', 'claim']])
+  // A passing test that predates the changed text: the test itself passed, the link says it does not show the new text.
+  const link = view.relations.find((r) => r.type === 'verifies' && r.to.id === 'criterion:R-17/C-1')
+  assert.deepEqual([link.state, link.coverage, item('test:' + t100).axes.verification, item('criterion:R-17/C-1').axes.verification], ['unassessed', 'unassessed', 'passed', 'unassessed'])
+  // The deviations behind the decision, in the order of the decision, with a reference when the target is in the view.
+  const d = await run('req')
+  assert.deepEqual(view.findings.map((f) => [f.level, f.code, f.about]), d.findings.map((f) => [f.level, f.code, f.target]))
+  assert.deepEqual(view.findings.find((f) => f.code === 'EVIDENCE-UNASSESSED').ref, { project: 'laskutus-esimerkki', source: 'workdir', id: 'criterion:R-17/C-1' })
+  assert.equal(view.authority.decision, d.decision)
+  // Without the 2.1 additions the same file is a complete 2.0 view: nothing that 2.0 had changed its place or meaning.
+  const old = {
+    ...view,
+    schema: '2.0',
+    findings: undefined,
+    items: view.items.map(({ rationale, category, debt, ...x }) => x),
+    relations: view.relations.filter((r) => r.type !== 'depends').map(({ coverage, ...r }) => r),
+  }
+  assert.equal(valid(schema, JSON.parse(JSON.stringify(old))), '')
+  assert.deepEqual([readView(JSON.parse(JSON.stringify(old))).broken, readView(view).broken, readView(view).trusted], [[], [], false])
+  for (const key of schema.required) assert.ok(Object.hasOwn(view, key), key)
+  // The schema refuses what the contract forbids: another contract name, a missing reference, an unknown basis.
+  assert.match(valid(schema, { ...view, contract: 'muu' }), /contract: const/)
+  assert.match(valid(schema, { ...view, items: [{ type: 'requirement' }] }), /items\/0: missing ref/)
+  assert.match(valid(schema, { ...view, items: [{ ...view.items[0], basis: 'guess' }] }), /basis: enum guess/)
+  assert.equal(valid(schema, published('example-billing.json')), '')
+})
+
+test('the working directory identifier is the published one for every fixture', () => {
+  const { cases: fixtures } = published('fixtures/workdir-digest.json')
+  assert.ok(fixtures.length >= 5)
+  for (const c of fixtures) {
+    const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-digest-'))
+    try {
+      const dir = path.join(home, 'p')
+      for (const [name, text] of Object.entries(c.files)) {
+        fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
+        fs.writeFileSync(path.join(dir, name), text)
+      }
+      const { data, digest: id } = snapshot(project(dir))
+      assert.deepEqual([[...data.keys()], id], [c.listed, c.digest], c.name)
+      // The rule as the guide states it, computed here without Fxtive's own code path.
+      const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
+      const pairs = c.listed.map((name) => [name, sha(fs.readFileSync(path.join(dir, name)))])
+      assert.equal(sha(JSON.stringify(pairs)), c.digest, c.name)
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true })
+    }
+  }
+  // The identifier in an exported view is this value with its prefix.
+  const view = published('example-billing.json')
+  assert.match(view.sources[0].revision, /^sha256:[0-9a-f]{64}$/)
+})
+
+test('a proposal from another tool validates against the published schema, is read as written and gains no authority', async (t) => {
+  const schema = published('fxtive-proposal-1.schema.json'),
+    example = published('example-proposal.json')
+  assert.equal(valid(schema, example), '')
+  assert.equal(valid(schema, csv.items.length && { ...csv, items: csv.items.filter((i) => i.op !== 'explode'), secret: undefined, constraints: csv.constraints }), '')
+  const read = readProposal(example)
+  assert.deepEqual([read.problems, read.origin, read.items.map((i) => [i.key, i.by, i.op])], [[], 'software-atlas', [['tyhja', 'agent', 'add'], ['linkki', 'agent', 'link'], ['suoja', 'agent', 'protect'], ['raja', 'agent', 'criterion']]])
+  // Every kind of entry the schema names is one the reader knows, and the reader knows no other.
+  for (const op of schema.$defs.item.properties.op.enum) {
+    const entry = { add: { text: 'Lause.' }, criterion: { to: 'R-1', text: 'Lause.' }, change: { ref: 'R-1/C-1', text: 'Lause.' }, retire: { ref: 'R-1', why: 'Syy.' }, link: { ref: 'R-1/C-1', component: 'src/a.mjs' }, protect: { ref: 'R-1/C-1' } }[op]
+    entry.op = op
+    assert.equal(valid(schema, { format: 'fxtive-proposal', version: 1, items: [entry] }), '', op)
+    assert.deepEqual(readProposal({ format: 'fxtive-proposal', version: 1, items: [entry] }).problems, [], op)
+  }
+  assert.match(valid(schema, { ...example, items: [{ op: 'approve', ref: 'R-17' }] }), /op: enum approve/)
+  assert.match(valid(schema, { ...example, version: 2 }), /version: const/)
+  assert.throws(() => readProposal({ ...example, version: 2 }), /Tuntematon ehdotus/)
+  // Against the project: nothing is chosen by default, because the tool did not speak for the person,
+  // and a field that claims approval is ignored and named.
+  const { run, confirm, text, trust, p } = setup(t, both)
+  await confirm()
+  const register = text('fxtive.requirements.json')
+  const seen = await run('propose', { proposal: { ...example, approved: true, items: example.items.map((i) => ({ ...i, accepted: true })) } })
+  assert.deepEqual([seen.selected, seen.defaults, seen.items.map((i) => [i.key, i.target, i.problems])], [[], [], [['tyhja', 'R-18', []], ['linkki', 'R-17/C-2', []], ['suoja', 'R-17/C-1', []], ['raja', 'R-17/C-3', []]]])
+  assert.deepEqual(seen.problems.map((x) => x.message), ['Tuntematon kenttä jätettiin huomiotta: approved', ...example.items.map(() => 'Tuntematon kenttä jätettiin huomiotta: accepted')])
+  assert.deepEqual(seen.conflicts.map((c) => [c.kind, c.declared]), [['declared', true]])
+  assert.deepEqual([text('fxtive.requirements.json'), trust.load(p).approvals.length], [register, 0])
+  // The person takes one entry of it. The rest is not written anywhere.
+  const one = await run('propose', { proposal: example, select: ['tyhja'] })
+  const done = await run('propose', { proposal: example, select: ['tyhja'], confirm: one.token })
+  assert.deepEqual([done.made, done.requirements.find((r) => r.id === 'R-18').accepted.kind, /limits\.mjs/.test(text('fxtive.requirements.json'))], [[{ key: 'tyhja', op: 'add', ref: 'R-18' }], 'observed', false])
 })

@@ -1,6 +1,6 @@
 {
   "contract": "fxtive-trace",
-  "schema": "2.0",
+  "schema": "2.1",
   "project": {
     "id": "laskutus-esimerkki"
   },
@@ -39,6 +39,30 @@
     "trust": "baseline",
     "decision": "block"
   },
+  "findings": [
+    {
+      "level": "block",
+      "code": "EVIDENCE-MISSING",
+      "about": "R-17/C-2",
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-2"
+      },
+      "message": "Tarkistusta ei ole ajettu: tests/reject.test.mjs#T101 rejects 101 rows · Testitiedosto ei ole testivalinnassa."
+    },
+    {
+      "level": "warn",
+      "code": "DOC-CONFLICT",
+      "about": "R-17/C-1",
+      "ref": {
+        "project": "laskutus-esimerkki",
+        "source": "workdir",
+        "id": "criterion:R-17/C-1"
+      },
+      "message": "docs/ohje.md väittää: \"Tuonti hyväksyy täsmälleen 200 riviä.\". Hyväksytty: \"Tuonti hyväksyy täsmälleen 100 riviä.\". Luvut eroavat: 100 ≠ 200."
+    }
+  ],
   "items": [
     {
       "ref": {

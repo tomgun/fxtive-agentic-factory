@@ -15,7 +15,7 @@ Yhden kehittäjän paikallinen työkalu MacBookille ja Linuxille. Ei pakollista 
 
 ## Valmistunut 23.–24.12.2026 (Fable, macOS arm64)
 
-Kaikki on commitoitu paikallisesti, mitään ei ole pushattu. Yksityiskohdat ovat ROADMAP.md:ssä, DECISIONS.md:ssä ja commit-viesteissä.
+Kaikki on commitoitu ja julkaistu myöhemmin (katso alla). Yksityiskohdat ovat ROADMAP.md:ssä, DECISIONS.md:ssä ja commit-viesteissä.
 
 - **A1–A3, kontekstivalinta, B3:** vaikutusanalyysi (FX-DEV-02), nimetty Claude-asetuskansio ja tilin näyttö (FX-MODEL-03), rinnakkaisten istuntojen vastauksen säilytys (FX-CMD-08), tuontiin perustuva konteksti (FX-CTX-04), `./dev history` (FX-DEV-03).
 - **A2 oikean koneen kokeet:** Docker-integraatio, yksi oikea Fable-pyyntö Pulsessa, virhetilanne ilman uusintaa ja selaimen tilirivi. Codex ja mallinvaihto ovat kokeilematta.
@@ -27,11 +27,11 @@ Kaikki on commitoitu paikallisesti, mitään ei ole pushattu. Yksityiskohdat ova
 
 ## Valmistunut 27.12.2026 · vaatimustenhallinta (Fable, macOS arm64)
 
-Julkaistu operaattorin pyynnöstä: https://github.com/tomgun/fxtive-agentic-factory, commit 206bfa1 (historian tekijäosoite vaihdettu noreply-osoitteeksi, paikallinen varmuuskopio haarassa `backup-before-noreply`). Kaikki sen jälkeinen on vain paikallisissa commiteissa. Ensimmäinen toteutus (FX-TRACE-01–07, D13) ja ulkopuolisen katselmoinnin korjaukset (FX-TRACE-08–11, D14, commit 05066a9, sopimus fxtive-trace 2.0) on kuvattu päätöksissä D13–D14.
+Julkaistu operaattorin pyynnöstä: https://github.com/tomgun/fxtive-agentic-factory, commit 206bfa1 (historian tekijäosoite vaihdettu noreply-osoitteeksi, paikallinen varmuuskopio haarassa `backup-before-noreply`). Operaattorin pyynnöstä 28.12.2026 pushattu commitiin 5e4d91a asti (`main`, 05066a9..5e4d91a). Sen jälkeiset commitit ovat paikallisia, kunnes operaattori pyytää pushia. Ensimmäinen toteutus (FX-TRACE-01–07, D13) ja ulkopuolisen katselmoinnin korjaukset (FX-TRACE-08–11, D14, commit 05066a9, sopimus fxtive-trace 2.0) on kuvattu päätöksissä D13–D14.
 
 ## Valmistunut 28.12.2026 · vaatimustenhallinnan jatkokehitys (Fable, macOS arm64)
 
-Operaattorin toimeksianto: helppokäyttöinen, deterministinen ja ylläpidettävä vaatimustenhallinta, P0–P4. Kymmenen paikallista committia 9da7680…d65a000 ja dokumentit, ei pushattu. Operaattori ei ole kokeillut eikä hyväksynyt ratkaisuja: D15–D17 ovat ylläpitäjän ehdotus. Käyttö ja säännöt: [VAATIMUSTENHALLINTA.md](VAATIMUSTENHALLINTA.md), jonka alussa on 15 minuutin kokeiluohje.
+Operaattorin toimeksianto: helppokäyttöinen, deterministinen ja ylläpidettävä vaatimustenhallinta, P0–P4. Commitit 9da7680…5e4d91a, pushattu 28.12.2026. Operaattori ei ole kokeillut eikä hyväksynyt ratkaisuja: D15–D17 ovat ylläpitäjän ehdotus. Käyttö ja säännöt: [VAATIMUSTENHALLINTA.md](VAATIMUSTENHALLINTA.md), jonka alussa on 15 minuutin kokeiluohje.
 
 - **Rakenne:** `trace.mjs` jaettu puhtaisiin moduuleihin `trace-model`, `-scan`, `-decide`, `-impact`, `-view`, `-propose`, `-trust`. `trace.mjs` on ainoa julkinen sisäänkäynti. JSDoc-tyypit ja `tsc --checkJs` osana `./dev quick` -ajoa.
 - **Ehdotus ja ryhmähyväksyntä** (FX-TRACE-16–17): `fxtive-proposal 1` mallin vastaukselle (`/req ask`, selaimen työtapa Vaatimusmuutos), tiedostolle (`/req propose`, `fxtive req propose`) ja toiselle työkalulle. Käyttäjän pyytämät kohdat erillään ehdottajan lisäyksistä, yksi päätös hyväksyy täsmälleen näytetyn. Tietomalliin `why`, `kind`, `depends`, `debt`.
@@ -91,8 +91,8 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 **Operaattorin linjaukset:** vain Claude Kipinä Softwaren Team-tilauksella tilaukseen kuuluvan käytön rajoissa, ei API-avainta. Agenttia ei ajeta isäntäkoneella, vain Isolagentissa, joka asennetaan myöhemmin. D12:n neljä linjausta (testimuutossääntö, aikaraja ja vuorokatto, rajattu verkko, testien ajo vieraassa) on hyväksytty 24.12.2026.
 
 1. Kun Isolagent on asennettu (operaattorin tehtävä): `fxtive vm-init`, `fxtive vm-build claude`, `fxtive login claude`, sitten yksi pieni `/delegate`-tehtävä pelissä operaattorin luvalla. Tarkista oikeassa VM:ssä Claude Coden liput (`--max-turns`, `--tools`, `--dangerously-skip-permissions`), vuororajan täyttymisen paluukoodi, verkon rajaus ja se, ettei vieras näe muuta kuin kopion. Korjaa rajat ja kehote tuloksen perusteella.
-2. Ilman Isolagentia tehtävissä: **operaattorin kokeilu vaatimustenhallinnalle pelissä** (`~/code/retkipeli`) VAATIMUSTENHALLINTA.md:n kokeiluohjeen mukaan. Kirjaa kitka. **Operaattorin päätettävät:** (a) hyväksytäänkö D13–D17 sellaisinaan, (b) siirtopaketin allekirjoitus: pysytäänkö tarkistussummassa vai otetaanko SSH-allekirjoitus tai Ed25519 (D16), (c) saako testitiedoston lukijaksi ottaa oikean JavaScript-jäsentimen, joka olisi ensimmäinen ajonaikainen npm-riippuvuus (D14, D15), (d) julkaistaanko paikalliset commitit GitHubiin ja mistä commitista ulkopuolinen katselmointi tehdään.
-3. Ulkopuolinen katselmointi kannattaa tehdä tämän jatkokehityksen viimeisestä commitista: se on dokumenttien commit heti koodicommitin d65a000 jälkeen (`git log --oneline -1`). Atlas-projektille uutta: `contract/README.md` (2.1, sisältötunniste, ehdotusmuoto).
+2. Ilman Isolagentia tehtävissä: **operaattorin kokeilu vaatimustenhallinnalle pelissä** (`~/code/retkipeli`) VAATIMUSTENHALLINTA.md:n kokeiluohjeen mukaan. Kirjaa kitka. **Operaattorin päätettävät:** (a) hyväksytäänkö D13–D17 sellaisinaan, (b) siirtopaketin allekirjoitus: pysytäänkö tarkistussummassa vai otetaanko SSH-allekirjoitus tai Ed25519 (D16), (c) saako testitiedoston lukijaksi ottaa oikean JavaScript-jäsentimen, joka olisi ensimmäinen ajonaikainen npm-riippuvuus (D14, D15).
+3. Ulkopuolinen katselmointi tehdään julkaistusta commitista 5e4d91a. Atlas-projektille uutta: `contract/README.md` (2.1, sisältötunniste, ehdotusmuoto).
 4. Seuraava pieni tekninen tehtävä kokeilun jälkeen: automaattinen rikkomiskoe (raja-arvot ja vertailuoperaattorit linkitetyssä komponentissa) tai selaimen lomakkeet, sen mukaan kumpi kitka osoittautuu suuremmaksi.
 5. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
 

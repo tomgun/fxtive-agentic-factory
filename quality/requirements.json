@@ -1815,6 +1815,92 @@
           "test": "factory/tests/trace.mjs#split, merge, replacement and retirement go through one proposal, and a known shortfall does not block other work"
         }
       ]
+    },
+    {
+      "id": "FX-TRACE-18",
+      "must": "Olemassa oleva projekti otetaan käyttöön asteittain. Inventaario kertoo löytyneet testit, testien tuoman ja kartoittamattoman toteutuksen sekä testit, joiden riippuvuuksia ei voi rajata. Testeistä luettu käyttäytyminen kirjataan havaituksi luonnokseksi eikä muutu normatiiviseksi lähtötilanteen vahvistuksessa, vaan hyväksytään ja suojataan nimeltä yksi kerrallaan. Esikatselu ei kirjoita mitään, testiprofiili kirjoitetaan vain kun sitä ei ole, eikä olemassa olevaa profiilia muuteta. Tunnettu virhe ei estä työtä, uusi poikkeama muualla estää, ja uusi vaatimus saadaan hallintaan dokumentoimatta vanhaa projektia.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/ledger.mjs",
+        "factory/trace-decide.mjs",
+        "factory/trace-model.mjs",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#an existing project is taken in step by step: inventory, observed behaviour, a confirmed start and protection one behaviour at a time"
+      ],
+      "mutations": [
+        {
+          "id": "M-OBSERVED",
+          "file": "factory/trace-decide.mjs",
+          "before": ".filter(([k]) => !(['criterion', 'requirement'].includes(kindOf(k)) && observed.has(nameOf(k).split('/')[0])))",
+          "after": "",
+          "test": "factory/tests/trace.mjs#an existing project is taken in step by step: inventory, observed behaviour, a confirmed start and protection one behaviour at a time"
+        },
+        {
+          "id": "M-OBSPREFIX",
+          "file": "factory/trace-model.mjs",
+          "before": "if (p !== 'OBS') count.set(p, (count.get(p) || 0) + 1)",
+          "after": "count.set(p, (count.get(p) || 0) + 1)",
+          "test": "factory/tests/trace.mjs#an existing project is taken in step by step: inventory, observed behaviour, a confirmed start and protection one behaviour at a time"
+        },
+        {
+          "id": "M-PREVIEWX",
+          "file": "factory/commands.mjs",
+          "before": "if (want.length) saveRegister(p, raw)\n      }",
+          "after": "}\n      if (want.length) saveRegister(p, raw)",
+          "test": "factory/tests/trace.mjs#an existing project is taken in step by step: inventory, observed behaviour, a confirmed start and protection one behaviour at a time"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-19",
+      "must": "Vaikutusanalyysi erottaa varmennetun polun (linkki tai staattinen tuontiketju), mahdollisen vaikutuksen (testi, joka voi lukea tiedostoja tai ympäristöä) ja tuntemattoman (tiedosto, jonka käyttäjiä ei voi selvittää). Uudelleennimetty tiedosto on yksi muutos, jota seurataan molemmilla nimillä, ja poistettu tiedosto ja tuonti löytyvät luotetun version graafista. Muuttunut asetustiedosto tai tuntematon riippuvuus valitsee kaikki testit. Tekijän konteksti valitaan säännöillä: nimetyt kriteerit, kaikki voimassa olevat invariantit ja rajoitteet, lukitut tiedostot ja valmistumisen ehdot ovat pakollisia eivätkä putoa budjetin vuoksi, muu lisätään kiinteässä järjestyksessä. Koko rekisteriä ei lähetetä, ja liian suuri pakollinen osa tuottaa jakoehdotuksen.",
+      "files": [
+        "factory/trace-impact.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#impact tells verified paths from possible and unknown effects, follows a renamed file and widens on a changed setting",
+        "factory/tests/trace.mjs#worker context is chosen by rule: invariants and completion conditions always, the rest by budget, never the whole register"
+      ],
+      "mutations": [
+        {
+          "id": "M-RENAME",
+          "file": "factory/commands.mjs",
+          "before": "return was?.length === 1 ? { name: r.name, how: 'nimetty uudelleen', from: was[0].name } : r",
+          "after": "return r",
+          "test": "factory/tests/trace.mjs#impact tells verified paths from possible and unknown effects, follows a renamed file and widens on a changed setting"
+        },
+        {
+          "id": "M-CONFIG",
+          "file": "factory/trace-impact.mjs",
+          "before": "widen: uncertain.length > 0 || config.length > 0,",
+          "after": "widen: uncertain.length > 0,",
+          "test": "factory/tests/trace.mjs#impact tells verified paths from possible and unknown effects, follows a renamed file and widens on a changed setting"
+        },
+        {
+          "id": "M-POSSIBLE",
+          "file": "factory/trace-impact.mjs",
+          "before": ".filter(([, c]) => c.open)",
+          "after": ".filter(([, c]) => !c.open)",
+          "test": "factory/tests/trace.mjs#impact tells verified paths from possible and unknown effects, follows a renamed file and widens on a changed setting"
+        },
+        {
+          "id": "M-ALWAYS",
+          "file": "factory/trace-impact.mjs",
+          "before": "['invariant', 'constraint'].includes(meta.get(c.requirement)?.kind)",
+          "after": "['invariant'].includes(meta.get(c.requirement)?.kind)",
+          "test": "factory/tests/trace.mjs#worker context is chosen by rule: invariants and completion conditions always, the rest by budget, never the whole register"
+        },
+        {
+          "id": "M-BUDGET",
+          "file": "factory/trace-impact.mjs",
+          "before": "const rows = [...must]\n  let dropped = 0",
+          "after": "const rows = must.slice(0, 2)\n  let dropped = 0",
+          "test": "factory/tests/trace.mjs#worker context is chosen by rule: invariants and completion conditions always, the rest by budget, never the whole register"
+        }
+      ]
     }
   ]
 }

@@ -50,7 +50,7 @@ function setup(t, { node = [accept], reg = billing, files = sources, links, opti
   }
   fs.mkdirSync(dir)
   for (const [name, text] of Object.entries(files)) put(name, text)
-  put('fxtive.tests.json', { schema: 1, node, minTests: 1, ...(links && { requirements: links }) })
+  if (node) put('fxtive.tests.json', { schema: 1, node, minTests: 1, ...(links && { requirements: links }) })
   if (reg) put('fxtive.requirements.json', reg)
   const p = project(dir)
   const db = store(':memory:')
@@ -382,7 +382,8 @@ test('an old project still works, adoption is a preview and a confirmed baseline
   assert.deepEqual(JSON.parse(text('fxtive.requirements.json')), JSON.parse(seen.text))
   // Written entries are drafts. Nothing is accepted by importing or writing a file.
   // Writing the register does not make the earlier test run old: no test can read it.
-  assert.deepEqual(codes(await run('req'), 'warn'), ['DRAFT TUONTI-1/C-1'])
+  // The test no requirement linked is recorded as observed behaviour, also as a draft.
+  assert.deepEqual(codes(await run('req'), 'warn'), ['DRAFT OBS-1/C-1', 'DRAFT TUONTI-1/C-1'])
   put('fxtive.tests.json', { schema: 1, node: [accept], minTests: 1 })
   assert.deepEqual(codes(await run('req'), 'review'), ['SELECTION-NARROWED profile'])
 })
@@ -444,13 +445,15 @@ test('impact walks links of both versions, survives cycles and never reads an em
   const edges = { 'src/importer.mjs': ['src/limits.mjs'], 'src/limits.mjs': ['src/importer.mjs'], [accept]: ['src/importer.mjs'], [reject]: ['src/importer.mjs'] }
   const r = impact({ changed: [...changed].reverse(), edges, baseEdges: { 'src/importer.mjs': ['src/gone.mjs'] }, states: [s, s] })
   assert.deepEqual(r.hits.filter((h) => h.file === 'src/limits.mjs' && h.criterion === 'R-17/C-2'), [
-    { file: 'src/limits.mjs', how: 'muutettu', criterion: 'R-17/C-2', via: 'komponentti', path: ['src/limits.mjs', 'src/importer.mjs'] },
-    { file: 'src/limits.mjs', how: 'muutettu', criterion: 'R-17/C-2', via: 'testi', path: ['src/limits.mjs', 'src/importer.mjs', reject] },
+    { file: 'src/limits.mjs', how: 'muutettu', criterion: 'R-17/C-2', via: 'komponentti', path: ['src/limits.mjs', 'src/importer.mjs'], certainty: 'verified' },
+    { file: 'src/limits.mjs', how: 'muutettu', criterion: 'R-17/C-2', via: 'testi', path: ['src/limits.mjs', 'src/importer.mjs', reject], certainty: 'verified' },
   ])
   // A deleted file is reached through the import graph of the trusted version.
   assert.ok(r.hits.some((h) => h.file === 'src/gone.mjs' && h.how === 'poistettu' && h.criterion === 'R-17/C-1'))
-  assert.deepEqual([r.tests, r.criteria, r.uncertain, r.unlinked, r.docs, r.widen], [[t100, t101], ['R-17/C-1', 'R-17/C-2'], ['package.json'], ['src/alone.mjs'], ['README.md'], true])
-  assert.match(r.note, /ei voi rajata\. Aja kaikki testit/)
+  // A settings file is named as such. Like any unbounded change it selects every test.
+  assert.deepEqual([r.tests, r.criteria, r.config, r.uncertain, r.unlinked, r.docs, r.widen], [[t100, t101], ['R-17/C-1', 'R-17/C-2'], ['package.json'], [], ['src/alone.mjs'], ['README.md'], true])
+  assert.match(r.note, /Asetustiedosto muuttui \(package\.json\)[^\n]*Aja kaikki testit/)
+  assert.match(impact({ changed: [{ name: 'data/rows.sql', how: 'muutettu' }], edges, states: [s] }).note, /ei voi rajata\. Aja kaikki testit/)
   assert.match(impact({ changed: [changed[3]], edges, states: [s] }).note, /ei todista, että muutos on turvallinen/)
   assert.match(impact({ changed: [], states: [s] }).note, /Ei muutoksia/)
   // A link removed in the candidate still counts through the trusted version.
@@ -463,7 +466,7 @@ test('impact walks links of both versions, survives cycles and never reads an em
   put('src/limits.mjs', 'export const limit = 101\n')
   const live = await run('impact')
   assert.deepEqual([live.baseline, live.changed, live.tests, live.widen], [true, [{ name: 'src/limits.mjs', how: 'muutettu' }], [t100, t101], false])
-  assert.deepEqual(live.hits[0], { file: 'src/limits.mjs', how: 'muutettu', criterion: 'R-17/C-1', via: 'komponentti', path: ['src/limits.mjs', 'src/importer.mjs'] })
+  assert.deepEqual(live.hits[0], { file: 'src/limits.mjs', how: 'muutettu', criterion: 'R-17/C-1', via: 'komponentti', path: ['src/limits.mjs', 'src/importer.mjs'], certainty: 'verified' })
 })
 
 test('worker context keeps every mandatory condition when the budget is too small', async (t) => {
@@ -1364,4 +1367,173 @@ test('split, merge, replacement and retirement go through one proposal, and a kn
   assert.ok(codes(d, 'block').includes('NO-CHECK R-18/C-1'))
   // A requirement digest made before these fields existed is unchanged, so an earlier baseline needs no new approval.
   assert.equal(items(state())['requirement:R-17'].digest, digest([billing.requirements[0].text, 'docs/ohje.md', [], '', []]))
+})
+
+test('an existing project is taken in step by step: inventory, observed behaviour, a confirmed start and protection one behaviour at a time', async (t) => {
+  const lib = "import {test} from 'node:test';import assert from 'node:assert/strict'\n"
+  const files = {
+    'src/grip.mjs': 'export const grip = (speed) => Math.max(0.2, 1 - speed / 300)\n',
+    'src/laps.mjs': "import {grip} from './grip.mjs'\nexport const lap = (speed) => 100 / (speed * grip(speed))\n",
+    'src/replay.mjs': 'export const replay = () => []\n',
+    'tests/grip.test.mjs': lib + "import {grip} from '../src/grip.mjs'\ntest('grip falls with speed',()=>assert.ok(grip(200)<grip(100)))\ntest('grip never drops below 0.2',()=>assert.equal(grip(900),0.2))\n",
+    'tests/laps.test.mjs': lib + "import fs from 'node:fs'\nimport {lap} from '../src/laps.mjs'\ntest('a lap time is positive',()=>assert.ok(lap(100)>0))\n",
+    'tests/bug.test.mjs': lib + "import {lap} from '../src/laps.mjs'\ntest('a standing car has no lap time',()=>assert.equal(lap(0),null))\n",
+    'docs/notes.md': '# Muistiinpanoja\n',
+  }
+  const { run, put, text, dir, crit, codes, approve } = setup(t, { node: null, reg: null, files })
+  const has = (name) => fs.existsSync(path.join(dir, name))
+  // Nothing is configured. The inventory says what exists, what the tests reach and what nothing covers.
+  const seen = await run('adopt')
+  assert.deepEqual(seen.inventory, {
+    tests: { selected: [], found: ['tests/bug.test.mjs', 'tests/grip.test.mjs', 'tests/laps.test.mjs'], cases: 4 },
+    specs: [],
+    code: { known: ['src/grip.mjs', 'src/laps.mjs'], unmapped: ['src/replay.mjs'] },
+    other: 1,
+    open: ['tests/laps.test.mjs'],
+    profile: false,
+  })
+  assert.deepEqual(seen.observed.map((r) => [r.id, r.kind, r.source, r.criteria.map((c) => c.text)]), [
+    ['OBS-1', 'observed', 'tests/bug.test.mjs', ['a standing car has no lap time']],
+    ['OBS-2', 'observed', 'tests/grip.test.mjs', ['grip falls with speed', 'grip never drops below 0.2']],
+    ['OBS-3', 'observed', 'tests/laps.test.mjs', ['a lap time is positive']],
+  ])
+  // A preview writes nothing. Writing makes a test profile only because there was none, and drafts only.
+  assert.deepEqual([has('fxtive.tests.json'), has('fxtive.requirements.json'), seen.written], [false, false, false])
+  await run('adopt', { write: true })
+  assert.deepEqual(JSON.parse(text('fxtive.tests.json')), { schema: 1, node: ['tests/bug.test.mjs', 'tests/grip.test.mjs', 'tests/laps.test.mjs'], minTests: 1 })
+  put('tests/new.test.mjs', lib + "test('later',()=>assert.ok(true))\n")
+  const later = await run('adopt')
+  assert.deepEqual([later.inventory.tests.found, later.inventory.profile, later.observed.map((r) => r.id)], [['tests/new.test.mjs'], true, ['OBS-4']])
+  const profile = text('fxtive.tests.json')
+  await run('adopt', { write: true })
+  assert.equal(text('fxtive.tests.json'), profile)
+  // Confirming the start does not turn observed behaviour into requirements: nothing observed is accepted.
+  const summary = await run('baseline')
+  assert.deepEqual([summary.requirements, summary.criteria, summary.observed], [0, 0, 4])
+  let d = await run('baseline', { confirm: summary.token })
+  assert.deepEqual([d.trust, [...new Set(d.criteria.map((c) => c.intent))], d.criteria.every((c) => c.accepted === null)], ['baseline', ['draft'], true])
+  // The project has a known failing test. As a draft it warns and stops nothing.
+  await run('verify')
+  d = await run('req')
+  assert.deepEqual([d.decision, d.findings.filter((f) => f.level === 'block')], ['warn', []])
+  // A test found later is outside the existing selection, which is never widened on its own: it has no evidence.
+  assert.deepEqual(codes(d).filter((x) => x.startsWith('EVIDENCE')), ['EVIDENCE-FAILED OBS-1/C-1', 'EVIDENCE-MISSING OBS-4/C-1'])
+  assert.match(d.findings.find((f) => f.code === 'EVIDENCE-MISSING').message, /ei ole testivalinnassa/)
+  // One behaviour is confirmed as worth keeping and protected. From then on its test is guarded, the others are not.
+  await run('link', { ref: 'OBS-2/C-2', protect: true })
+  d = (await approve('Pidon alaraja on säilytettävä', { ids: ['OBS-2'] }))
+  assert.deepEqual(d.criteria.filter((c) => c.requirement === 'OBS-2').map((c) => [c.ref, c.intent, c.accepted.protected]), [['OBS-2/C-1', 'accepted', false], ['OBS-2/C-2', 'accepted', true]])
+  assert.equal(d.requirements.find((r) => r.id === 'OBS-2').accepted.kind, 'observed')
+  put('tests/laps.test.mjs', files['tests/laps.test.mjs'].replace('assert.ok(lap(100)>0)', 'assert.ok(true)'))
+  assert.deepEqual(codes(await run('req'), 'review'), [])
+  put('tests/grip.test.mjs', files['tests/grip.test.mjs'].replace('assert.equal(grip(900),0.2)', 'assert.ok(grip(900))'))
+  assert.deepEqual(codes(await run('req'), 'review'), ['TEST-CHANGED tests/grip.test.mjs#grip never drops below 0.2'])
+  put('tests/grip.test.mjs', files['tests/grip.test.mjs'])
+  // The known defect is accepted as a known shortfall: it stays visible and does not block. A new failure elsewhere does.
+  await run('link', { ref: 'OBS-1/C-1', debt: 'Seisova auto antaa äärettömän kierrosajan.' })
+  await approve('Tunnettu virhe, korjataan myöhemmin', { ids: ['OBS-1'] })
+  await run('verify')
+  d = await run('req')
+  assert.deepEqual(d.findings.filter((f) => f.target === 'OBS-1/C-1').map((f) => [f.level, f.code]), [['warn', 'EVIDENCE-FAILED'], ['warn', 'KNOWN-DEBT']])
+  assert.equal(d.findings.some((f) => f.level === 'block'), false)
+  put('src/grip.mjs', 'export const grip = (speed) => Math.max(0.1, 1 - speed / 300)\n')
+  await run('verify', { only: 'stale' })
+  d = await run('req')
+  assert.deepEqual(codes(d, 'block'), ['EVIDENCE-FAILED OBS-2/C-2'])
+  // New work comes under control without writing down the rest of the old project.
+  put('src/grip.mjs', files['src/grip.mjs'])
+  const rain = { format: 'fxtive-proposal', version: 1, items: [{ key: 'a', by: 'user', op: 'add', text: 'Sade vähentää pitoa.' }] }
+  d = await run('propose', { proposal: rain, confirm: (await run('propose', { proposal: rain })).token })
+  // An ordinary requirement never takes the prefix kept for observed behaviour.
+  assert.equal(d.made[0].ref, 'R-1')
+  assert.deepEqual([crit(d, 'R-1/C-1').intent, d.criteria.filter((c) => c.intent === 'draft').length], ['accepted', 2])
+  // When the defect is fixed, the mark is reported as cleared instead of staying for ever.
+  put('src/laps.mjs', "import {grip} from './grip.mjs'\nexport const lap = (speed) => (speed ? 100 / (speed * grip(speed)) : null)\n")
+  await run('verify')
+  assert.deepEqual((await run('req')).findings.filter((f) => f.target === 'OBS-1/C-1').map((f) => f.code), ['DEBT-CLEARED'])
+})
+
+test('impact tells verified paths from possible and unknown effects, follows a renamed file and widens on a changed setting', async (t) => {
+  const reads = head + "import fs from 'node:fs'\ntest('T101 rejects 101 rows',()=>assert.throws(()=>importRows(Array(101).fill(0)),RangeError))\n"
+  const { run, confirm, put, dir } = setup(t, { ...both, files: { ...sources, [reject]: reads, 'package.json': '{"type":"module"}\n' } })
+  await confirm()
+  const look = async () => {
+    const x = await run('impact')
+    return { changed: x.changed, hits: x.hits.map((h) => [h.file, h.criterion, h.via, h.certainty, h.path.join(' > ')]), possible: x.possible.map((p) => p.file), config: x.config, uncertain: x.uncertain, unlinked: x.unlinked, widen: x.widen, note: x.note }
+  }
+  // A module two steps away from the tests: the import chain is the reason, and it is a verified one.
+  put('src/limits.mjs', 'export const limit = 99 + 1\n')
+  let x = await look()
+  assert.deepEqual(x.hits.filter((h) => h[1] === 'R-17/C-1'), [
+    ['src/limits.mjs', 'R-17/C-1', 'komponentti', 'verified', 'src/limits.mjs > src/importer.mjs'],
+    ['src/limits.mjs', 'R-17/C-1', 'testi', 'verified', 'src/limits.mjs > src/importer.mjs > ' + accept],
+  ])
+  // The test that may read any file is named as possibly affected, with the reason, apart from the verified paths.
+  assert.deepEqual([x.possible, x.widen], [[reject], false])
+  // A renamed module is one change. Its users under the old name are still found.
+  put('src/limits.mjs', sources['src/limits.mjs'])
+  fs.renameSync(path.join(dir, 'src/limits.mjs'), path.join(dir, 'src/bounds.mjs'))
+  x = await look()
+  assert.deepEqual(x.changed, [{ name: 'src/bounds.mjs', how: 'nimetty uudelleen', from: 'src/limits.mjs' }])
+  assert.ok(x.hits.some((h) => h[0] === 'src/bounds.mjs' && h[4] === 'src/limits.mjs > src/importer.mjs > ' + accept), JSON.stringify(x.hits))
+  fs.renameSync(path.join(dir, 'src/bounds.mjs'), path.join(dir, 'src/limits.mjs'))
+  put('src/limits.mjs', sources['src/limits.mjs'])
+  // A deleted module and a deleted import are found through the graph of the trusted version.
+  fs.rmSync(path.join(dir, 'src/limits.mjs'))
+  put('src/importer.mjs', 'export function importRows(rows){ return rows.length }\n')
+  x = await look()
+  assert.deepEqual(x.changed.map((c) => [c.name, c.how]), [['src/importer.mjs', 'muutettu'], ['src/limits.mjs', 'poistettu']])
+  assert.ok(x.hits.some((h) => h[0] === 'src/limits.mjs' && h[1] === 'R-17/C-2'))
+  put('src/limits.mjs', sources['src/limits.mjs'])
+  put('src/importer.mjs', sources['src/importer.mjs'])
+  // A changed setting can reach every test: all are selected and the reason is said.
+  put('package.json', '{"type":"commonjs"}\n')
+  x = await look()
+  assert.deepEqual([x.config, x.widen, x.hits, /Asetustiedosto muuttui \(package\.json\)/.test(x.note)], [['package.json'], true, [], true])
+  put('package.json', '{"type":"module"}\n')
+  // A file whose users cannot be known is unknown, not safe. A guide is a document that may be out of date.
+  put('data/table.sql', 'select 1\n')
+  put('docs/ohje.md', '# Uusi ohje\n')
+  x = await look()
+  assert.deepEqual([x.uncertain, x.widen, x.unlinked], [['data/table.sql'], true, []])
+  assert.deepEqual((await run('impact')).docs, ['docs/ohje.md'])
+})
+
+test('worker context is chosen by rule: invariants and completion conditions always, the rest by budget, never the whole register', () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ id: 'R-' + (i + 10), text: 'Muu vaatimus numero ' + i + ', joka ei liity tehtävään mitenkään.' }))
+  const reg = {
+    schema: 1,
+    requirements: [
+      { id: 'R-1', text: 'Sade vähentää pitoa.', criteria: [{ id: 'C-1', text: 'Sateella pito on enintään 70 % kuivasta.', checks: [t100], components: ['src/importer.mjs'] }, { id: 'C-2', text: 'Sade heikentää näkyvyyttä.' }] },
+      { id: 'R-2', text: 'Kaikilla pelaajilla on samat olosuhteet.', kind: 'invariant', protected: true, checks: [t101] },
+      { id: 'R-3', text: 'Fysiikka ei tuo käyttöliittymäkoodia.', kind: 'constraint' },
+      { id: 'R-4', text: 'Kierrosajat tallennetaan säätilan kanssa.', why: 'Tulokset pitää voida erotella olosuhteittain.', depends: ['R-1'] },
+      { id: 'R-5', text: 'Vanha sääsääntö.', kind: 'invariant', retired: 'Korvattu.' },
+      ...many,
+    ],
+    locked: ['src/limits.mjs'],
+  }
+  const base = fold(null, state(reg))
+  const decision = decide({ candidate: state(reg), baseline: base, run: passing })
+  const args = { decision, register: state(reg).register, baseline: base }
+  const b = brief({ ...args, refs: ['R-4'] })
+  // The task's own criterion, then every invariant and constraint in force, although the task names none of them.
+  assert.match(b.text, /^R-4\/C-1 · Kierrosajat tallennetaan säätilan kanssa\.\n[\s\S]*Always in force \(constraint, invariant\):\n  R-2\/C-1 \[protected\] · Kaikilla pelaajilla on samat olosuhteet\.\n    Do not change without separate approval: tests\/reject\.test\.mjs, [^\n]*\n  R-3\/C-1 · Fysiikka ei tuo käyttöliittymäkoodia\.\nLocked files, never change: src\/limits\.mjs\nDone when: R-4\/C-1 are accepted and every required check has passed for the final content\. Your report is not evidence\./)
+  // Optional rows follow: the reason and what the requirement builds on.
+  assert.match(b.text, /R-4 reason: Tulokset pitää voida erotella olosuhteittain\.\nDepends on R-1\/C-1 · Sateella pito on enintään 70 % kuivasta\.\nDepends on R-1\/C-2 · Sade heikentää näkyvyyttä\./)
+  // Nothing unrelated and nothing retired is sent, and the context is a small part of the register.
+  assert.doesNotMatch(b.text, /Muu vaatimus|Vanha sääsääntö/)
+  const whole = Buffer.byteLength(JSON.stringify(reg))
+  assert.ok(b.bytes < whole / 4, b.bytes + ' / ' + whole)
+  assert.deepEqual([b.over, b.dropped, b.more, b.split, b.bytes === Buffer.byteLength(b.text)], [false, 0, '', [], true])
+  // A criterion that is itself the invariant is not repeated, and what no evidence shows is said.
+  const own = brief({ ...args, refs: ['R-2', 'R-1'] })
+  assert.equal(own.text.match(/R-2\/C-1/g).length, 2)
+  assert.match(own.text, /Done when: R-1\/C-1, R-1\/C-2, R-2\/C-1 are accepted/)
+  assert.match(own.text, /Not shown by evidence: that these tests would notice a broken implementation: tests\/accept\.test\.mjs#T100 accepts exactly 100 rows, tests\/reject\.test\.mjs#T101 rejects 101 rows/)
+  // A budget that cannot hold the mandatory part drops only optional rows, says so and offers a split by requirement.
+  const tight = brief({ ...args, refs: ['R-1', 'R-4'], max: 200 })
+  assert.deepEqual([tight.over, tight.dropped > 0, tight.split, tight.more], [true, true, [['R-1/C-1', 'R-1/C-2'], ['R-4/C-1']], 'fxtive req why R-1 R-4'])
+  for (const part of ['R-2/C-1 [protected]', 'R-3/C-1', 'Locked files, never change', 'Done when: R-1/C-1, R-1/C-2, R-4/C-1']) assert.ok(tight.text.includes(part), part)
+  assert.equal(tight.mandatory, tight.bytes)
 })

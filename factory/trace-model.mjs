@@ -108,14 +108,16 @@ export function register(raw) {
   return out
 }
 // Next free identifier. Numbers of retired and removed requirements are never handed out again.
-export function nextId(ids) {
+// The prefix is the one the project uses most. OBS is kept for behaviour observed from existing
+// tests, so an ordinary requirement never takes it by accident.
+export function nextId(ids, fixed) {
   const known = ids.filter((id) => idRe.test(id))
   const count = new Map()
   for (const id of known) {
     const p = id.replace(/-\d+$/, '')
-    count.set(p, (count.get(p) || 0) + 1)
+    if (p !== 'OBS') count.set(p, (count.get(p) || 0) + 1)
   }
-  const prefix = [...count].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))[0]?.[0] || 'R'
+  const prefix = fixed || [...count].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))[0]?.[0] || 'R'
   const max = Math.max(0, ...known.filter((id) => id.startsWith(prefix + '-')).map((id) => Number(id.match(/\d+$/)[0])))
   return prefix + '-' + (max + 1)
 }

@@ -392,6 +392,7 @@ async function main() {
             const x = await api('baseline')
             say('Lähtötasoksi vahvistetaan projektin nykyinen tila:', x.requirements, 'vaatimusta,', x.criteria, 'kriteeriä, joista suojattuja', x.protected + '.')
             say('Testivalinta:', x.tests.join(', ') || '(ei testejä)')
+            if (x.observed) say('Havaittua käyttäytymistä ei vahvisteta tässä:', x.observed, 'luonnosta. Hyväksy tärkeimmät yksitellen: /req accept OBS-1, suojaa: /req protect OBS-1/C-1')
             if (x.unmapped.requirements.length) say('Rekisterin ulkopuolella:', x.unmapped.requirements.join(', '), '· /req adopt')
             if (x.unmapped.tests.length) say('Testejä ilman kriteeriä:', x.unmapped.tests.length)
             for (const f of x.problems) say('Korjattava ensin:', f.code, f.target, f.message)
@@ -399,11 +400,20 @@ async function main() {
               show(await api('baseline', { confirm: x.token }))
           } else if (sub === 'adopt') {
             const x = await api('adopt')
-            if (!x.added.length) say('Ei rekisterin ulkopuolisia vaatimuksia.')
+            const inv = x.inventory
+            say('Testit:', inv.tests.selected.length, 'testivalinnassa,', inv.tests.found.length, 'löytyi valinnan ulkopuolelta ·', inv.tests.cases, 'nimettyä testiä')
+            for (const f of inv.tests.found) say('  löytyi:', f)
+            if (inv.specs.length) say('Speksit:', inv.specs.join(', '))
+            say('Toteutus: testien tuoma', inv.code.known.length, 'tiedostoa · kartoittamatta', inv.code.unmapped.length, 'tiedostoa (mikään testi ei tuo niitä)')
+            for (const f of inv.code.unmapped.slice(0, 20)) say('  kartoittamatta:', f)
+            if (inv.open.length) say('Testit, joiden riippuvuuksia ei voi rajata:', inv.open.join(', '))
+            if (!x.added.length && !x.observed.length) say('Ei rekisterin ulkopuolisia vaatimuksia.')
             for (const r of x.added) say(r.id, '·', r.text, '·', r.checks.length, 'testiä')
-            if (x.added.length && edit && (await ask('Kirjoita luonnoksina fxtive.requirements.json-tiedostoon? kyllä > ')) === 'kyllä') {
+            for (const r of x.observed) say(r.id, '· havaittu, ei normatiivinen ·', r.source, '·', r.criteria.length, 'testiä')
+            const writes = [...(!inv.profile && inv.tests.found.length ? ['testiprofiili fxtive.tests.json'] : []), ...(x.added.length + x.observed.length ? ['luonnokset fxtive.requirements.json'] : [])]
+            if (writes.length && edit && (await ask('Kirjoita ' + writes.join(' ja ') + '? kyllä > ')) === 'kyllä') {
               await api('adopt', { write: true })
-              say('Kirjoitettu luonnoksina. Mikään ei ole hyväksytty ennen komentoa /req accept tai /req baseline.')
+              say('Kirjoitettu luonnoksina. Mikään ei ole hyväksytty. Vahvista lähtötilanne: /req baseline. Havaittu käyttäytyminen hyväksytään erikseen.')
             }
           } else if (sub === 'manual') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
@@ -424,6 +434,9 @@ async function main() {
             const x = await api('impact', rest[0] ? { index: idOf(rest[0]) } : {})
             for (const h of x.hits) say(h.file, '(' + h.how + ')', '→', h.path.slice(1).join(' → ') || 'suoraan', '→', h.criterion, '·', h.via)
             if (x.tests.length) say('Ajettavat testit:', x.widen ? 'kaikki' : x.tests.join(', '))
+            for (const r of x.changed.filter((r) => r.from)) say(r.from, '→', r.name, '(nimetty uudelleen)')
+            for (const t of x.possible) say('Mahdollinen vaikutus:', t.file, '·', t.why)
+            if (x.config.length) say('Asetustiedosto muuttui:', x.config.join(', '))
             if (x.uncertain.length) say('Riippuvuuksia ei voi rajata:', x.uncertain.join(', '))
             if (x.unlinked.length) say('Ei tunnettua linkkiä:', x.unlinked.join(', '))
             say(x.note)

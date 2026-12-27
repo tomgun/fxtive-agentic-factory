@@ -103,6 +103,13 @@ export function saveRegister(p, raw) {
   replace(file, JSON.stringify(raw, null, 2) + '\n')
   if (!fs.lstatSync(file).mode.toString(8).endsWith('644')) fs.chmodSync(file, 0o644)
 }
+export const hasFile = (p, name) => Boolean(fs.lstatSync(path.join(p.root, name), { throwIfNoEntry: false }))
+// The first test profile of a project that has none. An existing profile is never replaced.
+export function writeProfile(p, conf) {
+  const file = path.join(p.root, configName)
+  ensure(!fs.lstatSync(file, { throwIfNoEntry: false }) && fs.realpathSync(path.dirname(file)) === p.root, 'Testiprofiili on jo olemassa.')
+  fs.writeFileSync(file, JSON.stringify(conf, null, 2) + '\n', { flag: 'wx', mode: 0o644 })
+}
 // Trusted state lives outside every project and work copy: the confirmed baseline, approvals,
 // manual checks and the latest evidence. A worker inside the project cannot reach or edit it.
 export function trustStore(dir) {

@@ -426,9 +426,16 @@ export function fold(baseline, candidate, approvals = [], reason = '') {
   // The linked tests as they were when a criterion version was accepted.
   const testsOf = (c) => Object.fromEntries(c.checks.filter((ref) => cand['test:' + ref]?.digest).map((ref) => [ref, cand['test:' + ref].digest]))
   const stamp = (k, v, version, carried) => (kindOf(k) === 'criterion' ? { ...v, version, tests: testsOf(v), ...(carried && Object.keys(carried).length ? { carried } : {}) } : kindOf(k) === 'requirement' ? { ...v, version } : v)
+  // Behaviour that was only observed from existing tests is not made normative by confirming the
+  // starting point. It stays a draft until a person accepts it by name.
+  const observed = new Set(candidate.register.requirements.filter((r) => r.kind === 'observed').map((r) => r.id))
   if (!baseline)
     return {
-      items: Object.fromEntries(Object.entries(cand).map(([k, v]) => [k, stamp(k, v, 1)])),
+      items: Object.fromEntries(
+        Object.entries(cand)
+          .filter(([k]) => !(['criterion', 'requirement'].includes(kindOf(k)) && observed.has(nameOf(k).split('/')[0])))
+          .map(([k, v]) => [k, stamp(k, v, 1)]),
+      ),
       tombstones: [],
       log: [{ key: '*', from: null, to: candidate.content, reason: reason || 'Lähtötaso vahvistettu' }],
       used: [],

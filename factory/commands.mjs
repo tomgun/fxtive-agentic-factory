@@ -12,7 +12,7 @@ import {
   baseOf,
 } from './verify.mjs'
 import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
-import { contents, stateOf, evidenceOf, rawRegister, saveRegister } from './ledger.mjs'
+import { contents, stateOf, evidenceOf, rawRegister, saveRegister, writeProfile, hasFile } from './ledger.mjs'
 import {
   decide,
   introduced,
@@ -286,12 +286,20 @@ export function createEngine({
       ensure(a.index === undefined || m?.batch, 'Ehdotus puuttuu.')
       const { t, candidate } = look(p, m?.batch)
       const old = t.baseline?.files || candidate.files
-      const changed = [...new Set([...Object.keys(old), ...Object.keys(candidate.files)])]
+      const rows = [...new Set([...Object.keys(old), ...Object.keys(candidate.files)])]
         .filter((n) => old[n] !== candidate.files[n] && n !== registerName)
         .map((name) => ({ name, how: !old[name] ? 'lisätty' : !candidate.files[name] ? 'poistettu' : 'muutettu' }))
+      // The same content under a new name is one renamed file, not a removal and an unrelated addition.
+      const gone = rows.filter((r) => r.how === 'poistettu')
+      const changed = rows
+        .map((r) => {
+          const was = r.how === 'lisätty' && gone.filter((g) => old[g.name] === candidate.files[r.name])
+          return was?.length === 1 ? { name: r.name, how: 'nimetty uudelleen', from: was[0].name } : r
+        })
+        .filter((r, i, all) => !(r.how === 'poistettu' && all.some((x) => x.from === r.name)))
       return {
         baseline: Boolean(t.baseline),
-        ...impact({ changed, edges: candidate.edges, baseEdges: t.baseline?.edges, states: [t.baseline?.items, items(candidate)] }),
+        ...impact({ changed, edges: candidate.edges, baseEdges: t.baseline?.edges, states: [t.baseline?.items, items(candidate)], closures: candidate.closures }),
         ...(t.baseline ? {} : { note: 'Luotettua lähtötasoa ei ole, joten muutoksia ei voi verrata. Aja /req baseline.' }),
       }
     }
@@ -312,9 +320,15 @@ export function createEngine({
       })
     }
     if (a.op === 'adopt') {
-      // Preview of a register built from what the project already has. Written only on request.
+      // What the project already has, and a register built from it as a preview. Written only on
+      // request, always as drafts. Behaviour read from existing tests is marked observed: it says what
+      // the program does now, not what it should do, and it is never accepted without a person.
       const rows = overview(p).requirements
-      const { candidate } = look(p, undefined, rows.flatMap((r) => r.tests))
+      const all = list(p).files
+      const likely = all.filter((n) => /\.(?:[cm]?js|ts)$/.test(n) && (/(?:^|\/)(?:tests?|__tests__)\//.test(n) || /\.(?:test|spec)\.[cm]?[jt]s$/.test(n)))
+      const { t, candidate } = look(p, undefined, [...rows.flatMap((r) => r.tests), ...likely])
+      const named = (file) => (candidate.tests[file]?.cases || []).map((x) => x.name)
+      const found = likely.filter((n) => !candidate.profile.node.includes(n) && named(n).length)
       const raw = rawRegister(p)
       const added = rows
         .filter((r) => !raw.requirements.some((x) => x.id === r.id))
@@ -322,15 +336,40 @@ export function createEngine({
           id: r.id,
           text: r.title || r.id,
           ...(r.spec ? { source: r.spec } : {}),
-          checks: r.tests.flatMap((file) => (candidate.tests[file]?.cases || []).map((x) => file + '#' + x.name)),
+          checks: r.tests.flatMap((file) => named(file).map((name) => file + '#' + name)),
         }))
-      raw.requirements.push(...added)
+      // Tests that no requirement links yet: one observed requirement for each file, one criterion for each test.
+      const linked = new Set([...raw.requirements, ...added].flatMap((r) => [...(r.checks || []), ...(r.criteria || []).flatMap((c) => c.checks || [])]))
+      const taken = [...takenOf(p, t), ...raw.requirements.map((r) => r.id)]
+      const observed = []
+      for (const file of [...new Set([...candidate.profile.node, ...found])].sort()) {
+        const loose = [...new Set(named(file))].filter((name) => !linked.has(file + '#' + name)).slice(0, 50)
+        if (!loose.length || observed.length >= 200) continue
+        const id = nextId([...taken, ...observed.map((r) => r.id)], 'OBS')
+        observed.push({ id, kind: 'observed', text: 'Havaittu nykyinen käyttäytyminen: ' + file, source: file, criteria: loose.map((name, i) => ({ id: 'C-' + (i + 1), text: name, checks: [file + '#' + name] })) })
+      }
+      // Known and unmapped areas: implementation files that a selected or found test imports, directly or through other modules.
+      const reached = new Set([...new Set([...candidate.profile.node, ...found])].flatMap((f) => Object.keys(candidate.closures[f]?.deps || {})))
+      const code = all.filter((n) => /\.(?:[cm]?jsx?|tsx?)$/.test(n) && !likely.includes(n))
+      const inventory = {
+        tests: { selected: candidate.profile.node, found, cases: [...candidate.profile.node, ...found].reduce((n, f) => n + named(f).length, 0) },
+        specs: [...new Set(rows.map((r) => r.spec).filter((x) => x && x !== registerName))].sort(),
+        code: { known: code.filter((n) => reached.has(n)), unmapped: code.filter((n) => !reached.has(n)) },
+        other: all.length - code.length - likely.length,
+        // A test that reads files or the environment can depend on more than its imports show.
+        open: [...new Set([...candidate.profile.node, ...found])].filter((f) => candidate.closures[f]?.open).sort(),
+        profile: hasFile(p, configName),
+      }
+      const want = a.observed === false ? added : [...added, ...observed]
+      raw.requirements.push(...want)
       if (a.write) {
         ensure(edit && trust, 'Kirjoitus vaatii valinnan --edit.')
-        ensure(added.length, 'Ei lisättävää.')
-        saveRegister(p, raw)
+        ensure(want.length || (found.length && !inventory.profile), 'Ei lisättävää.')
+        // A test profile is written only when the project has none. An existing one is never changed here.
+        if (!inventory.profile && found.length) writeProfile(p, { schema: 1, node: found.slice(0, 20), minTests: 1 })
+        if (want.length) saveRegister(p, raw)
       }
-      return { added, text: JSON.stringify(raw, null, 2), written: Boolean(a.write) }
+      return { added, observed, inventory, text: JSON.stringify(raw, null, 2), written: Boolean(a.write) }
     }
     if (a.op === 'draft') {
       const raw = rawRegister(p),
@@ -487,10 +526,14 @@ export function createEngine({
       const { t, candidate, decision } = judge(p)
       ensure(!t.baseline, 'Lähtötaso on jo vahvistettu. Muutokset hyväksytään komennolla /req approve.')
       const problems = decision.findings.filter((f) => ['DUP-ID', 'BAD-ENTRY', 'BAD-CHECK', 'BROKEN-REF', 'ID-REUSED'].includes(f.code))
+      // Observed behaviour is listed but not confirmed here. It is accepted later, one requirement at a time.
+      const watched = new Set(candidate.register.requirements.filter((r) => r.kind === 'observed').map((r) => r.id))
+      const mine = decision.criteria.filter((c) => !watched.has(c.requirement))
       const summary = {
-        requirements: candidate.register.requirements.length,
-        criteria: decision.criteria.length,
-        protected: decision.criteria.filter((c) => inForce(c).protected).length,
+        requirements: candidate.register.requirements.length - watched.size,
+        criteria: mine.length,
+        protected: mine.filter((c) => inForce(c).protected).length,
+        observed: watched.size,
         tests: candidate.profile.node,
         unmapped: decision.unmapped,
         problems,

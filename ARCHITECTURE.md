@@ -22,6 +22,7 @@ Ylläpitäjä kehittää tätä repoa suoraan Claude Codessa tai Codexissa. ./de
 | Arkkitehtuurisäännöt | quality/architecture.mjs, architecture_test.go | ./dev quick |
 | Vaatimusten päätös, vaikutus, konteksti ja vienti (puhdas) | factory/trace.mjs | node --test factory/tests/trace.mjs |
 | Rekisterin ja luotetun tilan tiedostot | factory/ledger.mjs, contract/ | node --test factory/tests/trace.mjs |
+| Tietonäkymän sopimus fxtive-trace 2.0 (D14) | contract/README.md, contract/fxtive-trace-2.schema.json, contract/example-billing.json | node --test --test-name-pattern='exported view\|checked-in billing' factory/tests/trace.mjs |
 | Laadunvarmistus | quality/requirements.json, gate.py, events.mjs, render.py, release/check.py | ./dev full |
 | Itsenäinen tarkistin | cmd/eng-check, internal/audit, core | go test ./internal/audit |
 | Aiemmat erilliset Go-toiminnot | queue.go, vm.go, goal.go, studio*.go | go test ./... TypeScript-asetuksella |

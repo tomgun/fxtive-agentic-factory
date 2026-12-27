@@ -38,7 +38,7 @@ Pysyvä vaatimus ja vaihtuva tehtävä ovat eri asioita. Tehtävä on keskustelu
 
 ## Miten päätös syntyy
 
-`decide` tiedostossa `factory/trace.mjs` on puhdas funktio. Syötteet: ehdokkaan tila (rekisteri, testiprofiili, testien rakenne, tiedostojen tiivisteet, tarkistimen versio, sisältötunniste, ajoasetukset), luotettu lähtötaso, hyväksynnät, testiajon tulokset, käsin tehdyt tarkistukset, rikkomiskokeet ja ohjeiden väitteet. Tulos: järjestetyt havainnot syykoodeineen, kriteerien tila ja päätös. Kielimallin vastaus ei ole syöte.
+`decide` tiedostossa `factory/trace.mjs` on puhdas funktio. Syötteet: ehdokkaan tila (rekisteri, testiprofiili, testien rakenne, tiedostojen tiivisteet, tarkistimen versio, sisältötunniste, ajoasetukset), luotettu lähtötaso, hyväksynnät, testiajon tulokset, käsin tehdyt tarkistukset, rikkomiskokeet ja ohjeiden väitteet. Tulos (JSON-skeema 2): järjestetyt havainnot syykoodeineen, kriteerien ja vaatimusten tila ja päätös. Kielimallin vastaus ei ole syöte.
 
 Prioriteetti: **estävä (✖, paluukoodi 2) voittaa tarkastuspyynnön (?, 3), joka voittaa varoituksen (!, 0).** Havainnot järjestetään tason, koodin ja kohteen mukaan.
 
@@ -46,20 +46,32 @@ Prioriteetti: **estävä (✖, paluukoodi 2) voittaa tarkastuspyynnön (?, 3), j
 | --- | --- | --- |
 | DUP-ID, BAD-ENTRY, BAD-CHECK | estävä | Sama tunniste kahdesti, puuttuva teksti tai virheellinen tarkistuksen muoto |
 | BROKEN-REF | estävä | Linkitettyä testiä tai komponenttia ei löydy, tai korvattava vaatimus on tuntematon |
-| ID-REUSED | estävä | Poistetun vaatimuksen tunniste on otettu uudelleen käyttöön |
+| ID-REUSED | estävä | Rekisteristä poistetun vaatimuksen tunniste on otettu uudelleen käyttöön. Käytöstä poistettu vaatimus säilyttää merkintänsä ja tunnisteensa |
 | LOCKED-WRITE | estävä | Lukittu tiedosto muuttui ilman hyväksyntää |
 | EVIDENCE-FAILED, -SKIPPED, -INVALID | estävä hyväksytylle, varoitus luonnokselle | Testi epäonnistui, ohitettiin, tai ajo ei kelpaa (nolla testiä, sama nimi kahdesti) |
 | EVIDENCE-MISSING, -STALE, NO-CHECK | estävä hyväksytylle, varoitus luonnokselle | Testiä ei ajettu, näyttö koskee toista sisältöä, tarkistinta tai asetuksia, tai tarkistusta ei ole |
 | NO-BASELINE | tarkastus | Lähtötasoa ei ole vahvistettu: valvonta on vain neuvoa antava |
 | CRITERION-CHANGED, -REMOVED, REQUIREMENT-CHANGED, -RETIRED, -REMOVED | tarkastus | Hyväksytty teksti muuttui tai poistui. Hyväksytty versio pysyy voimassa |
-| LINK-REMOVED, LINK-CHANGED, PROTECTION-REMOVED, LOCK-REMOVED | tarkastus | Hyväksytty linkki, suojaus tai lukitus muuttui |
+| LINK-REMOVED, LINK-CHANGED, PROTECTION-REMOVED, LOCK-REMOVED | tarkastus | Hyväksytty linkki, suojaus tai lukitus muuttui. Hyväksytty linkki ja suojaus ovat voimassa hyväksyntään asti |
 | TEST-CHANGED, TEST-REMOVED | tarkastus | Suojatun kriteerin testi muuttui, katosi tai sen nimi vaihtui |
 | HARNESS-CHANGED, TESTDATA-CHANGED | tarkastus | Suojatun testin apukoodi, tuonnit, testidata tai tilannekuva muuttui |
 | SELECTION-NARROWED, CHECKER-CHANGED | tarkastus | Testivalinta kapeni, vähimmäismäärä laski tai tarkistin vaihtui |
 | DRAFT, UNCONFIRMED | varoitus | Luonnos odottaa hyväksyntää, tai speksissä on vaatimus rekisterin ulkopuolella |
-| DOC-CONFLICT, DOC-ORPHAN | varoitus | Ohjeen väite poikkeaa hyväksytystä tekstistä tai viittaa tuntemattomaan kriteeriin |
+| DOC-CONFLICT, DOC-ORPHAN | varoitus | Ohjeen väite poikkeaa voimassa olevasta tekstistä tai viittaa tuntemattomaan kriteeriin. Vertailu on kirjoitusasun mukainen: vain sanavälit ja lopun piste jätetään huomiotta |
 | TEST-INSENSITIVE | varoitus | Testi meni läpi tarkoituksella rikotulla toteutuksella |
 | UNMAPPED-TEST | tieto | Testi ei liity mihinkään kriteeriin |
+
+### Hyväksytty versio ja ehdotus
+
+Jokaisella kriteerillä ja vaatimuksella on päätöksessä kaksi erillistä kuvausta: `accepted` (luotetusta lähtötasosta) ja `proposed` (rekisteritiedostosta, kun se poikkeaa). Hyväksytyn version teksti, suojaus, linkit ja näyttö luetaan aina lähtötasosta. Hyväksymätön muutos ei siis voi poistaa suojausta, vaihtaa testiä tai muuttaa sitä, mitä näyttö koskee. Sama koskee poistoa ja käytöstä poistoa: kriteeri on voimassa ja sen näyttöä vaaditaan, kunnes poisto on hyväksytty. Kenttä `change` kertoo ehdotuksen lajin (`edit`, `retire`, `remove`). Estävät näyttöhavainnot lasketaan hyväksytyn version omista tarkistuksista. Pääte, selain, komentorivi, tekijän konteksti ja vienti näyttävät hyväksytyn version ensin ja ehdotuksen omalla rivillään.
+
+Käsin annettu tulos koskee yhtä kriteerin versiota ja yhtä sisältöä. Hyväksytylle tekstille annettu tulos ei siirry ehdotukselle eikä hyväksynnän jälkeen uudelle versiolle.
+
+### Testin tunnistus
+
+Testin sisältötunniste lasketaan täsmälleen kirjoitetusta tekstistä testikutsun alusta sen sulkevaan sulkeeseen. Kaikki testien ulkopuolinen koodi on tiedoston jokaisen testin apukoodia, myös kahden testin välissä oleva. Vain tyhjä väli kahden lauseen välissä jätetään pois, joten uuden testin lisääminen suojatun viereen ei vaadi hyväksyntää. Seurauksena suojatun testin uudelleenmuotoilu ja kommentin muutos vaativat hyväksynnän: valinta on tarkoituksella varovainen, koska ilman syntaksipuuta välilyönnin merkityksettömyyttä ei voi todeta.
+
+Jos tiedoston rakennetta ei voi seurata varmasti (sulkeet eivät täsmää, merkkijono tai kommentti jää auki, säännöllisen lausekkeen ja jakolaskun eroa ei voi päätellä), koko tiedosto suojataan: mikä tahansa muutos siinä nousee tarkastettavaksi jokaiselle suojatulle testille. Tunnistus on merkkitasoinen lukija, ei JavaScript-jäsennin, ja se toimii vain `node:test`-tiedostoille.
 
 TEST-CHANGED nimeää rakenteellisen syyn, kun se tunnistetaan: ohitus lisätty, odotettu hylkäys tai virhe poistunut, tarkistuksia aiempaa vähemmän. Muuten se sanoo, ettei merkityksen säilymistä voi todeta. Jokainen vastaus luettelee myös sen, mitä ei tunnisteta: kirjaamattomat käyttötapaukset, tekstin ja testin merkitysvastaavuus ja testin riittävyys ilman rikkomiskoetta.
 

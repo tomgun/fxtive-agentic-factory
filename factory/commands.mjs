@@ -20,6 +20,7 @@ import {
   impact,
   brief,
   exportView,
+  inForce,
   nextId,
   guardsOf,
   items,
@@ -435,7 +436,7 @@ export function createEngine({
       const summary = {
         requirements: candidate.register.requirements.length,
         criteria: decision.criteria.length,
-        protected: decision.criteria.filter((c) => c.protected).length,
+        protected: decision.criteria.filter((c) => inForce(c).protected).length,
         tests: candidate.profile.node,
         unmapped: decision.unmapped,
         problems,
@@ -452,7 +453,7 @@ export function createEngine({
       // Negative control: break one place on a private copy and see whether the linked tests notice.
       const { t, candidate, decision } = judge(p)
       const c = decision.criteria.find((x) => x.ref === a.ref)
-      const linked = (c?.checks || []).filter((k) => k.kind === 'test')
+      const linked = (c ? inForce(c).checks : []).filter((k) => k.kind === 'test')
       ensure(linked.length, 'Kriteerillä ei ole linkitettyä testiä.')
       const src = read(p, a.file)
       const broken = batch('~~~fxtive\n' + JSON.stringify({ file: a.file, before: a.before, after: a.after }) + '\n~~~', [src], p, profile(p).locked)
@@ -473,10 +474,11 @@ export function createEngine({
       // A person states the result for this exact content. A file such as a screenshot is not a result.
       const { t, candidate, decision } = judge(p)
       const c = decision.criteria.find((x) => x.ref === a.ref)
-      const mine = (c?.checks || []).filter((k) => k.kind === 'manual' && (a.check === undefined || k.ref === a.check))
+      const mine = (c ? inForce(c).checks : []).filter((k) => k.kind === 'manual' && (a.check === undefined || k.ref === a.check))
       ensure(mine.length === 1, 'Kriteerillä pitää olla yksi nimetty manual:-tarkistus.')
       ensure(['pass', 'fail'].includes(a.result), 'Tulos on pass tai fail.')
-      const row = { ref: c.ref, check: mine[0].ref, content: candidate.content, by: operator, result: a.result, note: a.note ? short(a.note, 500) : '' }
+      // The result is given for the version in force and for no other.
+      const row = { ref: c.ref, check: mine[0].ref, content: candidate.content, criterion: inForce(c).digest, by: operator, result: a.result, note: a.note ? short(a.note, 500) : '' }
       t.manual = [...t.manual.filter((x) => !(x.ref === row.ref && x.check === row.check && x.content === row.content)), row].slice(-500)
       trust.save(p, t)
       return report(p)
@@ -593,7 +595,7 @@ export function createEngine({
       ensure(!open, open && 'Tehtävää ei voi sulkea: ' + open.code + ' ' + open.target + ' · ' + open.message + ' → ' + open.next)
       const mine = decision.criteria.filter((x) => scope.includes(x.ref))
       ensure(
-        mine.length === scope.length && mine.every((x) => x.intent === 'accepted' && x.verification === 'passed'),
+        mine.length === scope.length && mine.every((x) => x.intent === 'accepted' && x.accepted.verification === 'passed'),
         'Tehtävää ei voi sulkea: jokin kriteeri on hyväksymättä tai ilman läpäistyä näyttöä.',
       )
       c.body.push({

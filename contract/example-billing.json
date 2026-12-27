@@ -1,6 +1,6 @@
 {
   "contract": "fxtive-trace",
-  "schema": "1.0",
+  "schema": "2.0",
   "project": {
     "id": "laskutus-esimerkki"
   },
@@ -19,6 +19,7 @@
     "requirements": "fxtive.requirements.json",
     "tests": "node:test files named in fxtive.tests.json",
     "relations": "declared links only",
+    "evidence": "latest test run and latest manual result of each check, for the checked content only",
     "unmapped": {
       "tests": 0,
       "requirements": []
@@ -117,11 +118,15 @@
       "ref": {
         "project": "laskutus-esimerkki",
         "source": "workdir",
-        "id": "evidence:85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb"
+        "id": "evidence:run:cb1c1a9fbfea6afa"
       },
       "type": "evidence",
       "title": "test run",
+      "kind": "run",
       "digest": "85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb",
+      "content": "sha256:85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb",
+      "checker": "0.12.0",
+      "settings": "10015c1413bcfb47b1b4808dfa671419c3889dec152dcc7153360b966098985e",
       "basis": "observation",
       "axes": {
         "intent": "unknown",
@@ -140,6 +145,7 @@
       "type": "requirement",
       "title": "Laskurivien tuonnilla on kiinteä yläraja.",
       "digest": "e87da77588d404cb1754188fe59dac1c1cd0f2e961c1431863ad0f39decc48e6",
+      "version": 1,
       "basis": "decision",
       "axes": {
         "intent": "accepted",
@@ -159,7 +165,6 @@
       "title": "tests/accept.test.mjs#T100 accepts exactly 100 rows",
       "digest": "74b43e9ee47730f9b645d8e0e9414d595a973d4552967b19aad1bad41534781e",
       "basis": "observation",
-      "manual": false,
       "exists": true,
       "adequacy": "unknown",
       "axes": {
@@ -180,7 +185,6 @@
       "title": "tests/reject.test.mjs#T101 rejects 101 rows",
       "digest": "ec542c04e3eeaa3126410e897ebac9ae664c6790ae442ba565e3bd6aae13efea",
       "basis": "observation",
-      "manual": false,
       "exists": true,
       "adequacy": "unknown",
       "axes": {
@@ -198,7 +202,7 @@
       "from": {
         "project": "laskutus-esimerkki",
         "source": "workdir",
-        "id": "evidence:85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb"
+        "id": "evidence:run:cb1c1a9fbfea6afa"
       },
       "to": {
         "project": "laskutus-esimerkki",
@@ -206,7 +210,8 @@
         "id": "test:tests/accept.test.mjs#T100 accepts exactly 100 rows"
       },
       "origin": "run",
-      "basis": "observation"
+      "basis": "observation",
+      "result": "passed"
     },
     {
       "type": "contains",
@@ -220,7 +225,7 @@
         "source": "workdir",
         "id": "criterion:R-17/C-1"
       },
-      "origin": "register",
+      "origin": "baseline",
       "basis": "claim"
     },
     {
@@ -235,7 +240,7 @@
         "source": "workdir",
         "id": "criterion:R-17/C-2"
       },
-      "origin": "register",
+      "origin": "baseline",
       "basis": "claim"
     },
     {
@@ -267,7 +272,7 @@
         "source": "workdir",
         "id": "requirement:R-17"
       },
-      "origin": "register",
+      "origin": "baseline",
       "basis": "claim"
     },
     {
@@ -282,7 +287,7 @@
         "source": "workdir",
         "id": "criterion:R-17/C-1"
       },
-      "origin": "register",
+      "origin": "baseline",
       "basis": "claim"
     },
     {
@@ -297,7 +302,7 @@
         "source": "workdir",
         "id": "criterion:R-17/C-2"
       },
-      "origin": "register",
+      "origin": "baseline",
       "basis": "claim"
     },
     {
@@ -312,8 +317,9 @@
         "source": "workdir",
         "id": "criterion:R-17/C-1"
       },
-      "origin": "register",
-      "basis": "claim"
+      "origin": "baseline",
+      "basis": "claim",
+      "state": "passed"
     },
     {
       "type": "verifies",
@@ -327,8 +333,9 @@
         "source": "workdir",
         "id": "criterion:R-17/C-2"
       },
-      "origin": "register",
-      "basis": "claim"
+      "origin": "baseline",
+      "basis": "claim",
+      "state": "missing"
     }
   ]
 }

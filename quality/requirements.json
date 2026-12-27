@@ -1290,14 +1290,14 @@
         {
           "id": "M-INFORCE",
           "file": "factory/trace.mjs",
-          "before": "accepted: was && !same ? was.text : undefined,",
-          "after": "accepted: undefined,",
+          "before": "proposed: !was || both ? version(ref, mine, false,",
+          "after": "proposed: !was || both ? version(ref, was || mine, false,",
           "test": "factory/tests/trace.mjs#an intended change keeps the accepted version in force until approved and makes earlier evidence stale"
         },
         {
           "id": "M-CLOSE",
           "file": "factory/commands.mjs",
-          "before": "mine.length === scope.length && mine.every((x) => x.intent === 'accepted' && x.verification === 'passed')",
+          "before": "mine.length === scope.length && mine.every((x) => x.intent === 'accepted' && x.accepted.verification === 'passed')",
           "after": "true",
           "test": "factory/tests/trace.mjs#a task names its criteria and closes only on accepted criteria with passing evidence"
         }
@@ -1333,7 +1333,7 @@
     },
     {
       "id": "FX-TRACE-06",
-      "must": "Vientinäkymä on versioitu, deterministinen ja paikallisesti luettava. Se ei sisällä lähdekoodia, konekohtaisia polkuja tai kellonaikaa. Tuntematon pääversio hylätään, tuntemattomat kentät sallitaan, eikä katkennutta viitettä esitetä varmennettuna. Fxtiven oma vaatimus luetaan samaan muotoon ilman muunnosta eikä sitä esitetä ihmisen hyväksymänä.",
+      "must": "Vientinäkymä on versioitu, deterministinen ja paikallisesti luettava. Se ei sisällä lähdekoodia, konekohtaisia polkuja tai kellonaikaa. Tuntematon pääversio, myös vanhempi, hylätään, tuntemattomat kentät sallitaan, eikä katkennutta viitettä esitetä varmennettuna. Fxtiven oma vaatimus luetaan samaan muotoon ilman muunnosta eikä sitä esitetä ihmisen hyväksymänä.",
       "files": [
         "factory/trace.mjs"
       ],
@@ -1377,6 +1377,169 @@
           "before": "process.exitCode = d.exit",
           "after": "process.exitCode = 0",
           "test": "factory/tests/trace.mjs#requirement status from the command line has stable JSON and exit codes"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-08",
+      "must": "Hyväksytty versio luetaan luotetusta lähtötasosta, ei rekisteritiedostosta. Hyväksymätön muutos, poisto tai käytöstä poisto ei muuta hyväksytyn version tekstiä, suojausta, linkkejä eikä näyttöä päätöksessä, tekstinäkymässä, tekijän kontekstissa tai viennissä. Ehdotus näytetään erillään. Käytöstä poistettu vaatimus säilyttää merkintänsä ja tunnisteensa.",
+      "files": [
+        "factory/trace.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#an unapproved proposal never changes the description of the accepted version"
+      ],
+      "mutations": [
+        {
+          "id": "M-ACCEPTED",
+          "file": "factory/trace.mjs",
+          "before": "accepted: was ? version(ref, was, true,",
+          "after": "accepted: was ? version(ref, { ...was, ...mine }, true,",
+          "test": "factory/tests/trace.mjs#an unapproved proposal never changes the description of the accepted version"
+        },
+        {
+          "id": "M-RETIRING",
+          "file": "factory/trace.mjs",
+          "before": "const retired = was ? Boolean(breq?.retired) : Boolean(r.retired)",
+          "after": "const retired = Boolean(r?.retired || breq?.retired)",
+          "test": "factory/tests/trace.mjs#an unapproved proposal never changes the description of the accepted version"
+        },
+        {
+          "id": "M-FORCE",
+          "file": "factory/trace.mjs",
+          "before": "links(key, v, c.accepted ? 'baseline' : 'register')",
+          "after": "links(key, c.proposed || v, c.accepted ? 'baseline' : 'register')",
+          "test": "factory/tests/trace.mjs#an unapproved proposal never changes the description of the accepted version"
+        },
+        {
+          "id": "M-KEPT",
+          "file": "factory/trace.mjs",
+          "before": "if (tomb.has(r.id) && !base?.['requirement:' + r.id])",
+          "after": "if (tomb.has(r.id))",
+          "test": "factory/tests/trace.mjs#an unapproved proposal never changes the description of the accepted version"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-09",
+      "must": "Testin ja apukoodin sisältötunniste lasketaan täsmälleen kirjoitetusta sisällöstä. Testien ulkopuolinen koodi on tiedoston jokaisen testin apukoodia, eikä merkkijonossa oleva testin näköinen teksti ole testi. Jos tiedoston rakennetta ei voi seurata varmasti, suojataan koko tiedosto. Ohjeen väite verrataan kirjoitusasun mukaan.",
+      "files": [
+        "factory/trace.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#test fingerprints compare exact content, and an unclear structure guards the whole file"
+      ],
+      "mutations": [
+        {
+          "id": "M-EXACT",
+          "file": "factory/trace.mjs",
+          "before": "digest: uncertain ? null : digest(body),",
+          "after": "digest: uncertain ? null : digest(body.replace(/\\s+/g, ' ')),",
+          "test": "factory/tests/trace.mjs#test fingerprints compare exact content, and an unclear structure guards the whole file"
+        },
+        {
+          "id": "M-HELPER",
+          "file": "factory/trace.mjs",
+          "before": "!/^[\\s;]*$/.test(source.slice(ends[i], next))",
+          "after": "false",
+          "test": "factory/tests/trace.mjs#test fingerprints compare exact content, and an unclear structure guards the whole file"
+        },
+        {
+          "id": "M-UNSURE",
+          "file": "factory/trace.mjs",
+          "before": "hit.length === 1 && !tests[c.file].uncertain",
+          "after": "hit.length === 1",
+          "test": "factory/tests/trace.mjs#test fingerprints compare exact content, and an unclear structure guards the whole file"
+        },
+        {
+          "id": "M-GHOST",
+          "file": "factory/trace.mjs",
+          "before": "if (uncertain || !seen.code[m.index] || m.index",
+          "after": "if (uncertain || m.index",
+          "test": "factory/tests/trace.mjs#test fingerprints compare exact content, and an unclear structure guards the whole file"
+        },
+        {
+          "id": "M-CLAIM",
+          "file": "factory/trace.mjs",
+          "before": ".trim().replace(/[.!?]+$/, '')",
+          "after": ".trim().replace(/[.!?]+$/, '').toLowerCase()",
+          "test": "factory/tests/trace.mjs#test fingerprints compare exact content, and an unclear structure guards the whole file"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-10",
+      "must": "Käsin tehtävä tarkistus kuuluu omalle kriteerilleen, joten samanniminen tarkistus kahdessa kriteerissä on kaksi eri kohdetta. Käsin annettu tulos koskee yhtä kriteerin versiota ja yhtä sisältöä eikä siirry ehdotukselle tai uudelle versiolle. Testiajo ja käsin annettu tulos ovat viennissä eri näyttökohteita, ja tulos kerrotaan tarkistuskohtaisesti.",
+      "files": [
+        "factory/trace.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#manual checks with the same name stay separate, and evidence belongs to one check, one criterion version and one content",
+        "factory/tests/trace.mjs#a manual check needs a person, a result and the same content"
+      ],
+      "mutations": [
+        {
+          "id": "M-CHECKID",
+          "file": "factory/trace.mjs",
+          "before": "const from = k.kind === 'manual' ? 'check:' + c.ref + '#' + k.ref : 'test:' + k.ref",
+          "after": "const from = k.kind === 'manual' ? 'check:' + k.ref : 'test:' + k.ref",
+          "test": "factory/tests/trace.mjs#manual checks with the same name stay separate, and evidence belongs to one check, one criterion version and one content"
+        },
+        {
+          "id": "M-CRITVER",
+          "file": "factory/trace.mjs",
+          "before": "m.content === candidate.content && (m.criterion ?? single) === version)",
+          "after": "m.content === candidate.content)",
+          "test": "factory/tests/trace.mjs#manual checks with the same name stay separate, and evidence belongs to one check, one criterion version and one content"
+        },
+        {
+          "id": "M-BINDS",
+          "file": "factory/commands.mjs",
+          "before": "criterion: inForce(c).digest, by: operator,",
+          "after": "by: operator,",
+          "test": "factory/tests/trace.mjs#a manual check needs a person, a result and the same content"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-11",
+      "must": "Vienti ei väitä enempää kuin päätös: kohteen tila, suojaus ja tarkistuksen tila ovat päätöksen arvot, ja vain lähtötasossa hyväksytty versio on päätös. Yksi tunniste nimeää yhden kohteen sekä tuottajassa että lukijassa. Näyttöä viedään vain tarkistetun sisällön tuloksesta. Sama syöte missä tahansa järjestyksessä antaa saman näkymän.",
+      "files": [
+        "factory/trace.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
+      ],
+      "mutations": [
+        {
+          "id": "M-MERGE",
+          "file": "factory/trace.mjs",
+          "before": "if (list.has(id) && JSON.stringify(list.get(id)) !== JSON.stringify(item)) throw",
+          "after": "if (false) throw",
+          "test": "factory/tests/trace.mjs#the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
+        },
+        {
+          "id": "M-DECISION",
+          "file": "factory/trace.mjs",
+          "before": "basis: row.accepted ? 'decision' : 'claim' })",
+          "after": "basis: 'decision' })",
+          "test": "factory/tests/trace.mjs#the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
+        },
+        {
+          "id": "M-TWICE",
+          "file": "factory/trace.mjs",
+          "before": "if (known.size !== data.items.length) throw",
+          "after": "if (false) throw",
+          "test": "factory/tests/trace.mjs#the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
+        },
+        {
+          "id": "M-STATE",
+          "file": "factory/trace.mjs",
+          "before": "rel('verifies', from, id, origin, 'claim', { state: k.state,",
+          "after": "rel('verifies', from, id, origin, 'claim', { state: 'passed',",
+          "test": "factory/tests/trace.mjs#the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
         }
       ]
     }

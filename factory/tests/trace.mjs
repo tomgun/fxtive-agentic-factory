@@ -9,7 +9,7 @@ import { project } from '../project.mjs'
 import { store } from '../store.mjs'
 import { createEngine } from '../commands.mjs'
 import { trustStore, stateOf, contents } from '../ledger.mjs'
-import { register, decide, fold, impact, brief, cases, nextId, readView, exportView, items, introduced } from '../trace.mjs'
+import { register, decide, fold, impact, brief, cases, nextId, readView, exportView, items, introduced, render, digest } from '../trace.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const accept = 'tests/accept.test.mjs',
@@ -70,12 +70,13 @@ function setup(t, { node = [accept], reg = billing, files = sources, links, opti
   const text = (name) => fs.readFileSync(path.join(dir, name), 'utf8')
   const codes = (d, level) => d.findings.filter((f) => !level || f.level === level).map((f) => f.code + ' ' + f.target)
   const crit = (d, ref) => d.criteria.find((c) => c.ref === ref)
-  return { home, dir, p, put, run, confirm, approve, text, codes, crit, trust, engine }
+  const now = (d, ref) => crit(d, ref).accepted || crit(d, ref).proposed
+  return { home, dir, p, put, run, confirm, approve, text, codes, crit, now, trust, engine }
 }
 const both = { node: [accept, reject] }
 
 test('billing example: evidence, a missing run and a conflicting guide are reported separately', async (t) => {
-  const { run, confirm, text, codes, crit } = setup(t)
+  const { run, confirm, text, codes, crit, now } = setup(t)
   const before = text('fxtive.requirements.json')
   const first = await run('req')
   assert.deepEqual([first.decision, first.exit, first.trust], ['review', 3, 'advisory'])
@@ -86,12 +87,12 @@ test('billing example: evidence, a missing run and a conflicting guide are repor
   assert.deepEqual([d.decision, d.exit, d.trust], ['block', 2, 'baseline'])
   // C-1 is proven by T100 for this exact content.
   assert.deepEqual(
-    crit(d, 'R-17/C-1').checks.map((k) => [k.ref, k.exists, k.state, k.adequacy]),
+    now(d, 'R-17/C-1').checks.map((k) => [k.ref, k.exists, k.state, k.adequacy]),
     [[t100, true, 'passed', 'unknown']],
   )
-  assert.deepEqual([crit(d, 'R-17/C-1').intent, crit(d, 'R-17/C-1').verification], ['accepted', 'passed'])
+  assert.deepEqual([crit(d, 'R-17/C-1').intent, now(d, 'R-17/C-1').verification], ['accepted', 'passed'])
   // T101 exists, but it was not run: a found test is not a result.
-  assert.deepEqual(crit(d, 'R-17/C-2').checks.map((k) => [k.exists, k.state]), [[true, 'missing']])
+  assert.deepEqual(now(d, 'R-17/C-2').checks.map((k) => [k.exists, k.state]), [[true, 'missing']])
   assert.deepEqual(codes(d, 'block'), ['EVIDENCE-MISSING R-17/C-2'])
   // The guide is a claim by its source and is shown on its own line.
   const doc = d.findings.find((f) => f.code === 'DOC-CONFLICT')
@@ -129,7 +130,7 @@ test('a weakened protected test needs review even when every test passes', async
   const d = await run('req')
   assert.deepEqual([d.decision, d.exit], ['review', 3])
   assert.deepEqual(codes(d, 'review'), ['TEST-CHANGED ' + t101])
-  assert.equal(d.criteria.every((c) => c.verification === 'passed'), true)
+  assert.equal(d.criteria.every((c) => c.accepted.verification === 'passed'), true)
   // An approval is bound to this exact change. Another change to the same test is not covered.
   const { seen } = await approve('Kokeilu')
   assert.deepEqual(seen.pending.map((f) => f.code), ['TEST-CHANGED'])
@@ -139,14 +140,14 @@ test('a weakened protected test needs review even when every test passes', async
 })
 
 test('an intended change keeps the accepted version in force until approved and makes earlier evidence stale', async (t) => {
-  const { run, confirm, approve, put, codes, crit, text } = setup(t, both)
+  const { run, confirm, approve, put, codes, crit, now, text } = setup(t, both)
   await confirm()
   await run('verify')
   await run('draft', { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 200 riviä.' })
   let d = await run('draft', { ref: 'R-17/C-2', text: 'Tuonti hylkää 201 riviä.' })
   // Proposed text is shown. The accepted text stays in force.
   assert.deepEqual(
-    [crit(d, 'R-17/C-1').intent, crit(d, 'R-17/C-1').accepted, crit(d, 'R-17/C-1').text, crit(d, 'R-17/C-1').version],
+    [crit(d, 'R-17/C-1').intent, crit(d, 'R-17/C-1').accepted.text, crit(d, 'R-17/C-1').proposed.text, crit(d, 'R-17/C-1').accepted.version],
     ['proposed', 'Tuonti hyväksyy täsmälleen 100 riviä.', 'Tuonti hyväksyy täsmälleen 200 riviä.', 1],
   )
   assert.deepEqual(codes(d, 'review'), ['CRITERION-CHANGED R-17/C-1', 'CRITERION-CHANGED R-17/C-2'])
@@ -159,7 +160,7 @@ test('an intended change keeps the accepted version in force until approved and 
       ['R-17/C-2', 'Tuonti hylkää 101 riviä.', 'Tuonti hylkää 201 riviä.'],
     ],
   )
-  assert.deepEqual([crit(done, 'R-17/C-1').intent, crit(done, 'R-17/C-1').version], ['accepted', 2])
+  assert.deepEqual([crit(done, 'R-17/C-1').intent, crit(done, 'R-17/C-1').accepted.version], ['accepted', 2])
   // Approval is not evidence: the earlier run described other content.
   assert.deepEqual(codes(done, 'block'), ['EVIDENCE-STALE R-17/C-1', 'EVIDENCE-STALE R-17/C-2'])
   assert.equal(done.log.at(-1).reason, 'Asiakas sopi 200 rivin rajasta')
@@ -179,7 +180,7 @@ test('an intended change keeps the accepted version in force until approved and 
   assert.equal((await run('verify')).ok, true)
   d = await run('req')
   assert.deepEqual([d.decision, d.findings.map((f) => f.code)], ['pass', []])
-  assert.deepEqual(d.criteria.map((c) => [c.ref, c.intent, c.verification, c.version]), [['R-17/C-1', 'accepted', 'passed', 3], ['R-17/C-2', 'accepted', 'passed', 3]])
+  assert.deepEqual(d.criteria.map((c) => [c.ref, c.intent, c.accepted.verification, c.accepted.version]), [['R-17/C-1', 'accepted', 'passed', 3], ['R-17/C-2', 'accepted', 'passed', 3]])
   assert.match(text('fxtive.requirements.json'), /200 riviä/)
 })
 
@@ -250,7 +251,7 @@ test('a duplicate identifier, a broken reference and a reused identifier block',
   })
   assert.deepEqual(broken.findings.filter((f) => f.level === 'block').map((f) => f.code + ' ' + f.target), ['BAD-CHECK R-17/C-2', 'BROKEN-REF R-17', 'BROKEN-REF R-17/C-1', 'BROKEN-REF R-17/C-2'])
   assert.equal(broken.decision, 'block')
-  const reused = decide({ candidate: state(), baseline: { ...base, tombstones: ['R-17'] }, run: passing })
+  const reused = decide({ candidate: state(), baseline: { ...base, items: Object.fromEntries(Object.entries(base.items).filter(([k]) => !k.includes(':R-17'))), tombstones: ['R-17'] }, run: passing })
   assert.ok(reused.findings.some((f) => f.code === 'ID-REUSED' && f.level === 'block'))
   // A retired or removed number is never handed out again.
   assert.equal(nextId(['R-1', 'R-3', 'DOC-9']), 'R-4')
@@ -261,15 +262,15 @@ test('a duplicate identifier, a broken reference and a reused identifier block',
 test('one proven criterion does not cover two, and a run with zero tests proves nothing', async (t) => {
   const base = fold(null, state())
   const half = decide({ candidate: state(), baseline: base, run: { ...passing, results: [passing.results[0]] } })
-  assert.deepEqual(half.criteria.map((c) => c.verification), ['passed', 'missing'])
+  assert.deepEqual(half.criteria.map((c) => c.accepted.verification), ['passed', 'missing'])
   assert.deepEqual([half.decision, said(half)], ['block', ['EVIDENCE-MISSING']])
   const none = decide({ candidate: state(), baseline: base, run: { ...passing, valid: false, results: [] } })
   assert.deepEqual([none.decision, said(none)], ['block', ['EVIDENCE-INVALID', 'EVIDENCE-INVALID']])
   const twice = decide({ candidate: state(), baseline: base, run: { ...passing, results: [...passing.results, passing.results[0]] } })
-  assert.equal(twice.criteria[0].verification, 'invalid')
+  assert.equal(twice.criteria[0].accepted.verification, 'invalid')
   for (const [result, want] of [['fail', 'failed'], ['skip', 'skipped']]) {
     const d = decide({ candidate: state(), baseline: base, run: { ...passing, results: [passing.results[0], { ref: t101, state: result }] } })
-    assert.deepEqual([d.decision, d.criteria[1].verification], ['block', want])
+    assert.deepEqual([d.decision, d.criteria[1].accepted.verification], ['block', want])
   }
   // The real runner: a selected file without tests makes the whole run invalid as evidence.
   const { run, confirm, put, codes } = setup(t, { files: quiet })
@@ -288,7 +289,7 @@ test('a removed link, a renamed test, a changed checker, an old approval and a m
   const weak = { ...state().tests, [reject]: cases(head + "test('T101 rejects 101 rows',()=>{importRows(Array(101).fill(0))})\n") }
   const key = 'test:' + t101
   const cases_ = {
-    'removed link': [{ candidate: state(edited((c) => (c[1].checks = []))) }, ['LINK-REMOVED', 'NO-CHECK']],
+    'removed link': [{ candidate: state(edited((c) => (c[1].checks = []))) }, ['LINK-REMOVED']],
     'renamed test': [{ candidate: state(billing, { content: 'c2', tests: { ...state().tests, [reject]: cases(sources[reject].replace('T101 rejects', 'T101b rejects')) } }) }, ['TEST-REMOVED', 'BROKEN-REF']],
     'changed checker': [{ candidate: state(billing, { checker: '9.9.9' }) }, ['CHECKER-CHANGED', 'EVIDENCE-STALE']],
     'old approval': [{ candidate: state(billing, { tests: weak }), approvals: [{ key, from: base.items[key].digest, to: 'another change' }] }, ['TEST-CHANGED']],
@@ -308,6 +309,12 @@ test('a removed link, a renamed test, a changed checker, an old approval and a m
     assert.ok(!green(d), name)
     for (const code of want) assert.ok(said(d).includes(code), name + ' ' + code + ' in ' + said(d))
   }
+  // Until a removed link is approved the accepted check still counts. After that the criterion has none.
+  const unlinked = state(edited((c) => (c[1].checks = [])))
+  const asked = decide({ candidate: unlinked, baseline: base, run: passing })
+  assert.deepEqual([asked.decision, asked.criteria[1].accepted.checks.map((k) => k.ref), asked.criteria[1].proposed.verification], ['review', [t101], 'unlinked'])
+  const cut = decide({ candidate: unlinked, baseline: fold(base, unlinked, asked.findings.filter((f) => f.key).map((f) => ({ key: f.key, from: f.from, to: f.to }))), run: passing })
+  assert.deepEqual([cut.decision, said(cut).includes('NO-CHECK')], ['block', true])
   // Structural reasons for the weakened test, each recognised without reading meaning into it.
   const reason = (tests) => decide({ candidate: state(billing, { tests }), baseline: base, run: passing }).findings.find((f) => f.code === 'TEST-CHANGED').message
   assert.match(reason(weak), /Odotettu hylkäys/)
@@ -336,7 +343,7 @@ test('ordinary refactoring and a new test beside a protected one need no approva
   assert.match(text('src/importer.mjs'), /tooMany/)
   // The verified run of the proposal is the evidence of the applied content.
   let d = await run('req')
-  assert.deepEqual([d.decision, d.findings, d.criteria.map((c) => c.verification)], ['pass', [], ['passed', 'passed']])
+  assert.deepEqual([d.decision, d.findings, d.criteria.map((c) => c.accepted.verification)], ['pass', [], ['passed', 'passed']])
   put(reject, sources[reject] + "test('T500 rejects 500 rows',()=>assert.throws(()=>importRows(Array(500).fill(0)),RangeError))\n")
   await run('verify')
   d = await run('req')
@@ -373,35 +380,36 @@ test('an old project still works, adoption is a preview and a confirmed baseline
 })
 
 test('a draft needs one sentence: stable identifier, kept source, criteria split on demand, no reuse', async (t) => {
-  const { run, confirm, approve, put, text, codes, crit } = setup(t)
+  const { run, confirm, approve, put, text, codes, crit, now } = setup(t)
   await confirm()
   const raw = () => JSON.parse(text('fxtive.requirements.json')).requirements
   const made = await run('draft', { text: 'Tyhjä tiedosto tuottaa selkeän virheen.', source: 'tehtävä: tuonnin virheet' })
   assert.equal(made.ref, 'R-18')
   // Hand-written facts of one requirement: the sentence. The source came with the task.
   assert.deepEqual(raw()[1], { id: 'R-18', text: 'Tyhjä tiedosto tuottaa selkeän virheen.', source: 'tehtävä: tuonnin virheet' })
-  assert.deepEqual([crit(made, 'R-18/C-1').text, crit(made, 'R-18/C-1').intent], ['Tyhjä tiedosto tuottaa selkeän virheen.', 'draft'])
+  assert.deepEqual([crit(made, 'R-18/C-1').proposed.text, crit(made, 'R-18/C-1').intent], ['Tyhjä tiedosto tuottaa selkeän virheen.', 'draft'])
   assert.ok(codes(made, 'warn').includes('DRAFT R-18/C-1'))
   // A name is a hint. The link is made only to a test that is found.
   await assert.rejects(run('link', { ref: 'R-18', check: reject + '#rejects' }), /Testiä ei löydy tiedostosta tests\/reject\.test\.mjs\. Löytyvät testit: T101 rejects 101 rows/)
   await assert.rejects(run('link', { ref: 'R-18', check: 'tests/none.test.mjs#x' }))
   const linked = await run('link', { ref: 'R-18', check: t101 })
   assert.deepEqual(raw()[1].checks, [t101])
-  assert.deepEqual(crit(linked, 'R-18/C-1').checks.map((k) => [k.exists, k.state]), [[true, 'missing']])
+  assert.deepEqual(now(linked, 'R-18/C-1').checks.map((k) => [k.exists, k.state]), [[true, 'missing']])
   const second = await run('draft', { to: 'R-18', text: 'Virhe nimeää tiedoston.' })
   assert.equal(second.ref, 'R-18/C-2')
   assert.deepEqual(raw()[1].criteria, [{ id: 'C-1', text: 'Tyhjä tiedosto tuottaa selkeän virheen.', checks: [t101] }, { id: 'C-2', text: 'Virhe nimeää tiedoston.' }])
   assert.equal(raw()[1].checks, undefined)
   const accepted = await approve('Sovittu', { ids: ['R-18'] })
   assert.deepEqual(accepted.seen.pending.map((f) => f.target), ['R-18/C-1', 'R-18/C-2'])
-  assert.deepEqual([crit(accepted, 'R-18/C-1').intent, crit(accepted, 'R-18/C-2').version], ['accepted', 1])
+  assert.deepEqual([crit(accepted, 'R-18/C-1').intent, crit(accepted, 'R-18/C-2').accepted.version], ['accepted', 1])
   // Retiring keeps the reason. Removing the entry later does not free the number.
   await run('link', { ref: 'R-18/C-1', protect: true })
   await approve('Suojataan')
   const retired = await run('draft', { ref: 'R-18', retire: 'Korvattu yleisellä virhekäsittelyllä' })
   assert.deepEqual(codes(retired, 'review'), ['REQUIREMENT-RETIRED R-18'])
   await approve('Poisto sovittu')
-  assert.equal(crit(await run('req'), 'R-18/C-1').verification, 'retired')
+  const gone = await run('req')
+  assert.deepEqual([crit(gone, 'R-18/C-1').intent, now(gone, 'R-18/C-1').verification, codes(gone, 'block').filter((c) => c.includes('R-18'))], ['retired', 'retired', []])
   // Tests of a retired requirement are no longer guarded for its sake.
   await run('link', { ref: 'R-17/C-1', protect: false })
   await run('link', { ref: 'R-17/C-2', protect: false })
@@ -533,38 +541,40 @@ test('a task names its criteria and closes only on accepted criteria with passin
 
 test('a manual check needs a person, a result and the same content', async (t) => {
   const look = { schema: 1, requirements: [{ id: 'UI-1', text: 'Tuontinäkymä vastaa hyväksyttyä mallia.', checks: ['manual:Vertaa näkymää malliin docs/malli.md'] }] }
-  const { run, confirm, put, crit, codes } = setup(t, { reg: look, files: { ...quiet, 'docs/malli.md': '# Malli\n' } })
+  const { run, confirm, put, crit, now, codes, trust, p } = setup(t, { reg: look, files: { ...quiet, 'docs/malli.md': '# Malli\n' } })
   await confirm()
   await run('verify')
   assert.deepEqual(codes(await run('req'), 'block'), ['EVIDENCE-MISSING UI-1/C-1'])
   // A file that looks like evidence is not a result.
   put('docs/kuvakaappaus.md', 'kuva otettu')
-  assert.equal(crit(await run('req'), 'UI-1/C-1').verification, 'missing')
+  assert.equal(now(await run('req'), 'UI-1/C-1').verification, 'missing')
   await assert.rejects(run('manual', { ref: 'UI-1/C-1', result: 'ok' }), /pass tai fail/)
   await assert.rejects(run('manual', { ref: 'R-17/C-1', result: 'pass' }), /manual:-tarkistus/)
   const done = await run('manual', { ref: 'UI-1/C-1', result: 'pass', note: 'Vertasin malliin' })
-  assert.deepEqual(crit(done, 'UI-1/C-1').checks.map((k) => [k.kind, k.state, k.by, k.note, k.exists]), [['manual', 'passed', 'tarkastaja', 'Vertasin malliin', null]])
+  assert.deepEqual(now(done, 'UI-1/C-1').checks.map((k) => [k.kind, k.state, k.by, k.note, k.exists]), [['manual', 'passed', 'tarkastaja', 'Vertasin malliin', null]])
   assert.equal(done.decision, 'pass')
   assert.match(done.lines.join('\n'), /UI-1\/C-1 · hyväksytty v1 · näyttö läpäisty/)
-  assert.equal(crit(await run('manual', { ref: 'UI-1/C-1', result: 'fail' }), 'UI-1/C-1').verification, 'failed')
+  // The stored result names the criterion version it was given for, and nothing else.
+  assert.equal(trust.load(p).manual.at(-1).criterion, now(done, 'UI-1/C-1').digest)
+  assert.equal(now(await run('manual', { ref: 'UI-1/C-1', result: 'fail' }), 'UI-1/C-1').verification, 'failed')
   put('src/limits.mjs', 'export const limit = 99\n')
   assert.deepEqual(codes(await run('req'), 'block'), ['EVIDENCE-STALE UI-1/C-1'])
   // The pure rule: a result without a named person is not accepted.
   const s = state(look)
   const anonymous = decide({ candidate: s, baseline: fold(null, s), manual: [{ ref: 'UI-1/C-1', check: look.requirements[0].checks[0], content: 'c1', by: '', result: 'pass' }] })
-  assert.equal(anonymous.criteria[0].verification, 'invalid')
+  assert.equal(anonymous.criteria[0].accepted.verification, 'invalid')
 })
 
 test('a broken implementation shows whether a linked test reacts', async (t) => {
-  const { run, confirm, crit, text } = setup(t, { ...both, files: quiet })
+  const { run, confirm, crit, now, text } = setup(t, { ...both, files: quiet })
   await confirm()
   const change = { file: 'src/limits.mjs', before: 'limit = 100', after: 'limit = 1000' }
   const killed = await run('probe', { ref: 'R-17/C-2', ...change })
   assert.deepEqual(killed.probes.map((x) => [x.check, x.state]), [[t101, 'killed']])
-  assert.equal(crit(killed, 'R-17/C-2').checks[0].adequacy, 'killed')
+  assert.equal(now(killed, 'R-17/C-2').checks[0].adequacy, 'killed')
   // T100 cannot see a raised limit. Existence and a passing run say nothing about that.
   const survived = await run('probe', { ref: 'R-17/C-1', ...change })
-  assert.equal(crit(survived, 'R-17/C-1').checks[0].adequacy, 'survived')
+  assert.equal(now(survived, 'R-17/C-1').checks[0].adequacy, 'survived')
   assert.ok(survived.findings.some((f) => f.code === 'TEST-INSENSITIVE' && f.level === 'warn' && f.target === 'R-17/C-1'))
   assert.match(text('src/limits.mjs'), /limit = 100\n/)
   assert.match((await run('req', { ref: 'R-17/C-2' })).lines.join('\n'), /riittävyys osoitettu rikotulla toteutuksella/)
@@ -602,7 +612,7 @@ test('the exported view is deterministic, private and readable; an unknown major
   for (const secret of [home, 'tarkastaja', 'RangeError', 'importRows(']) assert.ok(!json.includes(secret), secret)
   assert.doesNotMatch(json, /\d{13}|generatedAt/)
   const read = readView(view)
-  assert.deepEqual([read.project, read.schema, read.broken, read.trusted], ['laskutus-esimerkki', '1.0', [], false])
+  assert.deepEqual([read.project, read.schema, read.broken, read.trusted], ['laskutus-esimerkki', '2.0', [], false])
   const by = (id) => view.items.find((x) => x.ref.id === id)
   assert.deepEqual(by('criterion:R-17/C-1').axes, { intent: 'accepted', implementation: 'unknown', verification: 'passed', protection: 'protected', deployment: 'unknown' })
   assert.deepEqual([by('criterion:R-17/C-2').axes.verification, by('criterion:R-17/C-2').basis], ['missing', 'decision'])
@@ -612,12 +622,16 @@ test('the exported view is deterministic, private and readable; an unknown major
   const types = (type) => view.relations.filter((r) => r.type === type).map((r) => r.from.id + ' > ' + r.to.id)
   assert.deepEqual(types('contains'), ['requirement:R-17 > criterion:R-17/C-1', 'requirement:R-17 > criterion:R-17/C-2'])
   assert.deepEqual(types('verifies'), ['test:' + t100 + ' > criterion:R-17/C-1', 'test:' + t101 + ' > criterion:R-17/C-2'])
-  assert.deepEqual(types('concerns'), ['evidence:' + view.sources[0].revision.slice(7) + ' > test:' + t100])
+  // One run of exactly this content, and only the test that ran has a result in it.
+  const [evidence] = view.items.filter((x) => x.type === 'evidence')
+  assert.deepEqual([evidence.kind, evidence.content], ['run', view.sources[0].revision])
+  assert.deepEqual(view.relations.filter((r) => r.type === 'concerns').map((r) => [r.from.id, r.to.id, r.result]), [[evidence.ref.id, 'test:' + t100, 'passed']])
   assert.deepEqual(types('contradicts'), ['document:docs/ohje.md > criterion:R-17/C-1'])
+  assert.deepEqual(types('proposes'), [])
   assert.ok(view.relations.filter((r) => r.type === 'implements').every((r) => r.basis === 'claim'))
   // Same major version with fields this reader does not know.
-  assert.deepEqual(readView({ ...view, schema: '1.7', extra: { any: 1 }, items: view.items.map((x) => ({ ...x, later: true })) }).broken, [])
-  assert.throws(() => readView({ ...view, schema: '2.0' }), /Tuntematon pääversio 2\.0/)
+  assert.deepEqual(readView({ ...view, schema: '2.7', extra: { any: 1 }, items: view.items.map((x) => ({ ...x, later: true })) }).broken, [])
+  for (const other of ['1.0', '3.0']) assert.throws(() => readView({ ...view, schema: other }), new RegExp('Tuntematon pääversio ' + other.replace('.', '\\.')))
   assert.throws(() => readView({ ...view, contract: 'other' }), /Tuntematon tietonäkymä/)
   assert.throws(() => readView({ ...view, items: undefined }), /pakollinen kenttä/)
   // A relation to something that is not in the view is returned as broken, never as verified.
@@ -637,7 +651,8 @@ test('requirement status from the command line has stable JSON and exit codes', 
   await confirm()
   const blocked = cli('req', '--json', dir)
   assert.equal(blocked.status, 2)
-  assert.deepEqual(Object.keys(JSON.parse(blocked.stdout)).slice(0, 8), ['schema', 'decision', 'exit', 'trust', 'content', 'next', 'findings', 'criteria'])
+  assert.deepEqual(Object.keys(JSON.parse(blocked.stdout)).slice(0, 9), ['schema', 'decision', 'exit', 'trust', 'content', 'next', 'findings', 'criteria', 'requirements'])
+  assert.equal(JSON.parse(blocked.stdout).schema, 2)
   // The verify command stores the evidence that the status command reads.
   assert.equal(cli('--node-tests', dir).status, 0)
   const ok = cli('req', '--json', dir)
@@ -662,7 +677,7 @@ test('pilot: a requirement of Fxtive itself reads losslessly and is never shown 
   assert.deepEqual([reg.requirements[0].text, c.ref, c.checks.map((k) => k.ref), c.components], [row.must, 'FX-CMD-09/C-1', [...row.tests].sort(), [...row.files].sort()])
   const candidate = { register: reg, profile: { node: [], minTests: 1, audit: 'off', requirements: {} }, tests: {}, files: Object.fromEntries(row.files.map((f) => [f, 'x'])), checker: 'pilot', content: 'c', settings: 's' }
   const d = decide({ candidate, baseline: null, run: { content: 'c', checker: 'pilot', settings: 's', valid: true, results: row.tests.map((ref) => ({ ref, state: 'pass' })) } })
-  assert.deepEqual([d.decision, d.trust, d.criteria[0].intent, d.criteria[0].verification], ['review', 'advisory', 'draft', 'passed'])
+  assert.deepEqual([d.decision, d.trust, d.criteria[0].intent, d.criteria[0].proposed.verification], ['review', 'advisory', 'draft', 'passed'])
 })
 
 test('the checked-in billing example is the current export of the fictional project', async (t) => {
@@ -675,7 +690,256 @@ test('the checked-in billing example is the current export of the fictional proj
   assert.equal(fs.readFileSync(file, 'utf8'), json)
   assert.deepEqual(readView(JSON.parse(json)).broken, [])
   // The schema file names the same contract and major version as the reader.
-  const schema = JSON.parse(fs.readFileSync(path.join(here, '../../contract/fxtive-trace-1.schema.json'), 'utf8'))
-  assert.deepEqual([schema.properties.contract.const, schema.properties.schema.pattern], ['fxtive-trace', '^1\\.[0-9]+$'])
+  const schema = JSON.parse(fs.readFileSync(path.join(here, '../../contract/fxtive-trace-2.schema.json'), 'utf8'))
+  assert.deepEqual([schema.properties.contract.const, schema.properties.schema.pattern], ['fxtive-trace', '^2\\.[0-9]+$'])
   for (const key of schema.required) assert.ok(Object.hasOwn(JSON.parse(json), key), key)
+  // Every item type and basis the producer writes is one the schema names.
+  const kinds = schema.$defs.item.properties.type.enum
+  for (const x of JSON.parse(json).items) assert.ok(kinds.includes(x.type) && schema.$defs.item.properties.basis.enum.includes(x.basis), x.ref.id)
+  for (const type of ['proposal', 'check']) assert.ok(kinds.includes(type), type)
+})
+
+// Regression tests from the external review of 206bfa1.
+const inForce = (d, ref) => d.criteria.find((c) => c.ref === ref).accepted || d.criteria.find((c) => c.ref === ref).proposed
+const viewOf = (candidate, baseline, more = {}) => {
+  const decision = decide({ candidate, baseline, run: passing, ...more })
+  return { decision, view: exportView({ project: 'p', candidate, decision, baseline, producer: { name: 'fxtive', version: 't' } }) }
+}
+const arrows = (view, type) => view.relations.filter((r) => r.type === type).map((r) => r.from.id + ' > ' + r.to.id + (r.state ? ' ' + r.state : '') + (r.result ? ' ' + r.result : ''))
+const approving = (d) => d.findings.filter((f) => f.key).map((f) => ({ key: f.key, from: f.from, to: f.to, reason: 'koe' }))
+
+test('an unapproved proposal never changes the description of the accepted version', () => {
+  const base = fold(null, state())
+  const was = base.items['criterion:R-17/C-1']
+  const reg = edited((c, r) => {
+    c[0].text = 'Tuonti hyväksyy täsmälleen 200 riviä.'
+    delete c[0].protected
+    c[0].checks = [t101]
+    c[0].components = []
+    c.pop()
+    r.requirements[0].text = 'Laskurivien tuonnin yläraja nousee.'
+  })
+  const { decision: d, view } = viewOf(state(reg), base)
+  const one = d.criteria.find((c) => c.ref === 'R-17/C-1')
+  assert.deepEqual([one.intent, one.change], ['proposed', 'edit'])
+  // Text, protection, links and evidence of the accepted version are those of the trusted baseline.
+  assert.deepEqual(
+    [one.accepted.text, one.accepted.digest, one.accepted.version, one.accepted.protected, one.accepted.checks.map((k) => k.ref), one.accepted.components, one.accepted.verification],
+    ['Tuonti hyväksyy täsmälleen 100 riviä.', was.digest, 1, true, [t100], ['src/importer.mjs'], 'passed'],
+  )
+  assert.deepEqual(
+    [one.proposed.text, one.proposed.digest === was.digest, one.proposed.protected, one.proposed.checks.map((k) => k.ref), one.proposed.components],
+    ['Tuonti hyväksyy täsmälleen 200 riviä.', false, false, [t101], []],
+  )
+  // A criterion that the candidate drops is still in force and still listed.
+  const two = d.criteria.find((c) => c.ref === 'R-17/C-2')
+  assert.deepEqual([two.intent, two.change, two.proposed, two.accepted.text, two.accepted.verification], ['proposed', 'remove', null, 'Tuonti hylkää 101 riviä.', 'passed'])
+  assert.deepEqual(
+    d.requirements.map((r) => [r.id, r.intent, r.change, r.accepted.text, r.proposed.text]),
+    [['R-17', 'proposed', 'edit', 'Laskurivien tuonnilla on kiinteä yläraja.', 'Laskurivien tuonnin yläraja nousee.']],
+  )
+  // Every interface shows the accepted version first and the proposal apart from it.
+  const lines = render(d, 'R-17/C-1').join('\n')
+  assert.match(lines, /R-17\/C-1 \[suojattu\] · muutosehdotus, vanha voimassa v1 · näyttö läpäisty · Tuonti hyväksyy täsmälleen 100 riviä\./)
+  assert.match(lines, /ehdotettu, ei voimassa: Tuonti hyväksyy täsmälleen 200 riviä\. · ei suojattu/)
+  const context = brief({ refs: ['R-17'], decision: d, register: state(reg).register, baseline: base }).text
+  assert.match(context, /R-17\/C-1 \[protected\] · Tuonti hyväksyy täsmälleen 100 riviä\.\n {2}Proposed, not in force: Tuonti hyväksyy täsmälleen 200 riviä\.\n {2}Required check: tests\/accept/)
+  assert.match(context, /R-17\/C-2 \[protected\] · Tuonti hylkää 101 riviä\.\n {2}Proposed, not in force: removal/)
+  // The view keeps the two versions in separate items with their own links.
+  const by = (id) => view.items.find((x) => x.ref.id === id)
+  const item = by('criterion:R-17/C-1')
+  assert.deepEqual(
+    [item.title, item.digest, item.version, item.basis, item.axes.intent, item.axes.protection, item.axes.verification],
+    ['Tuonti hyväksyy täsmälleen 100 riviä.', was.digest, 1, 'decision', 'accepted', 'protected', 'passed'],
+  )
+  const prop = by('proposal:criterion:R-17/C-1')
+  assert.deepEqual(
+    [prop.type, prop.title, prop.digest, prop.change, prop.basis, prop.axes.intent, prop.axes.protection],
+    ['proposal', 'Tuonti hyväksyy täsmälleen 200 riviä.', one.proposed.digest, 'edit', 'claim', 'proposed', 'none'],
+  )
+  assert.deepEqual([by('proposal:criterion:R-17/C-2').change, by('proposal:criterion:R-17/C-2').digest], ['remove', null])
+  assert.deepEqual([by('requirement:R-17').title, by('proposal:requirement:R-17').title], ['Laskurivien tuonnilla on kiinteä yläraja.', 'Laskurivien tuonnin yläraja nousee.'])
+  assert.deepEqual(arrows(view, 'verifies'), [
+    'test:' + t100 + ' > criterion:R-17/C-1 passed',
+    'test:' + t101 + ' > criterion:R-17/C-2 passed',
+    'test:' + t101 + ' > proposal:criterion:R-17/C-1 passed',
+  ])
+  assert.deepEqual(arrows(view, 'implements'), ['component:src/importer.mjs > criterion:R-17/C-1', 'component:src/importer.mjs > criterion:R-17/C-2'])
+  assert.deepEqual(arrows(view, 'proposes'), ['proposal:criterion:R-17/C-1 > criterion:R-17/C-1', 'proposal:criterion:R-17/C-2 > criterion:R-17/C-2', 'proposal:requirement:R-17 > requirement:R-17'])
+  // The accepted version can be rebuilt from the view and is what it was before the proposal.
+  const accepted = (v) => ({
+    items: v.items.filter((x) => x.basis === 'decision').map((x) => [x.ref.id, x.title, x.digest, x.version, x.axes.intent, x.axes.protection]),
+    links: v.relations.filter((r) => r.origin === 'baseline').map((r) => r.type + ' ' + r.from.id + ' > ' + r.to.id),
+  })
+  assert.deepEqual(accepted(view), accepted(viewOf(state(), base).view))
+  assert.equal(accepted(view).items.length, 3)
+  // A proposed retirement leaves the requirement in force: its evidence is still demanded.
+  const gone = state(edited((c, r) => (r.requirements[0].retired = 'Ei enää tarvita')))
+  const open = viewOf(gone, base, { run: null })
+  assert.deepEqual(open.decision.criteria.map((c) => [c.intent, c.change, c.accepted.verification]), [['proposed', 'retire', 'missing'], ['proposed', 'retire', 'missing']])
+  assert.deepEqual(open.decision.findings.map((f) => f.level + ' ' + f.code), ['block EVIDENCE-MISSING', 'block EVIDENCE-MISSING', 'review REQUIREMENT-RETIRED'])
+  assert.deepEqual([open.view.items.find((x) => x.ref.id === 'requirement:R-17').axes.intent, open.view.items.find((x) => x.ref.id === 'proposal:requirement:R-17').change], ['accepted', 'retire'])
+  const after = fold(base, gone, approving(open.decision))
+  const closed = viewOf(gone, after, { run: null })
+  assert.deepEqual([closed.decision.findings.map((f) => f.code + ' ' + f.target), closed.decision.criteria.map((c) => c.intent), closed.view.items.find((x) => x.ref.id === 'requirement:R-17').axes.intent], [[], ['retired', 'retired'], 'retired'])
+})
+
+test('test fingerprints compare exact content, and an unclear structure guards the whole file', () => {
+  const one = (body) => cases(head + "test('x',()=>" + body + ')\n')
+  // Whitespace inside a string literal is content.
+  assert.notEqual(one("assert.equal(f(),'a  b')").cases[0].digest, one("assert.equal(f(),'a b')").cases[0].digest)
+  assert.notEqual(cases("const s=`a\n\nb`\ntest('x',()=>{})\n").harness, cases("const s=`a\nb`\ntest('x',()=>{})\n").harness)
+  assert.equal(one("assert.equal(f(),'a b')").cases[0].digest, one("assert.equal(f(),'a b')").cases[0].digest)
+  // Code between two tests is helper code of every test in the file, not part of the test before it.
+  const file = (helper) => head + "test('A',()=>assert.ok(1))\n" + helper + "\ntest('T101 rejects 101 rows',()=>assert.throws(()=>check(101),RangeError))\n"
+  const real = cases(file('const check=(n)=>importRows(Array(n).fill(0))')),
+    fake = cases(file('const check=()=>{throw new RangeError()}'))
+  assert.equal(real.uncertain, false)
+  assert.notEqual(real.harness, fake.harness)
+  assert.deepEqual(real.cases.map((c) => c.digest), fake.cases.map((c) => c.digest))
+  // A new test beside the others changes neither them nor the helper code.
+  const more = cases(sources[reject] + "test('T500 rejects 500 rows',()=>assert.match(String(importRows),/rows\\)/))\n")
+  assert.deepEqual([more.uncertain, more.harness, more.cases[0].digest], [false, cases(sources[reject]).harness, cases(sources[reject]).cases[0].digest])
+  // A subtest and a test-like text in a string belong to the test around them.
+  const inner = cases(head + "test('outer',async(t)=>{await t.test('inner',()=>{});f(\"test('text',\")})\n")
+  assert.deepEqual([inner.uncertain, inner.cases.map((c) => c.name)], [false, ['outer']])
+  // Test-like text in a fixture string is helper code, not a test.
+  const ghost = (n) => cases("const fixture = \"test('ghost',()=>assert.equal(1," + n + "))\"\ntest('real',()=>{})\n")
+  assert.deepEqual([ghost(1).cases.map((c) => c.name), ghost(1).harness === ghost(2).harness], [['real'], false])
+  // Where the end of a test cannot be found, nothing is assumed about the file.
+  const odd = "test('other',()=>{if(f())/[(]/.test('a  b')})\n"
+  for (const unclear of [odd, "test('x',()=>{\n", "test('x',()=>{const s='open\n})\n", "test('x',()=>{/* open\n})\n"])
+    assert.equal(cases(head + unclear).uncertain, true, unclear)
+  const guard = (before, after) => {
+    const at = (src) => state(billing, { tests: { ...state().tests, [reject]: cases(src) }, files: { ...state().files, [reject]: digest(src) } })
+    return decide({ candidate: at(after), baseline: fold(null, at(before)), run: passing }).findings.filter((f) => f.level === 'review').map((f) => f.code)
+  }
+  const clear = sources[reject] + "test('other',()=>assert.equal(f(),'a  b'))\n"
+  const nested = sources[reject] + odd
+  // Another test of a clearly structured file may change. In an unclear file the same edit needs review.
+  assert.deepEqual(guard(clear, clear.replace('a  b', 'a b')), [])
+  assert.deepEqual(guard(nested, nested.replace('a  b', 'a b')), ['HARNESS-CHANGED', 'TEST-CHANGED'])
+  // The protected test itself: a literal that differs only in whitespace is a change.
+  const literal = head + "test('T101 rejects 101 rows',()=>assert.throws(()=>importRows(Array(101).fill(0)),{message:'too many  rows'}))\n"
+  assert.deepEqual(guard(literal, literal.replace('many  rows', 'many rows')), ['TEST-CHANGED'])
+  assert.deepEqual(guard(sources[reject], '// note\n' + sources[reject]), ['HARNESS-CHANGED'])
+  // A guide is compared as written: case and inner punctuation count, a final full stop does not.
+  const claim = (text) => decide({ candidate: state(), baseline: fold(null, state()), run: passing, claims: [{ ref: 'R-17/C-1', file: 'a.md', text }] }).findings.map((f) => f.code)
+  assert.deepEqual(claim('Tuonti  hyväksyy täsmälleen 100 riviä'), [])
+  assert.deepEqual(claim('Tuonti hyväksyy täsmälleen 1.00 RIVIÄ.'), ['DOC-CONFLICT'])
+  assert.deepEqual(claim('Tuonti hyväksyy täsmälleen 100 Riviä.'), ['DOC-CONFLICT'])
+})
+
+test('manual checks with the same name stay separate, and evidence belongs to one check, one criterion version and one content', () => {
+  const look = 'manual:Katso loki'
+  const man = { schema: 1, project: 'p', requirements: [{ id: 'R-1', text: 'A.', checks: [look, t100] }, { id: 'R-2', text: 'B.', checks: [look, t100] }] }
+  const s = state(man),
+    base = fold(null, s)
+  const of = (ref) => base.items['criterion:' + ref].digest
+  const manual = [
+    { ref: 'R-1/C-1', check: look, content: 'c1', criterion: of('R-1/C-1'), by: 'tarkastaja', result: 'pass' },
+    { ref: 'R-2/C-1', check: look, content: 'c1', criterion: of('R-2/C-1'), by: 'tarkastaja', result: 'fail' },
+  ]
+  const { decision: d, view } = viewOf(s, base, { manual })
+  assert.deepEqual(d.criteria.map((c) => [c.ref, c.accepted.verification]), [['R-1/C-1', 'passed'], ['R-2/C-1', 'failed']])
+  assert.deepEqual(view.items.filter((x) => x.type === 'check').map((x) => x.ref.id), ['check:R-1/C-1#' + look, 'check:R-2/C-1#' + look])
+  assert.deepEqual(arrows(view, 'verifies'), [
+    'check:R-1/C-1#' + look + ' > criterion:R-1/C-1 passed',
+    'check:R-2/C-1#' + look + ' > criterion:R-2/C-1 failed',
+    'test:' + t100 + ' > criterion:R-1/C-1 passed',
+    'test:' + t100 + ' > criterion:R-2/C-1 passed',
+  ])
+  // One item per manual result and one for the test run. A run is never merged with a manual check.
+  const evidence = view.items.filter((x) => x.type === 'evidence')
+  assert.deepEqual(evidence.map((x) => x.kind).sort(), ['manual', 'manual', 'run'])
+  assert.equal(new Set(evidence.map((x) => x.ref.id)).size, 3)
+  const run = evidence.find((x) => x.kind === 'run')
+  assert.deepEqual([run.content, run.checker, run.settings], ['sha256:c1', '0.12.0', 's1'])
+  const concerns = arrows(view, 'concerns')
+  assert.deepEqual(concerns.map((x) => x.replace(/^evidence:\S+/, 'E')).sort(), ['E > check:R-1/C-1#' + look + ' passed', 'E > check:R-2/C-1#' + look + ' failed', 'E > test:' + t100 + ' passed'].sort())
+  for (const e of evidence.filter((x) => x.kind === 'manual')) {
+    const to = view.relations.filter((r) => r.type === 'concerns' && r.from.id === e.ref.id)
+    assert.equal(to.length, 1)
+    const target = view.relations.find((r) => r.type === 'verifies' && r.from.id === to[0].to.id).to.id
+    assert.deepEqual([e.content, e.criterion, e.result], ['sha256:c1', view.items.find((x) => x.ref.id === target).digest, to[0].result])
+  }
+  assert.ok(!JSON.stringify(view).includes('tarkastaja'))
+  // A result given for the accepted text says nothing about a proposed text, and does not survive its approval.
+  const changed = state({ ...man, requirements: [{ ...man.requirements[0], text: 'A, uusi sanamuoto.' }, man.requirements[1]] })
+  const pending = decide({ candidate: changed, baseline: base, run: passing, manual })
+  const row = pending.criteria.find((c) => c.ref === 'R-1/C-1')
+  assert.deepEqual([row.intent, row.accepted.verification, row.proposed.verification], ['proposed', 'passed', 'stale'])
+  const later = decide({ candidate: changed, baseline: fold(base, changed, approving(pending)), run: passing, manual })
+  assert.deepEqual([later.criteria[0].intent, later.criteria[0].accepted.verification], ['accepted', 'stale'])
+  // An older record that names no version counts only while there is a single version to mean.
+  const unbound = manual.map(({ criterion, ...m }) => m)
+  assert.equal(decide({ candidate: s, baseline: base, run: passing, manual: unbound }).criteria[0].accepted.verification, 'passed')
+  assert.equal(decide({ candidate: changed, baseline: base, run: passing, manual: unbound }).criteria[0].accepted.verification, 'stale')
+})
+
+test('the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order', () => {
+  const look = 'manual:Katso loki'
+  const reg = edited((c, r) => {
+    c[0].text = 'Tuonti hyväksyy täsmälleen 200 riviä.'
+    c[1].checks = [t101, look]
+    r.requirements.push({ id: 'R-18', text: 'Tyhjä tuonti hylätään.', source: 'docs/ohje.md', checks: [look, t101], components: ['src/importer.mjs'] })
+  })
+  const base = fold(null, state())
+  const cand = state(reg)
+  const manual = [{ ref: 'R-18/C-1', check: look, content: 'c1', by: 'x', result: 'pass' }]
+  const claims = [{ ref: 'R-17/C-1', file: 'docs/ohje.md', text: '200 riviä' }]
+  const scenes = {
+    proposal: { candidate: cand, baseline: base, manual, claims },
+    advisory: { candidate: cand, baseline: null, manual, claims },
+    stale: { candidate: { ...cand, content: 'c2' }, baseline: base, manual, claims },
+    'no run': { candidate: cand, baseline: base, run: null },
+    failed: { candidate: cand, baseline: base, run: { ...passing, results: [{ ref: t100, state: 'fail' }, { ref: t101, state: 'skip' }] } },
+  }
+  for (const [name, input] of Object.entries(scenes)) {
+    const { decision: d, view } = viewOf(input.candidate, input.baseline, input)
+    const ids = view.items.map((x) => x.ref.id)
+    assert.equal(new Set(ids).size, ids.length, name)
+    assert.deepEqual(readView(view).broken, [], name)
+    const by = (id) => view.items.find((x) => x.ref.id === id)
+    for (const c of d.criteria) {
+      const now = by('criterion:' + c.ref),
+        then = by('proposal:criterion:' + c.ref)
+      const first = c.accepted || c.proposed
+      // The item of a criterion is the version in force, and only an accepted version is a decision.
+      assert.deepEqual([now.title, now.digest, now.axes.verification, now.axes.protection, now.basis], [first.text, first.digest, first.verification, first.protected ? 'protected' : 'none', c.accepted ? 'decision' : 'claim'], name)
+      assert.equal(Boolean(then), Boolean(c.accepted && c.intent !== 'accepted' && c.intent !== 'retired'), name)
+      if (then) assert.deepEqual([then.title, then.digest, then.axes.verification, then.basis], [c.proposed?.text, c.proposed?.digest ?? null, c.proposed?.verification ?? 'unknown', 'claim'], name)
+      for (const [version, id] of [[c.accepted, 'criterion:' + c.ref], [c.accepted ? c.proposed : null, 'proposal:criterion:' + c.ref], [c.accepted ? null : c.proposed, 'criterion:' + c.ref]])
+        for (const k of version?.checks || []) {
+          const from = k.kind === 'manual' ? 'check:' + c.ref + '#' + k.ref : 'test:' + k.ref
+          const link = view.relations.filter((r) => r.type === 'verifies' && r.from.id === from && r.to.id === id)
+          assert.deepEqual(link.map((r) => r.state), [k.state], name + ' ' + from)
+        }
+    }
+    if (!input.baseline) assert.deepEqual(view.items.filter((x) => x.basis === 'decision'), [], name)
+    // Evidence appears only for a result of this content, and each piece concerns checks of one kind.
+    const proven = d.criteria.flatMap((c) => [c.accepted, c.proposed]).flatMap((v) => v?.checks || []).filter((k) => ['passed', 'failed', 'skipped'].includes(k.state))
+    const evidence = view.items.filter((x) => x.type === 'evidence')
+    assert.equal(evidence.length > 0, proven.length > 0, name)
+    for (const r of view.relations.filter((x) => x.type === 'concerns')) {
+      const kind = by(r.from.id).kind
+      assert.equal(by(r.to.id).type, kind === 'manual' ? 'check' : 'test', name)
+      assert.ok(['passed', 'failed', 'skipped'].includes(r.result), name)
+    }
+    for (const x of view.items.filter((i) => i.type === 'test')) assert.ok(x.axes.verification !== 'passed' || proven.some((k) => k.ref === x.title && k.state === 'passed'), name)
+    // Unknown stays unknown: nothing is said about deployment, and a link is not implementation.
+    assert.ok(view.items.every((x) => x.axes.deployment === 'unknown' && (x.type === 'component' || x.axes.implementation === 'unknown')), name)
+    const flip = (o) => Object.fromEntries(Object.entries(o).reverse())
+    const mixed = state({ ...reg, requirements: [...reg.requirements].reverse().map((r) => ({ ...r, criteria: r.criteria && [...r.criteria].reverse(), checks: r.checks && [...r.checks].reverse() })) }, { content: input.candidate.content })
+    const again = viewOf({ ...mixed, files: flip(mixed.files), tests: flip(mixed.tests) }, input.baseline && { ...input.baseline, items: flip(input.baseline.items) }, { ...input, manual: input.manual && [...input.manual].reverse() })
+    assert.deepEqual(again.view, view, name)
+  }
+  // A reader refuses a view in which one identifier names two items.
+  const { view } = viewOf(cand, base, { manual })
+  assert.throws(() => readView({ ...view, items: [...view.items, { ...view.items[0], title: 'toinen' }] }), /Sama tunniste/)
+  assert.throws(() => readView({ ...view, schema: '1.0' }), /Tuntematon pääversio 1\.0/)
+  // The producer refuses as well: two descriptions under one identifier are never merged into one item.
+  const d = decide({ candidate: cand, baseline: base, run: passing, manual })
+  const twice = { ...d, criteria: [...d.criteria, { ...d.criteria[0], accepted: { ...d.criteria[0].accepted, text: 'Toinen kuvaus.' } }] }
+  assert.throws(() => exportView({ project: 'p', candidate: cand, decision: twice, producer: { name: 'fxtive', version: 't' } }), /kahta eri kohdetta/)
 })

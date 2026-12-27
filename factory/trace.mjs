@@ -113,14 +113,122 @@ export function nextId(ids) {
   const max = Math.max(0, ...known.filter((id) => id.startsWith(prefix + '-')).map((id) => Number(id.match(/\d+$/)[0])))
   return prefix + '-' + (max + 1)
 }
-// Structural picture of a node:test file. Approximate by design: it finds literal test names,
-// what each test asserts and whether it is skipped. It does not judge what a test means.
+// One pass over a source file: which positions are code and where each bracket closes. Strings,
+// template literals, comments and regular expressions are skipped as written. Returns null when
+// the structure cannot be followed with certainty.
+function lex(src) {
+  const code = new Uint8Array(src.length),
+    pair = new Map(),
+    stack = []
+  let prev = ''
+  const template = (i) => {
+    for (; i < src.length; i++) {
+      if (src[i] === '\\') i++
+      else if (src[i] === '`') return i + 1
+      else if (src[i] === '$' && src[i + 1] === '{') {
+        stack.push({ want: 'T' })
+        return i + 2
+      }
+    }
+    return -1
+  }
+  for (let i = 0; i < src.length; ) {
+    const ch = src[i],
+      two = src.slice(i, i + 2)
+    if (two === '//') {
+      const end = src.indexOf('\n', i)
+      i = end < 0 ? src.length : end + 1
+      continue
+    }
+    if (two === '/*') {
+      const end = src.indexOf('*/', i + 2)
+      if (end < 0) return null
+      i = end + 2
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      let j = i + 1
+      for (; j < src.length && src[j] !== ch; j++) {
+        if (src[j] === '\n') return null
+        if (src[j] === '\\') j++
+      }
+      if (j >= src.length) return null
+      i = j + 1
+      prev = ch
+      continue
+    }
+    if (ch === '`') {
+      i = template(i + 1)
+      if (i < 0) return null
+      prev = src[i - 1]
+      continue
+    }
+    if (ch === '/') {
+      // After a value a slash divides. Elsewhere it opens a regular expression, which ends on its own line.
+      const word = /(?:^|[^\w$.])(?:return|typeof|case|of|in|void|delete|throw|yield|await|else|do)\s*$/.test(src.slice(Math.max(0, i - 16), i))
+      if (/[\w$)\]}'"`]/.test(prev) && !word) {
+        i++
+        prev = '='
+        continue
+      }
+      let j = i + 1,
+        set = false
+      for (; j < src.length && (set || src[j] !== '/'); j++) {
+        if (src[j] === '\n') return null
+        if (src[j] === '\\') j++
+        else if (src[j] === '[') set = true
+        else if (src[j] === ']') set = false
+      }
+      if (j >= src.length) return null
+      i = j + 1
+      while (/[a-z]/.test(src[i] || '')) i++
+      prev = ')'
+      continue
+    }
+    if ('([{'.includes(ch)) stack.push({ want: { '(': ')', '[': ']', '{': '}' }[ch], at: i })
+    else if (')]}'.includes(ch)) {
+      const top = stack.pop()
+      if (ch === '}' && top?.want === 'T') {
+        i = template(i + 1)
+        if (i < 0) return null
+        prev = src[i - 1]
+        continue
+      }
+      if (top?.want !== ch) return null
+      pair.set(top.at, i)
+    }
+    code[i] = 1
+    if (!/\s/.test(ch)) prev = ch
+    i++
+  }
+  return stack.length ? null : { code, pair }
+}
+// Structural picture of a node:test file: literal test names, what each test asserts and whether it
+// is skipped. Content is compared exactly as written, so a reformatted test counts as changed.
+// Everything outside the tests is helper code of every test in the file. When the structure of the
+// file cannot be followed, `uncertain` is set and the caller guards the whole file. Meaning is never judged.
 export function cases(source) {
   const re = /\b(?:test|it)(\.skip|\.todo)?\s*\(\s*(['"`])((?:\\.|(?!\2)[^\\\n])*)\2/g
-  const found = [...source.matchAll(re)].filter((m) => !m[3].includes('${'))
-  const squeeze = (s) => s.replace(/\s+/g, ' ').trim()
+  const all = [...source.matchAll(re)].filter((m) => !m[3].includes('${'))
+  const seen = lex(source)
+  const uncertain = !seen
+  // Text that looks like a test inside a string or a comment is not one. A match inside an
+  // earlier test is a subtest and belongs to that test.
+  const found = [],
+    ends = []
+  for (const m of all) {
+    if (uncertain || !seen.code[m.index] || m.index < (ends.at(-1) ?? 0)) continue
+    found.push(m)
+    ends.push(seen.pair.get(source.indexOf('(', m.index)) + 1)
+  }
+  // Without a known structure nothing is left out: every name that looks like a test is listed.
+  if (uncertain) found.push(...all)
+  const outside = [source.slice(0, found[0]?.index ?? source.length)]
   const list = found.map((m, i) => {
-    const body = source.slice(m.index, found[i + 1]?.index ?? source.length)
+    const next = found[i + 1]?.index ?? source.length
+    const body = source.slice(m.index, uncertain ? next : ends[i])
+    // Blank space between two statements is the only text left out of the helper code.
+    if (!uncertain && !/^[\s;]*$/.test(source.slice(ends[i], next))) outside.push(source.slice(ends[i], next))
     const asserts = {}
     for (const [, a, b] of body.matchAll(/\b(?:assert|expect)(?:\.(\w+))?(?:\.(\w+))?\s*\(/g)) {
       const kind = b || a || 'ok'
@@ -128,12 +236,12 @@ export function cases(source) {
     }
     return {
       name: m[3],
-      digest: digest(squeeze(body)),
+      digest: uncertain ? null : digest(body),
       asserts,
       skip: Boolean(m[1]) || /\b(?:skip|todo)\s*:\s*(?!false)/.test(body.slice(0, 300)) || /\.\s*skip\s*\(/.test(body),
     }
   })
-  return { prelude: digest(squeeze(source.slice(0, found[0]?.index ?? source.length))), cases: list }
+  return { uncertain, harness: uncertain ? null : digest(outside), cases: list }
 }
 // Relative imports of a file as candidate project paths.
 export function imports(name, text) {
@@ -171,16 +279,19 @@ export function items(state, also = []) {
     const c = check(ref)
     const hit = (tests[c.file]?.cases || []).filter((x) => x.name === c.name)
     out['test:' + ref] =
-      hit.length === 1
+      hit.length === 1 && !tests[c.file].uncertain
         ? { digest: hit[0].digest, asserts: hit[0].asserts, skip: hit[0].skip, found: true }
-        : // A test the scanner cannot see is guarded by its whole file.
-          { digest: files[c.file] || null, asserts: {}, skip: false, found: false, file: Boolean(files[c.file]) }
-    out['harness:' + c.file] = { digest: tests[c.file]?.prelude || files[c.file] || null }
+        : // A test the scanner cannot see or cannot delimit is guarded by its whole file.
+          { digest: files[c.file] || null, asserts: hit[0]?.asserts || {}, skip: hit.length === 1 && hit[0].skip, found: hit.length === 1, whole: true }
+    out['harness:' + c.file] = { digest: tests[c.file]?.harness || files[c.file] || null }
   }
   for (const r of reg.requirements) {
     out['requirement:' + r.id] = {
       digest: digest([r.text, r.source, r.supersedes, r.retired, r.refs]),
       text: r.text,
+      source: r.source,
+      supersedes: r.supersedes,
+      refs: r.refs,
       retired: r.retired,
     }
     const linked = profile.requirements?.[r.id] || []
@@ -212,7 +323,7 @@ export function items(state, also = []) {
     const kind = kindOf(key)
     if (kind === 'test') testItem(nameOf(key))
     else if (kind === 'data' || kind === 'harness')
-      out[key] = { digest: (kind === 'harness' && tests[nameOf(key)]?.prelude) || files[nameOf(key)] || null }
+      out[key] = { digest: (kind === 'harness' && tests[nameOf(key)]?.harness) || files[nameOf(key)] || null }
   }
   for (const name of reg.locked) out['locked:' + name] = { digest: files[name] || null }
   for (const key of also)
@@ -234,6 +345,8 @@ const guardedBy = (all) =>
       .filter(([key, v]) => v.guards && !all['requirement:' + nameOf(key).split('/')[0]]?.retired)
       .flatMap(([, v]) => v.guards),
   )
+// The version of a criterion or requirement that is in force: the accepted one, or a draft itself.
+export const inForce = (row) => row.accepted || row.proposed
 export const guardsOf = (base) => Object.keys(base?.items || {}).filter((k) => guardKinds.includes(kindOf(k)))
 const levels = ['block', 'review', 'warn', 'info']
 const worst = ['failed', 'invalid', 'skipped', 'missing', 'stale', 'passed']
@@ -255,10 +368,11 @@ export function decide(input) {
   const results = new Map()
   for (const r of run?.results || []) results.set(r.ref, [...(results.get(r.ref) || []), r.state])
   const current = run && run.content === candidate.content && run.checker === String(candidate.checker) && run.settings === candidate.settings
-  const proof = (ref, k) => {
+  // `single` is the version an older manual record without a named version can only mean.
+  const proof = (ref, k, version, single) => {
     if (k.kind === 'manual') {
       const mine = manual.filter((m) => m.ref === ref && m.check === k.ref)
-      const now = mine.filter((m) => m.content === candidate.content)
+      const now = mine.filter((m) => m.content === candidate.content && (m.criterion ?? single) === version)
       if (!mine.length) return { state: 'missing' }
       if (!now.length) return { state: 'stale' }
       const last = now.at(-1)
@@ -275,64 +389,126 @@ export function decide(input) {
   }
   const tomb = new Set(baseline?.tombstones || [])
   const known = new Set(reg.requirements.map((r) => r.id))
-  const criteria = []
+  const guarded = guardedBy(base || {})
+  const differs = (key) => guarded.has(key) && base[key] && cand[key] && base[key].digest !== cand[key].digest && !approved(key, base[key].digest, cand[key].digest)
+  // One version of a criterion with its own links and its own evidence. `accepted` versions come
+  // from the trusted baseline, never from the register file.
+  const version = (ref, v, accepted, single, retired) => {
+    const checks = v.checks.map(check).filter(Boolean).map((k) => {
+      const exists = k.kind === 'test' && (candidate.tests?.[k.file]?.cases || []).some((x) => x.name === k.name)
+      const p = proof(ref, k, v.digest, single)
+      // A valid current run that executed the test proves it exists even when the scanner cannot see it.
+      const seen = exists || (k.kind === 'test' && ['passed', 'failed', 'skipped'].includes(p.state))
+      // Shown only while the probed test and the broken file are what they were in the probe.
+      const probe = probes.findLast((x) => x.check === k.ref && x.test === cand['test:' + k.ref]?.digest && x.source === candidate.files[x.file])
+      return {
+        kind: k.kind,
+        ref: k.ref,
+        exists: k.kind === 'manual' ? null : seen,
+        adequacy: probe?.state || 'unknown',
+        ...(k.kind === 'test' ? { digest: cand['test:' + k.ref]?.digest ?? null } : {}),
+        // The result is of a protected test that is no longer the accepted one.
+        ...(accepted && k.kind === 'test' && (differs('test:' + k.ref) || differs('harness:' + k.file)) ? { altered: true } : {}),
+        ...p,
+      }
+    })
+    return {
+      text: v.text,
+      digest: v.digest,
+      ...(accepted ? { version: v.version || 1 } : {}),
+      protected: Boolean(v.protected),
+      checks,
+      components: v.components,
+      verification: retired ? 'retired' : !checks.length ? 'unlinked' : worst.find((s) => checks.some((k) => k.state === s)),
+    }
+  }
+  // 'accepted' | 'approved' | 'proposed' for a difference from the baseline, by its exact approval.
+  const pending = (key, from, to) => (approved(key, from, to) ? 'approved' : 'proposed')
+  const requirements = []
+  for (const id of [...new Set([...known, ...Object.keys(base || {}).filter((k) => kindOf(k) === 'requirement').map(nameOf)])].sort(cmp)) {
+    const key = 'requirement:' + id,
+      b = base?.[key],
+      c = known.has(id) ? cand[key] : undefined
+    // A field that an older baseline did not record is unknown, not empty.
+    const view = (x, accepted) => ({ text: x.text, source: x.source ?? null, supersedes: x.supersedes ?? null, refs: x.refs ?? null, retired: x.retired || '', digest: x.digest, ...(accepted ? { version: x.version || 1 } : {}) })
+    const change = !b || b.retired ? null : !c ? 'remove' : b.digest === c.digest ? null : c.retired ? 'retire' : 'edit'
+    requirements.push({
+      id,
+      intent: !b ? (c.retired ? 'retired' : 'draft') : b.retired ? 'retired' : change ? pending(key, b.digest, c?.digest ?? null) : 'accepted',
+      change,
+      accepted: b ? view(b, true) : null,
+      proposed: c && (!b || b.digest !== c.digest) ? view(c) : null,
+    })
+  }
   for (const r of reg.requirements) {
-    if (tomb.has(r.id))
+    // A retired requirement keeps its entry and its number. Only a removed one frees nothing.
+    if (tomb.has(r.id) && !base?.['requirement:' + r.id])
       say('block', 'ID-REUSED', r.id, 'Tunniste on jo käytetty poistetulla vaatimuksella.', 'Anna uusi tunniste.')
     for (const id of r.supersedes)
       if (!known.has(id) && !tomb.has(id))
         say('block', 'BROKEN-REF', r.id, 'Korvattavaa vaatimusta ei löydy: ' + id, 'Korjaa viite.')
-    for (const c of r.criteria) {
-      const key = 'criterion:' + c.ref,
-        was = base?.[key]
-      const same = was && was.digest === cand[key].digest
-      const intent = r.retired ? 'retired' : !was ? 'draft' : same ? 'accepted' : approved(key, was.digest, cand[key].digest) ? 'approved' : 'proposed'
-      const checks = c.checks.map((k) => {
-        const exists = k.kind === 'test' && (candidate.tests?.[k.file]?.cases || []).some((x) => x.name === k.name)
-        const p = proof(c.ref, k)
-        // A valid current run that executed the test proves it exists even when the scanner cannot see it.
-        const seen = exists || (k.kind === 'test' && ['passed', 'failed', 'skipped'].includes(p.state))
-        // Shown only while the probed test and the broken file are what they were in the probe.
-        const probe = probes.findLast((x) => x.check === k.ref && x.test === cand['test:' + k.ref]?.digest && x.source === candidate.files[x.file])
-        return { kind: k.kind, ref: k.ref, exists: k.kind === 'manual' ? null : seen, adequacy: probe?.state || 'unknown', ...p }
-      })
-      for (const k of checks)
-        if (k.adequacy === 'survived')
-          say('warn', 'TEST-INSENSITIVE', c.ref, 'Testi meni läpi tarkoituksella rikotulla toteutuksella: ' + k.ref, 'Tarkenna testiä.')
-      for (const k of checks)
+  }
+  const declared = new Map(reg.requirements.flatMap((r) => r.criteria.map((c) => [c.ref, { r, c }])))
+  const criteria = []
+  for (const ref of [...new Set([...declared.keys(), ...Object.keys(base || {}).filter((k) => kindOf(k) === 'criterion').map(nameOf)])].sort(cmp)) {
+    const key = 'criterion:' + ref,
+      rid = ref.split('/')[0],
+      was = base?.[key],
+      { r, c } = declared.get(ref) || {}
+    const breq = base?.['requirement:' + rid],
+      creq = r && cand['requirement:' + rid]
+    const mine = c && { text: c.text, digest: cand[key].digest, protected: c.protected, checks: c.checks.map((k) => k.ref), components: c.components }
+    // Retirement is in force only once the baseline says so. Until then it is a proposal.
+    const retired = was ? Boolean(breq?.retired) : Boolean(r.retired)
+    const change = !was || retired ? null : !c ? 'remove' : was.digest !== mine.digest ? 'edit' : r.retired && breq && breq.digest !== creq.digest ? 'retire' : null
+    const intent = retired
+      ? 'retired'
+      : !was
+        ? 'draft'
+        : change === 'retire'
+          ? pending('requirement:' + rid, breq.digest, creq.digest)
+          : change
+            ? pending(key, was.digest, mine?.digest ?? null)
+            : 'accepted'
+    const both = Boolean(was && c && was.digest !== mine.digest)
+    const row = {
+      ref,
+      requirement: rid,
+      intent,
+      change,
+      accepted: was ? version(ref, was, true, both ? undefined : was.digest, retired) : null,
+      proposed: !was || both ? version(ref, mine, false, both ? undefined : mine.digest, retired) : null,
+    }
+    criteria.push(row)
+    const force = row.accepted || row.proposed
+    for (const k of force.checks)
+      if (k.adequacy === 'survived')
+        say('warn', 'TEST-INSENSITIVE', ref, 'Testi meni läpi tarkoituksella rikotulla toteutuksella: ' + k.ref, 'Tarkenna testiä.')
+    // Broken links are defects of the register as it is written now.
+    if (c) {
+      for (const k of (row.proposed || row.accepted).checks)
         if (k.exists === false)
-          say('block', 'BROKEN-REF', c.ref, 'Linkitettyä testiä ei löydy: ' + k.ref, 'Korjaa linkki tai palauta testi.')
+          say('block', 'BROKEN-REF', ref, 'Linkitettyä testiä ei löydy: ' + k.ref, 'Korjaa linkki tai palauta testi.')
       for (const name of c.components)
         if (!Object.hasOwn(candidate.files, name))
-          say('block', 'BROKEN-REF', c.ref, 'Linkitettyä komponenttia ei löydy: ' + name, 'Korjaa linkki.')
-      const state = !checks.length ? 'unlinked' : worst.find((s) => checks.some((k) => k.state === s))
-      criteria.push({
-        ref: c.ref,
-        requirement: r.id,
-        text: c.text,
-        accepted: was && !same ? was.text : undefined,
-        intent,
-        version: was?.version || 0,
-        protected: c.protected,
-        verification: r.retired ? 'retired' : state,
-        checks,
-        components: c.components,
-      })
-      if (r.retired || (scope && !scope.includes(c.ref))) continue
-      // Only accepted behaviour can block. A draft is shown but does not stop unrelated work.
-      const level = was ? 'block' : 'warn'
-      const first = checks.find((k) => k.state === state)
-      const why = {
-        unlinked: ['NO-CHECK', 'Kriteerillä ei ole testiä eikä käsin tehtävää tarkistusta.', '/req link ' + c.ref + ' TIEDOSTO#TESTI'],
-        failed: ['EVIDENCE-FAILED', 'Tarkistus epäonnistui: ' + first?.ref, 'Korjaa toteutus ja aja /verify.'],
-        invalid: ['EVIDENCE-INVALID', 'Ajon tulos ei kelpaa näytöksi: ' + first?.ref, 'Aja /verify uudelleen.'],
-        skipped: ['EVIDENCE-SKIPPED', 'Testi ohitettiin: ' + first?.ref, 'Poista ohitus ja aja /verify.'],
-        missing: ['EVIDENCE-MISSING', 'Tarkistusta ei ole ajettu: ' + first?.ref, first?.kind === 'manual' ? '/req manual ' + c.ref + ' pass|fail' : 'Lisää testi profiiliin ja aja /verify.'],
-        stale: ['EVIDENCE-STALE', 'Näyttö koskee vanhaa sisältöä: ' + first?.ref, first?.kind === 'manual' ? '/req manual ' + c.ref + ' pass|fail' : 'Aja /verify.'],
-      }[state]
-      if (why) say(level, why[0], c.ref, why[1], why[2])
-      if (!was) say('warn', 'DRAFT', c.ref, 'Luonnos odottaa hyväksyntää.', '/req accept ' + r.id, { key, from: null, to: cand[key].digest })
+          say('block', 'BROKEN-REF', ref, 'Linkitettyä komponenttia ei löydy: ' + name, 'Korjaa linkki.')
     }
+    if (retired || (scope && !scope.includes(ref))) continue
+    // Only accepted behaviour can block, and it is judged by its own accepted checks.
+    // A draft is shown but does not stop unrelated work.
+    const level = was ? 'block' : 'warn'
+    const state = force.verification
+    const first = force.checks.find((k) => k.state === state)
+    const why = {
+      unlinked: ['NO-CHECK', 'Kriteerillä ei ole testiä eikä käsin tehtävää tarkistusta.', '/req link ' + ref + ' TIEDOSTO#TESTI'],
+      failed: ['EVIDENCE-FAILED', 'Tarkistus epäonnistui: ' + first?.ref, 'Korjaa toteutus ja aja /verify.'],
+      invalid: ['EVIDENCE-INVALID', 'Ajon tulos ei kelpaa näytöksi: ' + first?.ref, 'Aja /verify uudelleen.'],
+      skipped: ['EVIDENCE-SKIPPED', 'Testi ohitettiin: ' + first?.ref, 'Poista ohitus ja aja /verify.'],
+      missing: ['EVIDENCE-MISSING', 'Tarkistusta ei ole ajettu: ' + first?.ref, first?.kind === 'manual' ? '/req manual ' + ref + ' pass|fail' : 'Lisää testi profiiliin ja aja /verify.'],
+      stale: ['EVIDENCE-STALE', 'Näyttö koskee vanhaa sisältöä: ' + first?.ref, first?.kind === 'manual' ? '/req manual ' + ref + ' pass|fail' : 'Aja /verify.'],
+    }[state]
+    if (why) say(level, why[0], ref, why[1], why[2])
+    if (!was) say('warn', 'DRAFT', ref, 'Luonnos odottaa hyväksyntää.', '/req accept ' + rid, { key, from: null, to: mine.digest })
   }
   if (!base)
     say('review', 'NO-BASELINE', registerName, 'Luotettua lähtötasoa ei ole vahvistettu. Valvonta on vain neuvoa antava.', '/req baseline')
@@ -344,7 +520,6 @@ export function decide(input) {
       if (!approved(key, from, to)) say(level, code, nameOf(key) || key, message, next || '/req approve SYY', { key, from, to })
     }
     // Tests, their helpers and data are guarded only for a protected criterion of the baseline.
-    const guarded = guardedBy(base)
     for (const key of [...new Set([...Object.keys(base), ...Object.keys(cand)])].sort(cmp)) {
       const b = base[key],
         c = cand[key],
@@ -389,8 +564,9 @@ export function decide(input) {
     }
   }
   // A marked sentence in a guide is a claim by that source. It never changes the requirement.
-  const effective = new Map(criteria.map((c) => [c.ref, c.accepted || c.text]))
-  const plain = (s) => s.toLowerCase().replace(/[\s.,;:!?"'`*_]+/g, ' ').trim()
+  const effective = new Map(criteria.map((c) => [c.ref, (c.accepted || c.proposed).text]))
+  // Compared as written. Only the spacing between words and a final full stop are left out.
+  const plain = (s) => s.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')
   for (const claim of [...claims].sort((a, b) => cmp(a.file + a.ref + a.text, b.file + b.ref + b.text))) {
     if (scope && !scope.includes(claim.ref)) continue
     const want = effective.get(claim.ref)
@@ -410,7 +586,7 @@ export function decide(input) {
   findings.sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level) || cmp(a.code, b.code) || cmp(a.target, b.target) || cmp(a.message, b.message))
   const decision = findings.some((f) => f.level === 'block') ? 'block' : findings.some((f) => f.level === 'review') ? 'review' : findings.some((f) => f.level === 'warn') ? 'warn' : 'pass'
   return {
-    schema: 1,
+    schema: 2,
     decision,
     exit: { block: 2, review: 3, warn: 0, pass: 0 }[decision],
     trust: base ? 'baseline' : 'advisory',
@@ -418,6 +594,7 @@ export function decide(input) {
     next: findings[0]?.next || '',
     findings,
     criteria,
+    requirements,
     unmapped: { tests: loose, requirements: old },
     // What this check cannot see, said every time.
     unknown: [
@@ -570,21 +747,24 @@ export function brief({ refs, decision, register: reg, baseline, max = 6000 }) {
     extra = []
   const base = baseline?.items || {}
   const picked = decision.criteria.filter((c) => refs.includes(c.ref) || refs.includes(c.requirement))
+  const waiting = (c) => (c.proposed ? c.proposed.text : c.change === 'remove' ? 'removal' : 'retirement')
   for (const c of picked) {
     const r = reg.requirements.find((x) => x.id === c.requirement)
-    must.push(c.ref + (c.protected ? ' [protected]' : '') + ' · ' + (c.accepted || c.text))
-    if (c.accepted) must.push('  Proposed, not in force: ' + c.text)
-    for (const k of c.checks) must.push('  Required check: ' + k.ref + ' (' + k.state + ')')
+    // A worker is bound by the version in force, with its protection and its checks.
+    const v = inForce(c)
+    must.push(c.ref + (v.protected ? ' [protected]' : '') + ' · ' + v.text)
+    if (c.accepted && c.change) must.push('  Proposed, not in force: ' + waiting(c))
+    for (const k of v.checks) must.push('  Required check: ' + k.ref + ' (' + k.state + ')')
     const guards = base['criterion:' + c.ref]?.guards || []
     if (guards.length) must.push('  Do not change without separate approval: ' + guards.map(nameOf).join(', '))
     for (const x of r?.refs || []) must.push('  ' + x.type + ': ' + x.ref + (x.note ? ' · ' + x.note : ''))
     for (const f of decision.findings.filter((x) => x.target === c.ref && x.level !== 'info'))
       must.push('  Open: ' + f.code + ' · ' + f.message)
-    if (c.components.length) extra.push(c.ref + ' components: ' + c.components.join(', '))
+    if (v.components.length) extra.push(c.ref + ' components: ' + v.components.join(', '))
   }
   if (reg.locked.length) must.push('Locked files, never change: ' + reg.locked.join(', '))
   for (const c of decision.criteria.filter((x) => !picked.includes(x) && picked.some((p) => p.requirement === x.requirement)))
-    extra.push('Related ' + c.ref + ' · ' + (c.accepted || c.text))
+    extra.push('Related ' + c.ref + ' · ' + inForce(c).text)
   const size = (rows) => Buffer.byteLength(rows.join('\n'))
   const rows = [...must]
   let dropped = 0
@@ -599,78 +779,117 @@ export function brief({ refs, decision, register: reg, baseline, max = 6000 }) {
     missing: refs.filter((r) => !picked.some((c) => c.ref === r || c.requirement === r)),
   }
 }
-// Read-only projection for other tools. See contract/README.md. Contains no source code, logs,
-// secrets or machine paths. Wall-clock time is kept outside the comparable content.
-export const contract = { name: 'fxtive-trace', major: 1, minor: 0 }
-export function exportView({ project, candidate, decision, baseline, producer, legacy = [] }) {
+// Read-only projection of a decision for other tools. See contract/README.md. Contains no source
+// code, logs, secrets, names or machine paths. Wall-clock time is kept outside the comparable content.
+// An item of a requirement or criterion is the version in force. A pending change is a separate
+// `proposal` item, and every link hangs on the version it belongs to.
+export const contract = { name: 'fxtive-trace', major: 2, minor: 0 }
+export function exportView({ project, candidate, decision, producer, legacy = [] }) {
   const source = 'workdir'
   const ref = (id) => ({ project, source, id })
-  const list = [],
-    relations = []
-  const rel = (type, from, to, origin, basis, at) =>
-    relations.push({ type, from: ref(from), to: ref(to), origin, basis, ...(at ? { at } : {}) })
-  const cand = items(candidate, guardsOf(baseline))
+  const list = new Map(),
+    relations = new Map()
+  const rel = (type, from, to, origin, basis, more) => {
+    const x = { type, from: ref(from), to: ref(to), origin, basis, ...more }
+    relations.set(JSON.stringify(x), x)
+  }
+  // One identifier names one thing. Two descriptions under one identifier are an error, never a merge.
   const add = (type, id, more) => {
-    if (!list.some((x) => x.ref.id === id)) list.push({ ref: ref(id), type, ...more })
+    const item = { ref: ref(id), type, ...more }
+    if (list.has(id) && JSON.stringify(list.get(id)) !== JSON.stringify(item)) throw Error('Sama tunniste kuvaisi kahta eri kohdetta: ' + id)
+    list.set(id, item)
   }
   const axes = (a) => ({ intent: 'unknown', implementation: 'unknown', verification: 'unknown', protection: 'unknown', deployment: 'unknown', ...a })
-  for (const r of candidate.register.requirements) {
+  const file = (type, name, more) => add(type, type + ':' + name, { title: name, digest: candidate.files[name] || null, basis: 'observation', axes: axes(more) })
+  const content = 'sha256:' + decision.content
+  const proven = (k) => ['passed', 'failed', 'skipped'].includes(k.state)
+  const intentOf = (row) => (row.accepted ? (row.intent === 'retired' ? 'retired' : 'accepted') : row.intent)
+  const head = (row, v) => ({ title: v.text, digest: v.digest, ...(v.version ? { version: v.version } : {}), basis: row.accepted ? 'decision' : 'claim' })
+  for (const r of decision.requirements) {
     const key = 'requirement:' + r.id
-    const state = r.retired ? 'retired' : baseline?.items[key] ? (baseline.items[key].digest === cand[key].digest ? 'accepted' : 'proposed') : 'draft'
-    add('requirement', key, { title: r.text, digest: cand[key].digest, basis: state === 'accepted' ? 'decision' : 'claim', axes: axes({ intent: state }) })
-    for (const id of r.supersedes) rel('supersedes', key, 'requirement:' + id, 'register', 'claim')
-    if (r.source) {
-      add('document', 'document:' + r.source, { title: r.source, digest: candidate.files[r.source] || null, basis: 'observation', axes: axes({}) })
-      rel('describes', 'document:' + r.source, key, 'register', 'claim')
+    const links = (id, v, origin) => {
+      for (const old of v.supersedes || []) rel('supersedes', id, 'requirement:' + old, origin, 'claim')
+      if (v.source) {
+        file('document', v.source, {})
+        rel('describes', 'document:' + v.source, id, origin, 'claim')
+      }
+    }
+    add('requirement', key, { ...head(r, inForce(r)), axes: axes({ intent: intentOf(r) }) })
+    links(key, inForce(r), r.accepted ? 'baseline' : 'register')
+    if (r.accepted && r.change) {
+      add('proposal', 'proposal:' + key, { ...(r.proposed ? { title: r.proposed.text } : {}), digest: r.proposed?.digest ?? null, change: r.change, ...(r.proposed?.retired ? { note: r.proposed.retired } : {}), basis: 'claim', axes: axes({ intent: r.intent }) })
+      rel('proposes', 'proposal:' + key, key, 'register', 'claim')
+      if (r.proposed) links('proposal:' + key, r.proposed, 'register')
     }
   }
   for (const c of decision.criteria) {
     const key = 'criterion:' + c.ref
-    add('criterion', key, {
-      title: c.accepted || c.text,
-      digest: cand[key].digest,
-      version: c.version,
-      basis: ['accepted', 'approved'].includes(c.intent) ? 'decision' : 'claim',
-      axes: axes({ intent: c.intent, verification: c.verification, protection: c.protected ? 'protected' : 'none' }),
-    })
-    rel('contains', 'requirement:' + c.requirement, key, 'register', 'claim')
-    for (const name of c.components) {
-      add('component', 'component:' + name, { title: name, digest: candidate.files[name] || null, basis: 'observation', axes: axes({ implementation: candidate.files[name] ? 'present' : 'unknown' }) })
-      // A link says someone claims the component implements the criterion. It proves nothing.
-      rel('implements', 'component:' + name, key, 'register', 'claim')
-    }
-    for (const k of c.checks) {
-      const id = (k.kind === 'manual' ? 'check:' : 'test:') + k.ref
-      add('test', id, { title: k.ref, digest: cand['test:' + k.ref]?.digest || null, basis: 'observation', manual: k.kind === 'manual', exists: k.exists, adequacy: k.adequacy, axes: axes({ verification: k.state }) })
-      rel('verifies', id, key, 'register', 'claim')
-      if (['passed', 'failed', 'skipped'].includes(k.state)) {
-        const run = 'evidence:' + decision.content
-        add('evidence', run, { title: k.kind === 'manual' ? 'manual check' : 'test run', digest: decision.content, basis: 'observation', axes: axes({}) })
-        rel('concerns', run, id, 'run', 'observation')
+    const links = (id, v, origin) => {
+      for (const name of v.components) {
+        file('component', name, { implementation: candidate.files[name] ? 'present' : 'unknown' })
+        // A link says someone claims the component implements the criterion. It proves nothing.
+        rel('implements', 'component:' + name, id, origin, 'claim')
+      }
+      for (const k of v.checks) {
+        // A manual check belongs to its criterion. A test is one thing however many criteria link it.
+        const from = k.kind === 'manual' ? 'check:' + c.ref + '#' + k.ref : 'test:' + k.ref
+        if (k.kind === 'manual') add('check', from, { title: k.ref.slice(7), manual: true, basis: 'claim', axes: axes({}) })
+        else add('test', from, { title: k.ref, digest: k.digest, basis: 'observation', exists: k.exists, adequacy: k.adequacy, axes: axes({ verification: k.state }) })
+        // The state of this check for this version, as the decision has it.
+        rel('verifies', from, id, origin, 'claim', { state: k.state, ...(k.altered ? { altered: true } : {}) })
+        if (!proven(k)) continue
+        // A result exists only for the checked content: the latest test run, or the latest manual
+        // result given for exactly this version of the criterion.
+        const run =
+          k.kind === 'manual'
+            ? 'evidence:manual:' + digest([c.ref, k.ref, v.digest, decision.content]).slice(0, 16)
+            : 'evidence:run:' + digest([decision.content, candidate.settings, String(candidate.checker)]).slice(0, 16)
+        add('evidence', run, {
+          title: k.kind === 'manual' ? 'manual check' : 'test run',
+          kind: k.kind === 'manual' ? 'manual' : 'run',
+          digest: decision.content,
+          content,
+          ...(k.kind === 'manual' ? { criterion: v.digest, result: k.state } : { checker: String(candidate.checker), settings: candidate.settings }),
+          basis: 'observation',
+          axes: axes({}),
+        })
+        rel('concerns', run, from, 'run', 'observation', { result: k.state })
       }
     }
+    const v = inForce(c)
+    add('criterion', key, { ...head(c, v), axes: axes({ intent: intentOf(c), verification: v.verification, protection: v.protected ? 'protected' : 'none' }) })
+    rel('contains', 'requirement:' + c.requirement, key, c.accepted ? 'baseline' : 'register', 'claim')
+    links(key, v, c.accepted ? 'baseline' : 'register')
+    if (c.accepted && ['edit', 'remove'].includes(c.change)) {
+      const p = c.proposed
+      add('proposal', 'proposal:' + key, { ...(p ? { title: p.text } : {}), digest: p?.digest ?? null, change: c.change, basis: 'claim', axes: axes({ intent: c.intent, ...(p ? { verification: p.verification, protection: p.protected ? 'protected' : 'none' } : {}) }) })
+      rel('proposes', 'proposal:' + key, key, 'register', 'claim')
+      if (p) links('proposal:' + key, p, 'register')
+    }
   }
-  for (const f of decision.findings.filter((x) => x.code === 'DOC-CONFLICT'))
-    relations.push({ type: 'contradicts', from: ref('document:' + f.file), to: ref('criterion:' + f.target), origin: 'doc', basis: 'claim', at: f.file, note: f.message })
-  for (const x of relations) for (const end of [x.from, x.to]) if (end.id.startsWith('document:')) add('document', end.id, { title: nameOf(end.id), digest: candidate.files[nameOf(end.id)] || null, basis: 'observation', axes: axes({}) })
-  list.sort((a, b) => cmp(a.ref.id, b.ref.id))
-  relations.sort((a, b) => cmp(a.type + a.from.id + a.to.id, b.type + b.from.id + b.to.id))
+  for (const f of decision.findings.filter((x) => x.code === 'DOC-CONFLICT')) {
+    file('document', f.file, {})
+    rel('contradicts', 'document:' + f.file, 'criterion:' + f.target, 'doc', 'claim', { at: f.file, note: f.message })
+  }
+  const rows = [...relations.values()]
+  const order = (x) => [x.type, x.from.id, x.to.id, x.origin, x.state || '', x.result || ''].join('\n')
   return {
     contract: contract.name,
     schema: contract.major + '.' + contract.minor,
     project: { id: project },
-    sources: [{ id: source, kind: 'workdir', revision: 'sha256:' + candidate.content }],
+    sources: [{ id: source, kind: 'workdir', revision: content }],
     producer,
     coverage: {
       requirements: 'fxtive.requirements.json',
       tests: 'node:test files named in fxtive.tests.json',
       relations: 'declared links only',
-      unmapped: { tests: decision.unmapped.tests.length, requirements: [...decision.unmapped.requirements, ...legacy.filter((r) => !candidate.register.requirements.some((x) => x.id === r.id)).map((r) => r.id)].filter((v, i, a) => a.indexOf(v) === i).sort(cmp) },
+      evidence: 'latest test run and latest manual result of each check, for the checked content only',
+      unmapped: { tests: decision.unmapped.tests.length, requirements: [...decision.unmapped.requirements, ...legacy.filter((r) => !decision.requirements.some((x) => x.id === r.id)).map((r) => r.id)].filter((v, i, a) => a.indexOf(v) === i).sort(cmp) },
       unknown: decision.unknown,
     },
     authority: { decides: ['intent', 'protection', 'verification'], trust: decision.trust, decision: decision.decision },
-    items: list,
-    relations,
+    items: [...list.values()].sort((a, b) => cmp(a.ref.id, b.ref.id)),
+    relations: rows.sort((a, b) => cmp(order(a), order(b))),
   }
 }
 // Reader for the same contract. An unknown major version is refused. Unknown fields are ignored.
@@ -685,6 +904,7 @@ export function readView(data) {
     throw Error('Tietonäkymän pakollinen kenttä puuttuu.')
   const key = (r) => r.project + '|' + r.source + '|' + r.id
   const known = new Set(data.items.map((x) => key(x.ref)))
+  if (known.size !== data.items.length) throw Error('Sama tunniste on tietonäkymässä kahdesti.')
   const broken = data.relations.filter((x) => !ok(x.from) || !ok(x.to) || !known.has(key(x.from)) || !known.has(key(x.to)))
   return {
     project: data.project.id,
@@ -700,23 +920,32 @@ export function readView(data) {
 const labels = { block: 'ESTETTY', review: 'TARKASTETTAVA', warn: 'VAROITUKSIA', pass: 'KUNNOSSA' }
 const marks = { block: '✖', review: '?', warn: '!', info: '·' }
 const states = { passed: 'läpäisty', failed: 'epäonnistui', skipped: 'ohitettu', missing: 'ei ajettu', stale: 'vanhentunut', invalid: 'virheellinen ajo', unlinked: 'ei tarkistusta', retired: 'poistettu' }
-const intents = { accepted: 'hyväksytty', proposed: 'muutosehdotus, vanha voimassa', approved: 'muutos hyväksytty', draft: 'luonnos', retired: 'poistettu' }
+const intents = { accepted: 'hyväksytty', proposed: 'muutosehdotus, vanha voimassa', approved: 'muutos hyväksytty, vanha voimassa käyttöönottoon asti', draft: 'luonnos', retired: 'poistettu' }
 export function render(d, ref) {
   const picked = d.criteria.filter((c) => !ref || c.ref === ref || c.requirement === ref)
-  const near = new Set(picked.flatMap((c) => [c.ref, c.requirement, ...c.checks.map((k) => k.ref)]))
+  const near = new Set(picked.flatMap((c) => [c.ref, c.requirement, ...[c.accepted, c.proposed].flatMap((v) => v?.checks || []).map((k) => k.ref)]))
   const found = d.findings.filter((f) => !ref || near.has(f.target) || f.code === 'NO-BASELINE')
   const rows = ['Päätös: ' + labels[d.decision] + ' · ' + (d.trust === 'baseline' ? 'lähtötaso vahvistettu' : 'valvonta vain neuvoa antava')]
   if (ref && !picked.length) return [...rows, 'Viitettä ei löydy: ' + ref]
   for (const f of found) rows.push(marks[f.level] + ' ' + f.code + ' ' + f.target + ' · ' + f.message + (f.next ? ' → ' + f.next : ''))
   if (!found.length) rows.push('Ei poikkeamia.')
   else rows.push('Seuraavaksi: ' + (found[0].next || '–'))
+  const line = (k, lead) =>
+    '    ' + lead + (k.kind === 'manual' ? 'käsin ' : 'testi ') + k.ref + ' · ' + (k.exists === false ? 'ei löydy · ' : k.exists ? 'löytyy · ' : '') + states[k.state] + (k.by ? ' · tarkisti ' + k.by : '') + (k.altered ? ' · suojattu testi on muuttunut hyväksymättä' : '') + ' · riittävyys ' + ({ killed: 'osoitettu rikotulla toteutuksella', survived: 'ei reagoinut rikottuun toteutukseen' }[k.adequacy] || 'tuntematon')
   for (const c of picked) {
-    rows.push(c.ref + (c.protected ? ' [suojattu]' : '') + ' · ' + intents[c.intent] + (c.version ? ' v' + c.version : '') + ' · näyttö ' + states[c.verification] + ' · ' + (c.accepted || c.text))
-    if (c.accepted) rows.push('    ehdotettu, ei voimassa: ' + c.text)
+    // The version in force comes first. A proposal is always on a line of its own.
+    const v = inForce(c),
+      p = c.accepted && c.proposed
+    rows.push(c.ref + (v.protected ? ' [suojattu]' : '') + ' · ' + intents[c.intent] + (v.version ? ' v' + v.version : '') + ' · näyttö ' + states[v.verification] + ' · ' + v.text)
+    if (p) rows.push('    ehdotettu, ei voimassa: ' + p.text + ' · ' + (p.protected ? 'suojattu' : 'ei suojattu') + ' · näyttö ' + states[p.verification])
+    else if (c.accepted && c.change) rows.push('    ehdotettu, ei voimassa: ' + (c.change === 'remove' ? 'kriteerin poisto' : 'vaatimuksen poisto'))
     if (!ref) continue
-    for (const k of c.checks)
-      rows.push('    ' + (k.kind === 'manual' ? 'käsin ' : 'testi ') + k.ref + ' · ' + (k.exists === false ? 'ei löydy · ' : k.exists ? 'löytyy · ' : '') + states[k.state] + (k.by ? ' · tarkisti ' + k.by : '') + ' · riittävyys ' + ({ killed: 'osoitettu rikotulla toteutuksella', survived: 'ei reagoinut rikottuun toteutukseen' }[k.adequacy] || 'tuntematon'))
-    for (const name of c.components) rows.push('    komponentti ' + name + ' · linkki on väite, ei näyttö toteutuksesta')
+    for (const k of v.checks) rows.push(line(k, ''))
+    for (const name of v.components) rows.push('    komponentti ' + name + ' · linkki on väite, ei näyttö toteutuksesta')
+    if (p) {
+      for (const k of p.checks) rows.push(line(k, 'ehdotettu '))
+      for (const name of p.components) rows.push('    ehdotettu komponentti ' + name)
+    }
     for (const x of (d.log || []).filter((x) => x.key === 'criterion:' + c.ref)) rows.push('    hyväksyntä v' + x.version + ' · ' + x.reason)
   }
   if (!ref) {

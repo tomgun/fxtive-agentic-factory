@@ -1,0 +1,304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fxtive-trace-2.schema.json",
+  "title": "fxtive-trace 2.x",
+  "description": "Read-only projection of requirements, criteria, links and evidence of one project. An item of a requirement or criterion is the version in force. A pending change is a separate proposal item with its own links. Unknown properties are allowed everywhere. A reader refuses another major version.",
+  "type": "object",
+  "required": [
+    "contract",
+    "schema",
+    "project",
+    "sources",
+    "producer",
+    "coverage",
+    "items",
+    "relations"
+  ],
+  "properties": {
+    "contract": {
+      "const": "fxtive-trace"
+    },
+    "schema": {
+      "type": "string",
+      "pattern": "^2\\.[0-9]+$"
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable project identifier chosen by the owner. Never a path."
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "workdir",
+              "git"
+            ]
+          },
+          "revision": {
+            "type": "string",
+            "description": "Exact revision: sha256:<content identifier of the checked files> or a commit id."
+          }
+        }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "description": "What the view covers and what it cannot see."
+    },
+    "authority": {
+      "type": "object",
+      "description": "Which facts the producer decides, and whether a trusted baseline existed."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relation"
+      }
+    },
+    "meta": {
+      "type": "object",
+      "description": "Not part of the comparable content, for example generatedAt."
+    }
+  },
+  "$defs": {
+    "ref": {
+      "type": "object",
+      "required": [
+        "project",
+        "source",
+        "id"
+      ],
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "description": "<type>:<identifier given by the owner>. Never a title, line number or absolute path."
+        }
+      }
+    },
+    "state": {
+      "type": "string",
+      "description": "Any value a reader does not know is treated as unknown."
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "ref",
+        "type"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/ref"
+        },
+        "type": {
+          "enum": [
+            "capability",
+            "requirement",
+            "criterion",
+            "proposal",
+            "component",
+            "test",
+            "check",
+            "document",
+            "evidence"
+          ],
+          "description": "requirement and criterion: the version in force (accepted, or a draft when nothing is accepted). proposal: a pending change to one of them, never in force. test: one automated test, shared by every criterion that links it. check: a manual check of one criterion. evidence: one test run or one manual result of the checked content."
+        },
+        "title": {
+          "type": "string",
+          "description": "Text of this version. Absent on a proposal that removes its target."
+        },
+        "digest": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Content digest of this version. Identity is ref, not digest. Null when unknown and on a proposal that removes its target."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Accepted version number. Present only on an accepted requirement or criterion."
+        },
+        "basis": {
+          "enum": [
+            "observation",
+            "claim",
+            "inference",
+            "decision"
+          ],
+          "description": "decision only on a requirement or criterion accepted in the trusted baseline. A proposal is always a claim."
+        },
+        "axes": {
+          "type": "object",
+          "properties": {
+            "intent": {
+              "$ref": "#/$defs/state"
+            },
+            "implementation": {
+              "$ref": "#/$defs/state"
+            },
+            "verification": {
+              "$ref": "#/$defs/state"
+            },
+            "protection": {
+              "$ref": "#/$defs/state"
+            },
+            "deployment": {
+              "$ref": "#/$defs/state"
+            }
+          }
+        },
+        "change": {
+          "enum": [
+            "edit",
+            "retire",
+            "remove"
+          ],
+          "description": "On a proposal: what it would do to its target."
+        },
+        "kind": {
+          "enum": [
+            "run",
+            "manual"
+          ],
+          "description": "On evidence: a test run or a manual result. The two are never one item."
+        },
+        "content": {
+          "type": "string",
+          "description": "On evidence: sha256:<content identifier> of exactly the files the result is about."
+        },
+        "criterion": {
+          "type": "string",
+          "description": "On manual evidence: digest of the one criterion version the result was given for."
+        },
+        "result": {
+          "enum": [
+            "passed",
+            "failed",
+            "skipped"
+          ],
+          "description": "On manual evidence: the result."
+        },
+        "checker": {
+          "type": "string",
+          "description": "On run evidence: version of the checker."
+        },
+        "settings": {
+          "type": "string",
+          "description": "On run evidence: digest of the run settings."
+        },
+        "exists": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "On a test: whether it was found."
+        },
+        "adequacy": {
+          "type": "string",
+          "description": "On a test: killed, survived or unknown."
+        }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "required": [
+        "type",
+        "from",
+        "to",
+        "origin",
+        "basis"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "contains (requirement → criterion), implements (component → criterion or proposal), verifies (test or check → criterion or proposal), concerns (evidence → test or check), describes (document → requirement or proposal), contradicts (document → criterion), supersedes, proposes (proposal → its target). Direction is from → to."
+        },
+        "from": {
+          "$ref": "#/$defs/ref"
+        },
+        "to": {
+          "$ref": "#/$defs/ref"
+        },
+        "origin": {
+          "type": "string",
+          "description": "Where the relation was read from: baseline (part of the accepted version), register (a draft or a proposal), run, doc."
+        },
+        "basis": {
+          "enum": [
+            "observation",
+            "claim",
+            "inference",
+            "decision"
+          ]
+        },
+        "at": {
+          "type": "string",
+          "description": "Optional place in the source, relative to the project."
+        },
+        "state": {
+          "$ref": "#/$defs/state",
+          "description": "On verifies: state of this check for this version, as the producer decided it."
+        },
+        "result": {
+          "enum": [
+            "passed",
+            "failed",
+            "skipped"
+          ],
+          "description": "On concerns: the result this evidence holds for the check."
+        },
+        "altered": {
+          "type": "boolean",
+          "description": "On verifies of an accepted version: the protected test has changed without approval, so its result is not of the accepted test."
+        }
+      }
+    }
+  }
+}

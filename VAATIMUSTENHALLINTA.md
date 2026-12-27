@@ -13,9 +13,9 @@ fxtive chat --edit --node-tests KANSIO        # Python-testeille lisää --pytho
 1. `/req adopt` näyttää, mitä projektissa on: löytyneet testit, testien tuoma ja kartoittamaton toteutus. Vastaa `kyllä`, niin testiprofiili ja havaitun käyttäytymisen luonnokset (OBS-1 …) kirjoitetaan. Mitään ei hyväksytä.
 2. `/req baseline` ja `kyllä` vahvistaa lähtötilanteen. Sen jälkeen `/verify`.
 3. Suojaa yksi tärkeä käyttäytyminen: `/req protect OBS-2/C-1`, sitten `/req accept OBS-2` ja perustelu. Jos jokin testi epäonnistuu jo valmiiksi: `/req debt OBS-1/C-2 Kuvaus virheestä` ja perustelu.
-4. Kirjoita pyyntö omin sanoin: `/req ask Lisätään kilpailuun sateinen sää, joka vaikuttaa pitoon ja näkyvyyteen. Kilpailun pitää olla reilu kaikille.` Ilman mallia liitä vastaus käsin tai kirjoita ehdotus tiedostoon ja aja `/req propose TIEDOSTO.json` ([esimerkki](contract/example-proposal.json)). Lue, mitä ymmärrettiin, ja vastaa `kyllä`, `kaikki`, avaimet tai `muokkaa AVAIN TEKSTI`.
-5. Toteuta muutos haluamallasi tavalla: `/edit`, oma editori tai tekijän työkopio (`/workcopy KANSIO`, sitten `/candidate KANSIO R-1`). Nimeä uudet testit kriteerin viitteellä alkaen, esimerkiksi `R-1/C-2 rain reduces grip`.
-6. `/req autolink` ja `kyllä` linkittää testit. `/req` näyttää, mikä vielä estää. `/req scope R-1` ja `/req done` sulkevat tehtävän, kun näyttö on olemassa.
+4. Kirjoita pyyntö omin sanoin: `/req ask Lisätään kilpailuun sateinen sää, joka vaikuttaa pitoon ja näkyvyyteen. Kilpailun pitää olla reilu kaikille.` Ilman mallia liitä vastaus käsin tai kirjoita ehdotus tiedostoon ja aja `/req propose TIEDOSTO.json` ([esimerkki](contract/example-proposal.json)). Lue, mitä ymmärrettiin, ja vastaa `kyllä`, `kaikki`, avaimet tai `muokkaa AVAIN TEKSTI`. Hyväksytyt kohdat ovat siitä eteenpäin keskustelun tehtävä. Valinnalla `--vm` vastaus `toteuta` antaa muutoksen samalla tekijälle.
+5. Ilman tekijää toteuta muutos haluamallasi tavalla: `/edit`, oma editori tai työkopio (`/workcopy KANSIO`, sitten `/candidate KANSIO R-1`). Nimeä uudet testit kriteerin viitteellä alkaen, esimerkiksi `R-1/C-2 rain reduces grip`.
+6. `/land` näyttää tallennettavat muutosjoukot ja syntyvät testilinkit. `kyllä` testaa ja tallentaa ne, linkittää testit ja sulkee tehtävän, jos näyttö riittää. Jos jokin pysäyttää, syy kerrotaan ja `/req` näyttää sen. Samat vaiheet voi ajaa yksitellen: `/verify N`, `/apply N`, `/req autolink`, `/req done`.
 7. Kokeile rikkoa jotain: muuta suojattua testiä, poista testi tai heikennä toteutusta. Aja `/verify stale` ja `/req`.
 8. Toinen kone: `/req carry out`, siirrä projekti (esimerkiksi `git pull`), ja toisella koneella `/req carry in`.
 
@@ -39,7 +39,8 @@ Komennot ovat päätteen keskustelussa. Selaimen Tilanne-painike näyttää sama
 | Tila ja syy | `/req` näyttää poikkeamat ensin · `/req why R-17/C-2` avaa jäljitysketjun ja hyväksyntöjen perustelut |
 | Näyttö | `/verify` (kaikki) · `/verify stale` (vain vanhentuneet) · `/req manual UI-1/C-1 pass HUOMIO` |
 | Testin riittävyys | `/req probe R-17/C-2 src/limits.mjs` (reagoiko testi rikottuun toteutukseen) · `/req covers R-17/C-1 PERUSTELU` (sama testi kattaa muuttuneen tekstin) |
-| Tehtävä | `/req scope R-17/C-2` · `/req done` |
+| Lopputuloksen katselmointi | `/land`: testaa ja tallentaa avoimet muutosjoukot, linkittää testit, sulkee tehtävän |
+| Tehtävä käsin | `/req scope R-17/C-2` · `/req done` (hyväksytty ehdotus rajaa tehtävän itse) |
 | Tekijän konteksti ja vienti | `/req brief R-17` · `/req export` |
 | Toinen kone | `/req carry out` · `/req carry in` |
 
@@ -155,17 +156,45 @@ Näyttö kuuluu yhdelle testitiedostolle. Vaatimusrekisteri poistetaan testikopi
 | Kriteerin teksti | Sen läpäisty mutta muuttumaton testi on tilassa `unassessed` |
 | Testitiedosto tai sen tuoma moduuli, suoraan tai ketjun kautta | Sen testitiedoston tulos vanhenee. Syy nimeää tiedoston |
 | `package.json` testin yläpuolella | Sitä käyttävien testien tulos vanhenee |
-| Mikä tahansa tiedosto, kun testin riippuvuuksia ei voi rajata | Sen testitiedoston tulos vanhenee. Rajaamaton on testi, joka tuo tiedostoja lukevan tai tuntemattoman moduulin, lataa koodia lasketulla nimellä, käyttää ympäristöä, tai jonka rakennetta ei voi seurata. Python-testi on aina rajaamaton |
-| Tarkistimen versio, Noden pääversio, tarkistustaso | Kaikki tulokset vanhenevat |
+| Mikä tahansa tiedosto, kun testin riippuvuuksia ei voi rajata | Sen testitiedoston tulos vanhenee. Python-testi on aina rajaamaton |
+| Tarkistimen versio, käyttöjärjestelmä, suoritin, Node-versio, tarkistustaso | Kaikki tulokset vanhenevat |
 | Testi poistuu testivalinnasta | Sillä ei ole näyttöä |
 
-`/verify stale` ajaa vain vanhentuneet testitiedostot ja yhdistää tulokset aiempiin. `/req` kertoo, mikä vanheni, miksi, mikä on yhä voimassa ja mitä pitää ajaa. Täysi ajo on vertailukohta: testit tarkistavat satunnaisilla muutossarjoilla, että säilytetty tulos on sama, jonka täysi ajo antaisi, eikä valikoiva päätös ole koskaan vahvempi. Riippuvuudet tunnistetaan staattisista suhteellisista tuonneista JS- ja TS-tiedostoissa. Kaikki muu on tuntematonta ja johtaa laajempaan ajoon.
+**Tuntematon riippuvuus ei ole puuttuva riippuvuus.** Testin riippuvuusjoukko on tunnettu vain, kun kaikki seuraavat pätevät testitiedostolle ja jokaiselle sen tuomalle tiedostolle. Muuten joukko on avoin ja tulos sidotaan koko sisältöön:
+
+- Jokainen sanan `import` ja `from` esiintymä raakatekstissä on selitetty staattiseksi tuonniksi, uudelleenvienniksi tai kirjaimelliseksi `import('…')`-kutsuksi, jonka kohde on pelkkä merkkijono. Sana kommentissa tai merkkijonossa avaa joukon, koska vastaus ei saa riippua siitä, ymmärsikö lukija tiedoston.
+- Suhteellinen kohde on olemassa täsmälleen sillä nimellä. Päätteen arvausta, hakemistotuontia, kyselyosaa, aliasta (`#nimi`) tai paketin nimeä ei ratkaista: ne avaavat joukon.
+- Muu kuin suhteellinen kohde on yksi vaarattomista (`node:test`, `node:assert`, `node:util`, `node:path`, `node:url`, `node:events`, `node:buffer`, `node:timers`). `node:test`-moduulista saa tuoda vain testien määrittelyn: ajuri ja tilannekuvat lukevat muita tiedostoja.
+- Tekstissä ei ole sanaa, jolla koodi tavoittaa tiedostoja, prosessin tai muuta koodia ilman tuontia: `process`, `require`, `module`, `globalThis`, `eval`, `Function`, `fetch`, `WebAssembly`, `navigator`, `WebSocket`, `__dirname`, `__filename`, `snapshot`, eikä sanaa `constructor` muuna kuin metodin määrittelynä.
+- Tiedosto on JS-, TS- tai JSON-tiedosto, luettavissa kokonaan, ja sen rakenne voidaan seurata.
+
+Joukkoon kuuluvat myös tiedostojen yläpuoliset `package.json`-tiedostot. Poistettu tai uudelleennimetty riippuvuus avaa joukon, ja uusi `package.json` muuttaa sitä.
+
+**Milloin ajetaan kaikki:** `/verify` aina, ehdotuksen ja työkopion muutosjoukon tarkistus aina, ja `/verify stale` jokaiselle testitiedostolle, jonka joukko on avoin tai muuttunut. Valikoiva ajo on siis optimointi vain testeille, joiden riippuvuudet on osoitettu.
+
+`/verify stale` yhdistää tulokset aiempiin ja vastaa erikseen: mitä ajettiin (`ran`) ja menivätkö ne läpi (`ranOk`), mitä käytettiin uudelleen (`reused`), mitkä testit ovat ajantasaisesti epäonnistuneet (`failed`), onko jokaisella valitulla testillä ajantasainen tulos (`complete`), ovatko ne kaikki läpäistyjä (`passed`) ja mikä vaatimuspäätös on (`decision`). `ok` on tosi vain, kun ajetut ja uudelleenkäytetyt tulokset ovat kaikki läpäistyjä: ajantasainen epäonnistunut tulos on epäonnistunut, vaikka mitään ei ajettu uudelleen. `/req` kertoo, mikä vanheni, miksi, mikä on yhä voimassa ja mitä pitää ajaa.
+
+Täysi ajo on vertailukohta kahdella tasolla. Satunnaiset tilasiirtymät tarkistavat säännön itsensä (`factory/tests/invariants.mjs`). Riippumaton vertailu (`factory/tests/oracle.mjs`) generoi projekteja, joissa tiedostosta riippuvuus on kirjoitettu viidellätoista tavalla, muuttaa yhden tiedoston kerrallaan ja ajaa testit oikeasti: se, mikä epäonnistuu, tiedetään projektin rakentamisesta eikä lukijasta, ja valikoivan ajon pitää päätyä täyden ajon tulokseen.
 
 ## Vaikutus ja tekijän konteksti
 
 `/req impact` vastaa, mitä muutos voi rikkoa, ja erottaa kolme varmuutta: **varmennettu** (linkki tai staattinen tuontiketju, polku näytetään), **mahdollinen** (testi, joka voi lukea tiedostoja tai ympäristöä) ja **tuntematon** (tiedosto, jonka käyttäjiä ei voi selvittää: kaikki testit valitaan). Uudelleennimetty tiedosto on yksi muutos, poistettu tiedosto ja tuonti löytyvät luotetun version graafista, muuttunut asetustiedosto valitsee kaikki testit, ja muuttunut ohje listataan mahdollisesti vanhentuneena. Tyhjä tulos ei todista turvallisuutta.
 
 `/req brief` kokoaa tekijän kontekstin säännöillä samasta päätöksestä. Pakollista ja aina mukana: nimetyt kriteerit suojauksineen ja tarkistuksineen, odottava ehdotus, avoimet poikkeamat, jokainen voimassa oleva invariantti ja rajoite, tiedostot ja testit joita ei saa muuttaa, valmistumisen ehdot ja se, mitä näyttö ei osoita. Valinnaista budjetin rajoissa: komponentit, perustelu, riippuvuudet ja saman vaatimuksen muut kriteerit. Koko rekisteriä, keskusteluhistoriaa tai dokumentaatiota ei lähetetä. Jos pakollinen osa ei mahdu, tulos sanoo sen ja ehdottaa jakoa vaatimuksittain. Lisää saa pyytämällä (`fxtive req why VIITE`). Tekijän ilmoitus valmistumisesta ei ole näyttö.
+
+## Työnkulut ja käyttäjän toimet
+
+Tavallisessa työssä käyttäjä kuvaa, hyväksyy ja katselmoi. Muu on automaattista tai tekijän työtä. Jokainen koottu toiminto ajaa samat komennot samoin portein kuin yksittäiset vaiheet, joten valvonta ei kevene, ja vaiheet voi edelleen ajaa käsin.
+
+| Työnkulku | Käyttäjän toimet | Mikä pysäyttää |
+| --- | --- | --- |
+| Virheenkorjaus voimassa olevan vaatimuksen mukaan | Kuvaus tekijälle (`/delegate R-17 …` tai oma muutos), `/land` | Epäonnistunut testi. Vaatimuspäätöstä ei tarvita |
+| Refaktorointi ilman käyttäytymismuutosta | Muutos, `/land` | Epäonnistunut testi. Suojattuun testiin koskeminen |
+| Uusi itsenäinen ominaisuus | Pyyntö, vaatimusten hyväksyntä (`kyllä` tai `toteuta`), `/land` | Kriteeri ilman testiä, epäonnistunut testi |
+| Olemassa olevan käyttäytymisen muutos | Sama. Lisäksi `/req covers`, jos vanha testi jätetään ennalleen | Muuttumaton testi ei osoita uutta tekstiä |
+| Suojatun ominaisuuden heikennys tai poisto | Sama ja erillinen `/req approve N` suojatun testin muutokselle tai poistolle | `/land` pysähtyy, kunnes juuri se muutos on hyväksytty perustellen |
+
+Tekijä ei voi valita kevyempää polkua: se ei voi kutsua komentoja, sen työkopion tuonti hylkää testimuutoksen, jota käyttäjä ei nimennyt, ja suojatun testin muutos vaatii hyväksynnän riippumatta siitä, mitä polkua käytetään. Selaimessa koottu katselmointi ei vielä ole käytössä: siellä vaiheet ajetaan painikkeista yksitellen.
 
 ## Luottamusraja
 
@@ -224,20 +253,25 @@ Uusi sovitin on yksi olio samassa tiedostossa. Laajennuskehystä ei ole.
 
 `factory/tests/journey.mjs` ajaa 21 vaihetta pienellä ajopelisimulaatiolla, jossa on koodia ja testejä mutta ei vaatimuksia: käyttöönotto, inventaario, lähtötaso, pyyntö "Lisätään kilpailuun sateinen sää…", ehdotus, hyväksyntä, tehtävä, konteksti, testit ja toteutus tekijältä, näyttö, sulkeminen, riippumaton luonnos, refaktorointi, regressio, testin heikennys, tarkoituksellinen muutos, poistoehdotus, samanaikainen hyväksyntä, toinen kone ja vienti. Malli ja tekijä ovat kiinteitä skriptejä. Rajat ovat osa testiä.
 
-| Mittari | Tulos |
-| --- | --- |
-| Käyttöönoton vaiheet | 3 (inventaario, kirjoitus, lähtötaso) |
-| Käyttäjän toimet pyynnöstä suljettuun tehtävään | 10 |
-| Vaatimuspäätökset samalla välillä | 2 (ehdotus, testien linkitys) |
-| Hyväksytyt muutosjoukot samalla välillä | 2 (testit, toteutus) |
-| Käyttäjän kirjoittamat lauseet ominaisuutta varten | 2 (pyyntö, tehtävänanto) |
-| Käsin kirjoitetut rekisterin rivit | 0 |
-| Ajetut testitiedostot koko kokeilussa | 34, kun aina täysi ajo olisi ajanut 53 |
-| Tarpeettomasti uusitut testitiedostot | 0 |
-| Luonnostelusyötteen koko | 2,9 kt |
-| Tekijän konteksti | 0,7 kt, koko tehtävänanto 1,8 kt |
-| Havaitut regressiot | 4 / 4 (toteutus kahta reittiä, heikennetty testi, poistettu testi) |
-| Aiheettomat estot | 0 |
+| Mittari | Ennen (5e4d91a) | Nyt |
+| --- | --- | --- |
+| Käyttöönoton vaiheet | 3 | 3 |
+| Käyttäjän toimet pyynnöstä suljettuun tehtävään | 10 | 3 (pyyntö, hyväksy ja toteuta, katselmointi) |
+| Käyttäjän kirjoittamat lauseet ominaisuutta varten | 2 | 1 (pyyntö) |
+| Käyttäjän vahvistukset samalla välillä | 2 vaatimuspäätöstä ja 2 muutosjoukon hyväksyntää | 2 (vaatimukset, lopputulos) |
+| Automaattisesti suoritetut vaiheet samalla välillä | 0 | 9 (rajaus, tehtävänanto, 2 testiajoa, 2 tallennusta, linkkien tarkistus ja kirjaus, sulkeminen) |
+| Käsin kirjoitetut rekisterin rivit | 0 | 0 |
+| Testiajot koko kokeilussa | ei mitattu | 10 |
+| Ajetut testitiedostot | 34, kun aina täysi ajo olisi ajanut 53 | 34 / 53 |
+| Uudelleenkäytetyt testitiedostojen tulokset | ei mitattu | 19 |
+| Tarpeettomasti uusitut testitiedostot | 0 | 0 |
+| Luonnostelusyötteen koko | 2,9 kt | 2,9 kt |
+| Tekijän konteksti ja koko tehtävänanto | 0,7 kt ja 1,8 kt | 0,7 kt ja 1,9 kt |
+| Havaitut regressiot | 4 / 4 | 4 / 4 |
+| Väärät hyväksynnät | ei mitattu | 0 |
+| Aiheettomat estot | 0 | 0 |
+
+Mittarien määritelmät ovat samat kuin ennen: toimi on jokainen käyttäjän käynnistämä komento tai vahvistus.
 
 Kokeilun löytämät ja korjatut ongelmat: tunnettu epäonnistuva testi esti jokaisen muutoksen tarkistuksen, poistettu testitiedosto kaatoi tilakyselyn, testit piti linkittää yksi kerrallaan, ja uusi vaatimus sai havaitun käyttäytymisen tunnistesarjan.
 
@@ -246,7 +280,8 @@ Kokeilun löytämät ja korjatut ongelmat: tunnettu epäonnistuva testi esti jok
 - Kirjaamattomia käyttötapauksia ei tunnisteta.
 - Kriteerin tekstin ja testin merkitysvastaavuutta ei todisteta. Kattavuuden vahvistus on ihmisen lausuma.
 - Testin riittävyys on tuntematon ilman rikkomiskoetta, ja yksi koe ei todista kattavuutta. Automaattisia mutaatioita kohdeprojekteille ei ajeta.
-- Riippuvuudet, joita staattinen tuonti ei näytä, tunnistetaan vain karkeasti (testi merkitään rajaamattomaksi). Jos tiedostoja lukeva koodi on piilotettu niin, ettei lukija tunnista sitä, tulos voi säilyä aiheetta. Tunnistus on merkkitasoinen, ei jäsennin.
+- Riippuvuusjoukon sulkeminen nojaa sanalistaan ja Noden moduulisääntöjen tuntemukseen. Koodi, joka tavoittaa tiedostoja tai muuta koodia rakentamalla nimen merkkijonoista ilman yhtään listan sanaa (esimerkiksi laskettu ominaisuuden nimi funktio-olion kautta), voi säilyttää tuloksen aiheetta. Tavallisessa koodissa näin ei käy, mutta tahallista kiertoa vastaan sääntö ei ole todistus. Tulevat Node-versiot voivat tuoda uusia tapoja ladata koodia.
+- Testin tulos voi riippua asioista, joita mikään tiedosto ei kerro: kellonaika, satunnaisuus, verkko. Niitä ei tunnisteta.
 - Luotetun tilan väärennöstä samalla käyttäjätunnuksella ei havaita, eikä testiprosessin väärää raporttia.
 - Siirtopaketin alkuperää ei todenneta kryptografisesti.
 - Python-version vaihtuminen ei vanhenna näyttöä.

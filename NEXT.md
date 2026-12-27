@@ -9,7 +9,7 @@
 Yhden kehittäjän paikallinen työkalu MacBookille ja Linuxille. Ei pakollista VPS:ää, Isolagentia, GitHubia tai tietokantaa projektin tarkistamiseen. Tavoite on pitää mallikutsut ja konteksti pieninä ja siirtää laadunvarmistus deterministisiin tarkistuksiin. Fable ja Codex voivat vuorotella ylläpitäjänä tässä repossa. Älä avaa tätä kansiota Fxtiven tuotantoprojektiksi.
 
 - Aloitus ja komennot ovat ALOITA-0.12.md:ssä. Katso tarpeen mukaan ARCHITECTURE.md ja quality/requirements.json. Työpuu ja viimeisimmät testit kertovat ajantasaisen tilanteen.
-- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 67 vaatimusta ja 161 mutaatiota.
+- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 69 vaatimusta ja 172 mutaatiota.
 - 0.12 lisää päätteen, Codex-sovittimen, ylläpitokomennot, suoran vaikutushaun ja agenttien yhteisen jatkon. Claude Code ja Codex on testattu simuloiduilla vastauksilla. Aito kirjautuminen, käyttörajat, macOS ja Docker vaativat kohdeympäristön kokeen.
 - Suosi itsenäisesti loppuun vietyjä, testattavia muutoksia ja lyhyttä raporttia. Älä rakenna ylimääräistä agenttien arviointisilmukkaa.
 
@@ -59,6 +59,18 @@ Riskit ja rajat (jatkokehitys):
 - Selaimessa ei ole lomakkeita linkitykselle, kattavuuden vahvistukselle, tunnetulle puutteelle eikä tilan siirrolle.
 - Ennen 28.12. tallennettu testinäyttö on vanhassa muodossa ja näkyy ajamattomana: aja `/verify` kerran.
 
+## Valmistunut 28.12.2026 · ulkopuolisen katselmoinnin 5e4d91a korjaukset (Fable, macOS arm64)
+
+Paikalliset commitit 3a999f0 ja 86e36e3 sekä dokumentit, ei pushattu. Perustelut D18.
+
+- **Väärä vihreä valikoivassa ajossa** (FX-TRACE-24): tunnistamaton tuonti katosi hiljaa. Nyt riippuvuusjoukko on tunnettu vain, kun jokainen `import` ja `from` on selitetty, kohde on olemassa täsmälleen sillä nimellä eikä tekstissä ole tavoittavaa sanaa. Näyttö on sidottu myös käyttöjärjestelmään, suorittimeen ja Node-versioon.
+- **`verify only=stale`**: `ok` on tosi vain, kun myös uudelleenkäytetyt tulokset ovat läpäistyjä. Uudet kentät `ran`, `reused`, `ranOk`, `failed`, `complete`, `passed`, `decision`.
+- **Riippumaton vertailu** `factory/tests/oracle.mjs`: generoidut projektit, viisitoista riippuvuuden muotoa, oikeat testiajot.
+- **Kootut päätökset** (FX-TRACE-25): hyväksytty ehdotus rajaa tehtävän, vastaus `toteuta` antaa sen tekijälle, `/land` testaa, tallentaa, linkittää ja sulkee yhdellä vahvistuksella samoin portein. Kokeilussa toimet 10 → 3.
+- Tarkoituksellinen rajamuutos: kommentissa tai merkkijonossa oleva sana kuten `process` tai `import` avaa riippuvuusjoukon. Ennen tätä tallennettu näyttö on vanhentunut (ajoalusta puuttuu): aja `/verify` kerran.
+- Ajettu: `./dev full` commitilla 86e36e3 (69 vaatimusta, kaikki 172 mutaatiota kaadettu, selainkoe läpi), `./dev quick` (109 Node-testiä, tyyppitarkistus), `python3 -m unittest discover -s checks` (48 ok), `python3 checks/integration.py` (Docker läpi).
+- Riskit: sanalistaan perustuva sulkeminen ei ole todistus tahallista kiertoa vastaan; avoimia joukkoja voi oikeassa projektissa olla paljon, jolloin valikoiva ajo säästää vähän (mittaa pilotissa); selaimessa ei ole koottua katselmointia; `toteuta` vaatii Isolagentin.
+
 Viimeisin ajo 24.12.2026 (ennen vaatimustenhallintaa): `./dev quick` (57 Node-testiä), `python3 -m unittest discover -s checks` (45 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 
 Kokeiltu oikealla ohjelmalla pelin kopioilla ilman mallikutsuja: RETKI-2:n muutos ja uusi RETKI-3 omalla testitiedostollaan oikeassa järjestyksessä, väärä tai puuttuva vaatimuksen nimi hylättiin, kansiot päätyivät identtisiksi.
@@ -93,7 +105,7 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 1. Kun Isolagent on asennettu (operaattorin tehtävä): `fxtive vm-init`, `fxtive vm-build claude`, `fxtive login claude`, sitten yksi pieni `/delegate`-tehtävä pelissä operaattorin luvalla. Tarkista oikeassa VM:ssä Claude Coden liput (`--max-turns`, `--tools`, `--dangerously-skip-permissions`), vuororajan täyttymisen paluukoodi, verkon rajaus ja se, ettei vieras näe muuta kuin kopion. Korjaa rajat ja kehote tuloksen perusteella.
 2. Ilman Isolagentia tehtävissä: **operaattorin kokeilu vaatimustenhallinnalle pelissä** (`~/code/retkipeli`) VAATIMUSTENHALLINTA.md:n kokeiluohjeen mukaan. Kirjaa kitka. **Operaattorin päätettävät:** (a) hyväksytäänkö D13–D17 sellaisinaan, (b) siirtopaketin allekirjoitus: pysytäänkö tarkistussummassa vai otetaanko SSH-allekirjoitus tai Ed25519 (D16), (c) saako testitiedoston lukijaksi ottaa oikean JavaScript-jäsentimen, joka olisi ensimmäinen ajonaikainen npm-riippuvuus (D14, D15).
 3. Ulkopuolinen katselmointi tehdään julkaistusta commitista 5e4d91a. Atlas-projektille uutta: `contract/README.md` (2.1, sisältötunniste, ehdotusmuoto).
-4. Seuraava pieni tekninen tehtävä kokeilun jälkeen: automaattinen rikkomiskoe (raja-arvot ja vertailuoperaattorit linkitetyssä komponentissa) tai selaimen lomakkeet, sen mukaan kumpi kitka osoittautuu suuremmaksi.
+4. Kokeilussa mitattava: kuinka moni oikean projektin testitiedostoista saa suljetun riippuvuusjoukon (`/req adopt` listaa avoimet). Jos harva, valikoiva ajo ei hyödytä ja jäsentimen käyttö kannattaa arvioida uudelleen (D18). Seuraava pieni tekninen tehtävä sen jälkeen: koottu katselmointi selaimeen, automaattinen rikkomiskoe (raja-arvot ja vertailuoperaattorit linkitetyssä komponentissa) tai selaimen lomakkeet, sen mukaan kumpi kitka osoittautuu suuremmaksi.
 5. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
 
 ## Myöhempi järjestys

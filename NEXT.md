@@ -1,6 +1,6 @@
 # Fxtive Agentic Factory · jatko 0.12.0
 
-**Aktiivinen suunta on agenttitekijä eristyksessä (ROADMAP E4, DECISIONS D12). Koko ketju on toteutettu ja testattu väärennetyllä Isolagentilla; ensimmäinen oikea agenttiajo odottaa Isolagentin asennusta. 27.12.2026 valmistui vaatimustenhallinta (ROADMAP B1, DECISIONS D13, [VAATIMUSTENHALLINTA.md](VAATIMUSTENHALLINTA.md)), joka odottaa operaattorin kokeilua ja hyväksyntää.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) sen viitteet. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
+**Aktiivinen suunta on agenttitekijä eristyksessä (ROADMAP E4, DECISIONS D12). Koko ketju on toteutettu ja testattu väärennetyllä Isolagentilla; ensimmäinen oikea agenttiajo odottaa Isolagentin asennusta. 27.–28.12.2026 valmistui vaatimustenhallinta jatkokehityksineen (ROADMAP B1, DECISIONS D13–D17, [VAATIMUSTENHALLINTA.md](VAATIMUSTENHALLINTA.md)), joka odottaa operaattorin kokeilua ja hyväksyntää.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) sen viitteet. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
 
 > **Tili ensin.** Ylläpitoistunto ajetaan Kipinä Softwaren Team-tilauksella: `CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable`. Agentti: tarkista istunnon alussa `echo "$CLAUDE_CONFIG_DIR"`. Jos arvo ei pääty `.claude-kipinateam`, kerro se operaattorille heti ja odota ennen muuta työtä.
 
@@ -9,7 +9,7 @@
 Yhden kehittäjän paikallinen työkalu MacBookille ja Linuxille. Ei pakollista VPS:ää, Isolagentia, GitHubia tai tietokantaa projektin tarkistamiseen. Tavoite on pitää mallikutsut ja konteksti pieninä ja siirtää laadunvarmistus deterministisiin tarkistuksiin. Fable ja Codex voivat vuorotella ylläpitäjänä tässä repossa. Älä avaa tätä kansiota Fxtiven tuotantoprojektiksi.
 
 - Aloitus ja komennot ovat ALOITA-0.12.md:ssä. Katso tarpeen mukaan ARCHITECTURE.md ja quality/requirements.json. Työpuu ja viimeisimmät testit kertovat ajantasaisen tilanteen.
-- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 55 vaatimusta ja 112 mutaatiota.
+- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 67 vaatimusta ja 161 mutaatiota.
 - 0.12 lisää päätteen, Codex-sovittimen, ylläpitokomennot, suoran vaikutushaun ja agenttien yhteisen jatkon. Claude Code ja Codex on testattu simuloiduilla vastauksilla. Aito kirjautuminen, käyttörajat, macOS ja Docker vaativat kohdeympäristön kokeen.
 - Suosi itsenäisesti loppuun vietyjä, testattavia muutoksia ja lyhyttä raporttia. Älä rakenna ylimääräistä agenttien arviointisilmukkaa.
 
@@ -27,48 +27,37 @@ Kaikki on commitoitu paikallisesti, mitään ei ole pushattu. Yksityiskohdat ova
 
 ## Valmistunut 27.12.2026 · vaatimustenhallinta (Fable, macOS arm64)
 
-Julkaistu operaattorin pyynnöstä: https://github.com/tomgun/fxtive-agentic-factory, commit 206bfa1 (historian tekijäosoite vaihdettu noreply-osoitteeksi, paikallinen varmuuskopio haarassa `backup-before-noreply`). Katselmoinnin korjaukset alla ovat vain paikallisessa commitissa. Operaattori ei ole vielä kokeillut tai hyväksynyt ratkaisuja: D13 on ylläpitäjän ehdotus.
+Julkaistu operaattorin pyynnöstä: https://github.com/tomgun/fxtive-agentic-factory, commit 206bfa1 (historian tekijäosoite vaihdettu noreply-osoitteeksi, paikallinen varmuuskopio haarassa `backup-before-noreply`). Kaikki sen jälkeinen on vain paikallisissa commiteissa. Ensimmäinen toteutus (FX-TRACE-01–07, D13) ja ulkopuolisen katselmoinnin korjaukset (FX-TRACE-08–11, D14, commit 05066a9, sopimus fxtive-trace 2.0) on kuvattu päätöksissä D13–D14.
 
-- **Rekisteri ja päätös** (FX-TRACE-01–04): projektin `fxtive.requirements.json`, luonnos yhdellä lauseella, kriteerit, testi-, käsin- ja komponenttilinkit, suojaus ja tiedostolukko. Puhdas `decide` (`factory/trace.mjs`) antaa järjestetyt havainnot, syykoodit ja päätöksen. Tiedostot ja luotettu tila ovat `factory/ledger.mjs`:ssä.
-- **Luottamusraja:** vahvistettu lähtötaso, sidotut hyväksynnät, käsin tehdyt tarkistukset ja näyttö ovat kansiossa `~/.fxtive/trust`. Rekisteritiedosto on ehdokas. Malli, ehdotus tai työkopio ei voi muuttaa rekisteriä, lukittua tiedostoa tai hyväksyä mitään.
-- **Näyttö:** `verify` ajaa testitiedostot yksi kerrallaan ja palauttaa testikohtaiset tulokset, sisältötunnisteen ja ajoasetukset. Tyhjä testitiedosto ei enää kelpaa läpäistyksi testiksi (tarkoituksellinen tiukennus, M-EMPTY). Näyttö säilyy prosessin yli.
-- **Valmistumisreitti:** `/apply` hylkää muutoksen, joka tuo uuden poikkeaman. `/req scope` ja `/req done` rajaavat ja sulkevat tehtävän. `/req probe` näyttää, reagoiko testi rikottuun toteutukseen.
-- **Vaikutus, konteksti, vienti** (FX-TRACE-05–07): `/req impact`, `/req brief` (sama konteksti menee `/delegate`-tehtävään), `fxtive req [--json]` paluukoodein 0/2/3 ja vientinäkymä `contract/` (fxtive-trace 1.0, esimerkki `contract/example-billing.json`).
-- **Käyttöliittymät:** päätteen `/req …`, selaimen tehtävänäkymän avattava Vaatimukset-yhteenveto, Tilanne-dialogin luonnoskenttä, lähtötason vahvistus ja hyväksyntä. `./dev req FX-TUNNUS` ajaa Fxtiven oman vaatimuksen saman päätösfunktion läpi ilman hyväksyntää.
-- **Muuttuneet vanhat rajat:** perustilan komentolista sai viisi lukevaa komentoa (`req`, `impact`, `brief`, `export`, `adopt`), ja FX-CMD-01:n testi tarkistaa nyt myös, että kirjoittavat vaatimuskomennot ovat oletuksena estetty. `imports` siirtyi `context.mjs`:stä `trace.mjs`:ään.
+## Valmistunut 28.12.2026 · vaatimustenhallinnan jatkokehitys (Fable, macOS arm64)
 
-## Katselmoinnin korjaukset 27.12.2026 (D14, FX-TRACE-08–11)
+Operaattorin toimeksianto: helppokäyttöinen, deterministinen ja ylläpidettävä vaatimustenhallinta, P0–P4. Kymmenen paikallista committia 9da7680…d65a000 ja dokumentit, ei pushattu. Operaattori ei ole kokeillut eikä hyväksynyt ratkaisuja: D15–D17 ovat ylläpitäjän ehdotus. Käyttö ja säännöt: [VAATIMUSTENHALLINTA.md](VAATIMUSTENHALLINTA.md), jonka alussa on 15 minuutin kokeiluohje.
 
-Ulkopuolinen katselmointi commitista 206bfa1. Commitoitu paikallisesti, ei pushattu. Jokaisesta löydöksestä kirjoitettiin ensin epäonnistuva regressiotesti.
+- **Rakenne:** `trace.mjs` jaettu puhtaisiin moduuleihin `trace-model`, `-scan`, `-decide`, `-impact`, `-view`, `-propose`, `-trust`. `trace.mjs` on ainoa julkinen sisäänkäynti. JSDoc-tyypit ja `tsc --checkJs` osana `./dev quick` -ajoa.
+- **Ehdotus ja ryhmähyväksyntä** (FX-TRACE-16–17): `fxtive-proposal 1` mallin vastaukselle (`/req ask`, selaimen työtapa Vaatimusmuutos), tiedostolle (`/req propose`, `fxtive req propose`) ja toiselle työkalulle. Käyttäjän pyytämät kohdat erillään ehdottajan lisäyksistä, yksi päätös hyväksyy täsmälleen näytetyn. Tietomalliin `why`, `kind`, `depends`, `debt`.
+- **Näyttö** (FX-TRACE-12–13): tulos kuuluu testitiedostolle ja pysyy voimassa, kun sen tuontisulkeuma on ennallaan. Rekisteri poistetaan testikopiosta. `/verify stale` ajaa vain vanhentuneet. Läpäisty mutta muuttumaton testi muuttuneelle kriteerille on tilassa `unassessed`, kunnes testi muuttuu tai ihminen vahvistaa kattavuuden (`/req covers`).
+- **Käyttöönotto** (FX-TRACE-18): `/req adopt` näyttää inventaarion ja kirjaa testeistä havaitun käyttäytymisen luonnoksiksi (OBS-n), joita lähtötason vahvistus ei hyväksy. Tunnettu virhe on kriteerin `debt`.
+- **Vaikutus ja konteksti** (FX-TRACE-19): varmennettu, mahdollinen ja tuntematon vaikutus erikseen. Tekijän kontekstissa aina invariantit, rajoitteet ja valmistumisen ehdot.
+- **Luottamus ja siirto** (FX-TRACE-14, 20): luotetun tilan lukko ja versiotarkistus, keskeytyneen hyväksynnän loppuunvienti, `/req carry out|in` toiselle koneelle.
+- **Sopimukset** (FX-TRACE-22): fxtive-trace 2.1 (vain valinnaisia lisäyksiä), sisältötunnisteen laskentaohje, vertailuaineisto ja Python-viitetoteutus, ehdotusten tuontimuodon skeema ja esimerkki.
+- **Sovittimet** (FX-TRACE-23): `factory/adapters.mjs` ja Python unittest toisena sovittimena, ajolupa `--python-tests`.
+- **Testit:** yleiset invariantit satunnaisilla tilasiirtymillä kiintein siemenin (`factory/tests/invariants.mjs`, FX-TRACE-15), päätteen `/req`-alikomennot, selaimen ehdotus- ja hyväksyntädialogit selainkokeessa, 21 vaiheen kokeilu mittareineen (`factory/tests/journey.mjs`, FX-TRACE-21).
+- **Löydetyt ja korjatut viat:** rekisterin järjestyksen muutos vanhensi kaiken näytön; samanaikainen kirjoitus luotettuun tilaan saattoi kadottaa toisen ikkunan hyväksynnän; tunnettu epäonnistuva testi esti jokaisen muutoksen tarkistuksen; testivalinnan testitiedoston poisto kaatoi `/req`-komennon tiedostovirheeseen; siirron yhdistäminen tulkitsi molemmilla koneilla olevan saman päätöksen ristiriidaksi; uusi vaatimus sai havaitun käyttäytymisen tunnistesarjan.
+- **Tarkoitukselliset rajamuutokset:** hyväksytyn tekstimuutoksen jälkeen havainto on EVIDENCE-UNASSESSED eikä EVIDENCE-STALE. Ajoasetuksiin ei enää kuulu testivalinta: valinnan ulkopuolisella testillä ei ole näyttöä. Perustilan komentolista sai lukevan komennon `propose`. `package.json` on vaikutuksessa asetustiedosto (valitsee kaikki testit) eikä tuntematon tiedosto. Uusi rekisteri saa kentän `project`. Mutaatiohiekkalaatikko kopioi myös kansion `contract/`.
 
-- **Hyväksytty ja ehdotus sekoittuivat** (viennissä ja myös päätösmallissa: suojaus, linkit ja näyttö luettiin ehdokkaasta). Nyt rivillä on erilliset `accepted` ja `proposed`, päätöksen JSON-skeema on 2, ja pääte, selain, komentorivi, tekijän konteksti ja vienti näyttävät hyväksytyn ensin. Hyväksymätön käytöstä poisto ei enää pudota näyttövaatimusta, eikä hyväksytysti poistettu vaatimus saa ID-REUSED-estoa.
-- **Testin tunniste** lasketaan täsmällisestä sisällöstä. Testien välinen apukoodi kuuluu apukoodiin, merkkijonossa oleva testin näköinen teksti ei ole testi, ja epäselvä rakenne suojaa koko tiedoston. Ohjeen väite verrataan kirjoitusasun mukaan.
-- **Samannimiset käsin tehtävät tarkistukset** ovat viennissä kriteerikohtaisia. Käsin annettu tulos sitoo kriteerin version. Testiajo ja käsin annettu tulos ovat eri näyttökohteita.
-- **Sopimus on nyt fxtive-trace 2.0**, 1.0 on vedetty pois (perustelu `contract/README.md`). Atlas-siirtopaketti: `contract/README.md`, `contract/fxtive-trace-2.schema.json`, `contract/example-billing.json`, testit README:n luettelossa.
-- **Tarkoitukselliset rajamuutokset:** poistettu testilinkki antaa ennen hyväksyntää vain tarkastuspyynnön LINK-REMOVED, ei estävää NO-CHECK-havaintoa (hyväksytty linkki on voimassa). Suojatun testin uudelleenmuotoilu tai kommentin muutos vaatii hyväksynnän. Ennen korjausta vahvistettu lähtötaso näyttää suojatut testit kerran muuttuneina: hyväksy ne kerran tai vahvista lähtötaso uudelleen poistamalla `~/.fxtive/trust/PROJEKTI.json`.
-- **Arkkitehtuurikatselmus** on D14:ssä: ei kielenvaihtoa nyt. Suositus: JSDoc-tyypit ja `tsc --checkJs`, sitten `trace.mjs`:n mekaaninen jako viiteen moduuliin omana committinaan.
+Ajettu 28.12.2026: `./dev quick` (105 Node-testiä, tyyppitarkistus, Go, portin testit), `./dev full` (67 vaatimusta, kaikki 161 mutaatiota kaadettu, 48 Python-tarkistusta, selainkoe läpi), `python3 -m unittest discover -s checks` (48 ok, mukana sisältötunnisteen Python-viitetoteutus) ja `python3 checks/integration.py` (Docker läpi). Kaikki ajettiin uudelleen dokumenttimuutosten jälkeen.
 
-Ajettu korjausten jälkeen: `./dev quick` (82 Node-testiä, joista 25 jäljityksen), `python3 -m unittest discover -s checks` (45 ok), `python3 checks/integration.py` (Docker läpi), `./dev check` ja `./dev full` (55 vaatimusta, kaikki 112 mutaatiota kaadettu, selainkoe läpi).
+Riskit ja rajat (jatkokehitys):
 
-Riskit ja rajat (korjaukset):
-
-- Testitiedoston lukija on merkkitasoinen, ei JavaScript-jäsennin. Säännöllisen lausekkeen ja jakolaskun ero päätellään edeltävästä merkistä. Väärä päätelmä johtaa tavallisesti koko tiedoston suojaukseen, mutta varmuutta siitä ei ole.
-- Hyväksytyn version näyttö näkyy läpäistynä, vaikka sen suojattu testi olisi muutettu hyväksymättä. Päätös on silloin TARKASTETTAVA ja tarkistus on merkitty muuttuneeksi (`altered`), mutta näytön tilaa ei muuteta.
-- Ehdotuksen omista tarkistuksista ei tule havaintoja ennen hyväksyntää: puuttuva näyttö näkyy rivillä ja estää vasta hyväksynnän jälkeen.
-- Vientiin ei tule havaintojen luetteloa eikä historiaa: vain viimeisin testiajo ja kunkin tarkistuksen viimeisin käsin annettu tulos.
-- Vanhan lähtötason vaatimuksilta puuttuvat lähde, korvaukset ja viitteet. Ne näkyvät tuntemattomina (`null`), kunnes vaatimus hyväksytään uudelleen.
-
-Ajettu 27.12.2026: `./dev quick` (78 Node-testiä), `python3 -m unittest discover -s checks` (45 ok), `python3 checks/integration.py` (Docker läpi), `./dev full` (Go 58, Node 78, 96 mutaatiota kaadettu, selain läpi; selainkoe kirjaa nyt myös vaatimusluonnoksen). Kokeiltu käännetyllä ohjelmalla laskutusesimerkillä eristetyssä kotikansiossa: `fxtive req` (paluukoodit 3 ja 2), päätteen `/req baseline`, `/verify`, `/req`, `/req why`, `/req add`, `/req impact`, `/status`.
-
-Riskit ja rajat (vaatimustenhallinta):
-
-- Samalla käyttäjätunnuksella isäntäkoneella toimiva ohjelma voi kirjoittaa kansioon `~/.fxtive/trust`. Testiprosessi suorittaa ehdokkaan koodia ja voi väärentää raportin. Vahva valvonta vaatii eristetyn tekijän tai ulkopuolisen tarkistuksen (B5).
-- Lähtötaso ja hyväksyntäloki ovat konekohtaisia. Uudella koneella lähtötaso vahvistetaan uudelleen.
-- Näyttö on sidottu koko sisältöön, joten mikä tahansa muutos, myös uusi luonnos, vanhentaa sen ja vaatii `/verify`-ajon.
-- Testirakenne tunnistetaan vain `node:test`-tiedostoista. Tunnistamaton testi vartioidaan koko tiedostona.
-- Hyväksytyn testimuutoksen kumoaminen (`/undo`) on itse lähtötasosta poikkeava muutos ja vaatii hyväksynnän.
-- Ei omaa testiä: päätteen `/req`-alikomentojen jäsennys (moottorin komennot on testattu) ja selaimen hyväksyntädialogi.
-- Testit kirjoitettiin yhdessä toteutuksen kanssa, ei testi edellä. Mutaatiot osoittavat, että ne reagoivat.
+- Testin riippuvuuksien rajaus on merkkitasoinen, ei jäsennin. Tiedostoja lukeva koodi, jota lukija ei tunnista, voi säilyttää tuloksen aiheetta. Täysi `/verify` on aina oikea vertailu.
+- `unassessed` tunnistaa vain muuttumattoman testin. Muutettu testi voi olla väärä testi. Automaattista rikkomiskoetta ei ole, `/req probe` on käsin kohdistettu.
+- Siirtopaketti ei ole allekirjoitettu (D16). Yhteinen historia tunnistetaan enintään 400 viimeisestä päätöksestä.
+- Python-testin prosessia ei rajata, sen riippuvuuksia ei analysoida, Python-versio ei kuulu ajoympäristön tunnisteeseen eikä työkopio voi tuoda uusia Python-testejä.
+- Tyyppitarkistus ei ole tiukka: se kattaa nimetyt rakenteet.
+- Samalla käyttäjätunnuksella toimiva ohjelma voi yhä kirjoittaa kansioon `~/.fxtive/trust`, ja testiprosessi voi väärentää raporttinsa. Riippumaton varmennus (B5) puuttuu.
+- `/delegate` vaatii yhä Isolagentin. Kokeilu ajaa tekijän väärennettynä. Ilman Isolagentia tekijän työ tuodaan komennoilla `/workcopy` ja `/candidate`.
+- Selaimessa ei ole lomakkeita linkitykselle, kattavuuden vahvistukselle, tunnetulle puutteelle eikä tilan siirrolle.
+- Ennen 28.12. tallennettu testinäyttö on vanhassa muodossa ja näkyy ajamattomana: aja `/verify` kerran.
 
 Viimeisin ajo 24.12.2026 (ennen vaatimustenhallintaa): `./dev quick` (57 Node-testiä), `python3 -m unittest discover -s checks` (45 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 
@@ -102,8 +91,10 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 **Operaattorin linjaukset:** vain Claude Kipinä Softwaren Team-tilauksella tilaukseen kuuluvan käytön rajoissa, ei API-avainta. Agenttia ei ajeta isäntäkoneella, vain Isolagentissa, joka asennetaan myöhemmin. D12:n neljä linjausta (testimuutossääntö, aikaraja ja vuorokatto, rajattu verkko, testien ajo vieraassa) on hyväksytty 24.12.2026.
 
 1. Kun Isolagent on asennettu (operaattorin tehtävä): `fxtive vm-init`, `fxtive vm-build claude`, `fxtive login claude`, sitten yksi pieni `/delegate`-tehtävä pelissä operaattorin luvalla. Tarkista oikeassa VM:ssä Claude Coden liput (`--max-turns`, `--tools`, `--dangerously-skip-permissions`), vuororajan täyttymisen paluukoodi, verkon rajaus ja se, ettei vieras näe muuta kuin kopion. Korjaa rajat ja kehote tuloksen perusteella.
-2. Ilman Isolagentia tehtävissä: **operaattorin kokeilu vaatimustenhallinnalle pelissä** (`~/code/retkipeli`): `/req adopt`, `/req baseline`, yksi suojattu kriteeri ja yksi tarkoituksellinen muutos. Kirjaa kitka ja päätä D13:n avoimet kohdat (lähtötaso ilman Gitiä, koko sisältöön sidottu näyttö, mitkä kriteerit suojataan). Sen jälkeen puuttuvat testit yllä listatuille kohdille.
-3. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
+2. Ilman Isolagentia tehtävissä: **operaattorin kokeilu vaatimustenhallinnalle pelissä** (`~/code/retkipeli`) VAATIMUSTENHALLINTA.md:n kokeiluohjeen mukaan. Kirjaa kitka. **Operaattorin päätettävät:** (a) hyväksytäänkö D13–D17 sellaisinaan, (b) siirtopaketin allekirjoitus: pysytäänkö tarkistussummassa vai otetaanko SSH-allekirjoitus tai Ed25519 (D16), (c) saako testitiedoston lukijaksi ottaa oikean JavaScript-jäsentimen, joka olisi ensimmäinen ajonaikainen npm-riippuvuus (D14, D15), (d) julkaistaanko paikalliset commitit GitHubiin ja mistä commitista ulkopuolinen katselmointi tehdään.
+3. Ulkopuolinen katselmointi kannattaa tehdä tämän jatkokehityksen viimeisestä commitista: se on dokumenttien commit heti koodicommitin d65a000 jälkeen (`git log --oneline -1`). Atlas-projektille uutta: `contract/README.md` (2.1, sisältötunniste, ehdotusmuoto).
+4. Seuraava pieni tekninen tehtävä kokeilun jälkeen: automaattinen rikkomiskoe (raja-arvot ja vertailuoperaattorit linkitetyssä komponentissa) tai selaimen lomakkeet, sen mukaan kumpi kitka osoittautuu suuremmaksi.
+5. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
 
 ## Myöhempi järjestys
 

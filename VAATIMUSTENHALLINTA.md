@@ -1,142 +1,262 @@
 # Vaatimustenhallinta · käyttö, säännöt ja rajat
 
-Kirjoita vaatimus yhdellä lauseella, näe mitä sen muuttaminen vaarantaa ja sulje tehtävä näytön perusteella. Kaikki toimii paikallisesti ilman kielimallia, GitHubia tai palvelinta. Perustelut ovat [päätöksessä D13](DECISIONS.md), työjono [kohdassa B1](ROADMAP.md) ja toiselle työkalulle luettava näkymä kansiossa [contract/](contract/README.md).
+Kerro mitä haluat, tarkista mitä siitä ymmärrettiin, hyväksy merkittävät muutokset yhdellä päätöksellä ja sulje tehtävä näytön perusteella. Kaikki päätökset tekee deterministinen koodi: kielimalli luonnostelee, mutta sen vastaus ei ole päätöksen syöte. Kaikki toimii paikallisesti ilman kielimallia, GitHubia tai palvelinta. Perustelut ovat [päätöksissä D13–D17](DECISIONS.md), työjono [kohdassa B1](ROADMAP.md) ja toiselle työkalulle julkaistut sopimukset kansiossa [contract/](contract/README.md).
+
+## Kokeile oikeassa projektissa (noin 15 minuuttia)
+
+Ota kopio tai oma haara projektista, jossa on koodia ja Node- tai Python-testejä. Fxtive kirjoittaa projektiin vain tiedostot `fxtive.requirements.json` ja `fxtive.tests.json`, ja ne vain pyynnöstä.
+
+```sh
+fxtive chat --edit --node-tests KANSIO        # Python-testeille lisää --python-tests
+```
+
+1. `/req adopt` näyttää, mitä projektissa on: löytyneet testit, testien tuoma ja kartoittamaton toteutus. Vastaa `kyllä`, niin testiprofiili ja havaitun käyttäytymisen luonnokset (OBS-1 …) kirjoitetaan. Mitään ei hyväksytä.
+2. `/req baseline` ja `kyllä` vahvistaa lähtötilanteen. Sen jälkeen `/verify`.
+3. Suojaa yksi tärkeä käyttäytyminen: `/req protect OBS-2/C-1`, sitten `/req accept OBS-2` ja perustelu. Jos jokin testi epäonnistuu jo valmiiksi: `/req debt OBS-1/C-2 Kuvaus virheestä` ja perustelu.
+4. Kirjoita pyyntö omin sanoin: `/req ask Lisätään kilpailuun sateinen sää, joka vaikuttaa pitoon ja näkyvyyteen. Kilpailun pitää olla reilu kaikille.` Ilman mallia liitä vastaus käsin tai kirjoita ehdotus tiedostoon ja aja `/req propose TIEDOSTO.json` ([esimerkki](contract/example-proposal.json)). Lue, mitä ymmärrettiin, ja vastaa `kyllä`, `kaikki`, avaimet tai `muokkaa AVAIN TEKSTI`.
+5. Toteuta muutos haluamallasi tavalla: `/edit`, oma editori tai tekijän työkopio (`/workcopy KANSIO`, sitten `/candidate KANSIO R-1`). Nimeä uudet testit kriteerin viitteellä alkaen, esimerkiksi `R-1/C-2 rain reduces grip`.
+6. `/req autolink` ja `kyllä` linkittää testit. `/req` näyttää, mikä vielä estää. `/req scope R-1` ja `/req done` sulkevat tehtävän, kun näyttö on olemassa.
+7. Kokeile rikkoa jotain: muuta suojattua testiä, poista testi tai heikennä toteutusta. Aja `/verify stale` ja `/req`.
+8. Toinen kone: `/req carry out`, siirrä projekti (esimerkiksi `git pull`), ja toisella koneella `/req carry in`.
+
+Arvioi erityisesti: ymmärsitkö jokaisen `/req`-rivin, pyydettiinkö hyväksyntää turhaan, ja jäikö jokin tärkeä asia huomaamatta.
 
 ## Pikaohje
 
-Komennot ovat päätteen keskustelussa (`fxtive chat --edit --node-tests KANSIO`). Selaimen Tilanne-painike näyttää saman päätöksen, luonnoskentän ja hyväksynnän. Skripteille on `fxtive req`.
+Komennot ovat päätteen keskustelussa. Selaimen Tilanne-painike näyttää saman päätöksen, luonnoskentän, ehdotuksen tuonnin ja hyväksynnän. Skripteille on `fxtive req`.
 
 | Tarve | Komento |
 | --- | --- |
-| Luonnos yhdellä lauseella | `/req add Tuonti hylkää yli 100 riviä.` Lähteeksi tulee avoin tehtävä, tai anna se itse: `/req add @docs/specs/tuonti.md LAUSE` |
-| Jaa laaja vaatimus kriteereihin | `/req add R-17 Tuonti hylkää 101 riviä.` Ensimmäinen lause on C-1 ilman kopiointia |
-| Liitä testi, käsin tehtävä tarkistus tai komponentti | `/req link R-17/C-2 tests/reject.test.mjs#T101 rejects 101 rows` · `manual:Vertaa näkymää malliin` · `component:src/importer.mjs` |
-| Suojaa käyttäytyminen tai lukitse tiedosto | `/req protect R-17/C-2` · `/req lock src/limits.mjs` |
-| Vahvista vanhan projektin lähtötaso | `/req adopt` näyttää speksien ja testiprofiilin vaatimukset luonnoksina, `/req baseline` vahvistaa nykytilan |
-| Hyväksy luonnos tai muutos | `/req accept R-17` tai `/req approve`. Täsmällinen muutos näytetään ensin ja perustelu kysytään |
-| Muutosehdotus tai poisto | `/req change R-17/C-1 UUSI LAUSE` · `/req retire R-17 SYY` |
+| Pyyntö omin sanoin, malli luonnostelee | `/req ask PYYNTÖ` (selaimessa työtapa Vaatimusmuutos) |
+| Sama ilman mallia tai toisesta työkalusta | `/req propose TIEDOSTO.json` · selaimessa Tuo ehdotus · `fxtive req propose TIEDOSTO KANSIO` tarkistaa kirjoittamatta |
+| Luonnos yhdellä lauseella | `/req add Tuonti hylkää yli 100 riviä.` · lähde: `/req add @docs/specs/tuonti.md LAUSE` |
+| Uusi kriteeri, muutos, poisto | `/req add R-17 LAUSE` · `/req change R-17/C-1 UUSI LAUSE` · `/req retire R-17 SYY` |
+| Linkit | `/req autolink` (testin nimen alun mukaan) · `/req link R-17/C-2 tests/reject.test.mjs#T101 rejects 101 rows` · `manual:Vertaa näkymää malliin` · `component:src/importer.mjs` |
+| Suojaus, lukitus, tunnettu puute | `/req protect R-17/C-2` · `/req lock src/limits.mjs` · `/req debt R-17/C-2 KUVAUS` |
+| Vanha projekti | `/req adopt` (inventaario ja luonnokset) · `/req baseline` (lähtötilanne) |
+| Hyväksy | `/req accept R-17` tai `/req approve`. Täsmällinen muutos näytetään ensin ja perustelu kysytään |
 | Mitä muutos vaarantaa | `/req impact` (työpuu) tai `/req impact N` (ehdotus N) |
-| Tila ja syy | `/req` näyttää poikkeamat ensin, `/req why R-17/C-2` avaa jäljitysketjun |
-| Näyttö | `/verify` ajaa testit ja tallentaa tulokset. `/req manual UI-1/C-1 pass Vertasin malliin` kirjaa käsin tehdyn tarkistuksen |
-| Reagoiko testi rikottuun toteutukseen | `/req probe R-17/C-2 src/limits.mjs` |
-| Tehtävän rajaus ja sulkeminen | `/req scope R-17/C-2` · `/req done` |
+| Tila ja syy | `/req` näyttää poikkeamat ensin · `/req why R-17/C-2` avaa jäljitysketjun ja hyväksyntöjen perustelut |
+| Näyttö | `/verify` (kaikki) · `/verify stale` (vain vanhentuneet) · `/req manual UI-1/C-1 pass HUOMIO` |
+| Testin riittävyys | `/req probe R-17/C-2 src/limits.mjs` (reagoiko testi rikottuun toteutukseen) · `/req covers R-17/C-1 PERUSTELU` (sama testi kattaa muuttuneen tekstin) |
+| Tehtävä | `/req scope R-17/C-2` · `/req done` |
 | Tekijän konteksti ja vienti | `/req brief R-17` · `/req export` |
+| Toinen kone | `/req carry out` · `/req carry in` |
 
-Skripteissä: `fxtive verify --node-tests KANSIO && fxtive req --json KANSIO`. Paluukoodit: 0 kunnossa tai vain varoituksia, 2 estävä poikkeama, 3 tarvitaan ihmisen tarkastus, 1 käyttövirhe. Alikomennot ovat `status`, `why VIITE`, `impact`, `brief VIITE…` ja `export`.
+Skripteissä: `fxtive verify --node-tests KANSIO && fxtive req --json KANSIO`. Paluukoodit: 0 kunnossa tai vain varoituksia, 2 estävä poikkeama, 3 tarvitaan ihmisen tarkastus, 1 käyttövirhe. Alikomennot: `status`, `why VIITE`, `impact`, `brief VIITE…`, `export`, `propose TIEDOSTO`.
 
 ## Mitä ihminen ylläpitää
 
-Yhden vaatimuksen tapauksessa käsin kirjoitetaan **yksi lause**. Testilinkki on yksi komento tarkistusta kohti, suojaus yksi valinnainen lippu. Tunniste, lähdeviite tehtävästä, versio, tila, sisältötiiviste, kattavuus, näytön ajantasaisuus ja historia johdetaan.
+Tavallisessa työssä ei mitään käsin: rekisterin rivit syntyvät hyväksytyistä ehdotuksista ja olemassa olevista testeistä. Yhden vaatimuksen voi silti kirjoittaa yhdellä lauseella. Tunniste, versio, tila, sisältötiiviste, kattavuus, näytön ajantasaisuus ja historia johdetaan.
 
 ```json
-{ "id": "R-18", "text": "Tyhjä tiedosto tuottaa selkeän virheen.", "source": "tehtävä: tuonnin virheet" }
+{ "id": "R-18", "text": "Tyhjä tiedosto tuottaa selkeän virheen." }
 ```
 
-Rekisteri on projektin `fxtive.requirements.json`. Valinnaiset kentät: `criteria` (kun kriteerejä on useita), `checks`, `components`, `protected`, `supersedes`, `retired` (poiston peruste), `refs` (tavoite, invariantti, päätös, UI-esikuva tai hylätty ratkaisu viitteenä) ja juuressa `locked` sekä `project`. Prosentteja tai implemented-lippua ei ole. Ohje voi kertoa käsityksensä kriteeristä rivillä, joka alkaa `[R-17/C-1]`. Rivi on lähteen väite: ristiriita näytetään, vaatimusta ei muuteta.
+Rekisteri on projektin `fxtive.requirements.json`. Kaikki muut kentät ovat valinnaisia:
 
-Pysyvä vaatimus ja vaihtuva tehtävä ovat eri asioita. Tehtävä on keskustelu, joka nimeää kriteerinsä (`/req scope`). Sama kriteeri voi olla monessa tehtävässä, eikä sulkeminen poista mitään. Refaktorointi ei tarvitse vaatimusta eikä rajausta.
+| Kenttä | Merkitys |
+| --- | --- |
+| `criteria` | Hyväksymiskriteerit, kun niitä on useita. Muuten lause itse on kriteeri C-1 |
+| `checks`, `components` | Testi (`TIEDOSTO#NIMI`), käsin tehtävä tarkistus (`manual:KUVAUS`) ja toteuttava tiedosto. Linkki on väite |
+| `protected` | Kriteerin testi, sen apukoodi ja testidata vartioidaan |
+| `why` | Perustelu. Ei vaikuta näyttöön |
+| `kind` | Vapaa laji. Merkitys on arvoilla `invariant` ja `constraint` (aina tekijän kontekstissa) sekä `observed` (testeistä luettu nykyinen käyttäytyminen) |
+| `depends`, `supersedes` | Vaatimus, jonka varaan tämä rakentuu, ja vaatimus, jonka tämä korvaa |
+| `debt` | Tunnetuksi hyväksytty puute: kriteerin puuttuva tai epäonnistuva näyttö varoittaa eikä estä |
+| `source`, `refs` | Lähdeviite ja viitteet tavoitteeseen, päätökseen, UI-esikuvaan tai hylättyyn ratkaisuun |
+| `retired` | Käytöstä poiston peruste. Merkintä ja tunniste säilyvät |
+| juuressa `project`, `locked` | Projektin pysyvä nimi (tunnistaa projektin toisella koneella) ja lukitut tiedostot |
+
+Erilaiset vaatimukset samalla rakenteella, ilman erikoistyyppejä:
+
+| Laji | Esitys |
+| --- | --- |
+| Toiminnallinen, liiketoimintasääntö, yhteensopivuus | Vaatimus ja kriteerit, tarvittaessa `kind` nimeää lajin |
+| Ei-toiminnallinen (suorituskyky, muisti, saavutettavuus) | Kriteeri, jonka tarkistus on mittaava testi tai `manual:` |
+| Invariantti | `kind: "invariant"` ja suojattu kriteeri. Kulkee jokaisen tehtävän kontekstissa |
+| Arkkitehtuurirajoite | `kind: "constraint"`, tarkistuksena projektin oma arkkitehtuuritesti. Tiedoston muokkauskielto on `locked` |
+| Käyttöliittymä | Kriteeri, `refs` osoittaa kuvaan tai hyväksyttyyn suunnitelmaan, tarkistus `manual:` |
+| Kielteinen vaatimus | Kriteeri, jonka testi odottaa hylkäystä. Odotetun hylkäyksen poistuminen suojatusta testistä nimetään |
+| Käsin arvioitava | `manual:`-tarkistus: tulos vaatii nimetyn ihmisen ja koskee yhtä sisältöä ja yhtä kriteerin versiota |
+| Olemassa oleva käyttäytyminen | `kind: "observed"`: luonnos, kunnes ihminen hyväksyy sen nimeltä |
+
+Käyttäjän tavoite on pyyntö (`request`) ja lähdeviite, hyväksytty vaatimus on lähtötasossa, tekninen ratkaisu on koodissa ja `refs`-viitteissä, kehitystehtävä on keskustelu (`/req scope`), testi on linkki, näyttö on luotetussa tilassa ja arkkitehtuuripäätös on `refs`-viite tai `constraint`. Sama kriteeri voi olla monessa tehtävässä, eikä tehtävän sulkeminen poista mitään.
+
+## Ehdotus: mitä ymmärrettiin ja mitä hyväksyt
+
+Ehdotus (`fxtive-proposal 1`, [skeema](contract/fxtive-proposal-1.schema.json)) on yksi muoto mallin vastaukselle, käsin kirjoitetulle tiedostolle ja toiselle työkalulle. Tarkastelu on deterministinen eikä kirjoita mitään. Se näyttää:
+
+- pyynnön ja sen, mitä ymmärrettiin
+- **Pyysit:** kohdat, joita pyyntösi itse pyytää (`by: "user"`). Nämä ovat valittuina
+- **Lisäehdotukset:** ehdottajan omat lisäykset. Mukaan vain valitsemalla
+- muutoksesta voimassa olevan ja ehdotetun tekstin, vaikutuksen alaiset kriteerit, testit ja komponentit sekä sen, että näyttö on uusittava
+- noudatettavat nykyiset rajoitteet, mahdolliset ristiriidat ja päätöstä vaativat kysymykset
+
+Koneellisesti tunnistetaan: tuntematon tai poistettu kohde, sama teksti jo voimassa, kaksi kohtaa samaan kohteeseen, rajoite jota ehdotus itse muuttaa, riippuvuus poistettavaan vaatimukseen ja kohde, jolla on jo hyväksymätön muutos. Merkitysristiriitaa kahden lauseen välillä ei päätellä: se näkyy vain ehdottajan nimeämänä havaintona.
+
+Yksi päätös hyväksyy täsmälleen näytetyt kohdat näytetyllä sanamuodolla. Valinnan tai sanamuodon muutos piirtää ehdotuksen uudelleen, ja vahvistus on sidottu piirrettyyn ehdotukseen ja projektin tilaan: jos kumpi tahansa muuttui, vahvistus hylätään. Ilman vahvistettua lähtötasoa kohdat kirjataan luonnoksina. Jako, yhdistäminen ja korvaus ovat uusi vaatimus, joka nimeää korvaamansa (`supersedes`), sekä vanhan poisto perusteluineen.
 
 ## Miten päätös syntyy
 
-`decide` tiedostossa `factory/trace.mjs` on puhdas funktio. Syötteet: ehdokkaan tila (rekisteri, testiprofiili, testien rakenne, tiedostojen tiivisteet, tarkistimen versio, sisältötunniste, ajoasetukset), luotettu lähtötaso, hyväksynnät, testiajon tulokset, käsin tehdyt tarkistukset, rikkomiskokeet ja ohjeiden väitteet. Tulos (JSON-skeema 2): järjestetyt havainnot syykoodeineen, kriteerien ja vaatimusten tila ja päätös. Kielimallin vastaus ei ole syöte.
+`decide` (`factory/trace-decide.mjs`) on puhdas funktio. Syötteet: ehdokkaan tila (rekisteri, testiprofiili, testien rakenne, tiedostojen tiivisteet, testien riippuvuudet, tarkistimen versio, ajoympäristö), luotettu lähtötaso, hyväksynnät, testiajon tulokset, käsin tehdyt tarkistukset, rikkomiskokeet, kattavuuden vahvistukset ja ohjeiden väitteet. Tulos: järjestetyt havainnot syykoodeineen, kriteerien ja vaatimusten tila, näytön ajantasaisuus ja päätös. Sama syöte missä tahansa järjestyksessä antaa saman tuloksen.
 
-Prioriteetti: **estävä (✖, paluukoodi 2) voittaa tarkastuspyynnön (?, 3), joka voittaa varoituksen (!, 0).** Havainnot järjestetään tason, koodin ja kohteen mukaan.
+Prioriteetti: **estävä (✖, paluukoodi 2) voittaa tarkastuspyynnön (?, 3), joka voittaa varoituksen (!, 0).**
 
 | Koodi | Taso | Ehto |
 | --- | --- | --- |
 | DUP-ID, BAD-ENTRY, BAD-CHECK | estävä | Sama tunniste kahdesti, puuttuva teksti tai virheellinen tarkistuksen muoto |
-| BROKEN-REF | estävä | Linkitettyä testiä tai komponenttia ei löydy, tai korvattava vaatimus on tuntematon |
-| ID-REUSED | estävä | Rekisteristä poistetun vaatimuksen tunniste on otettu uudelleen käyttöön. Käytöstä poistettu vaatimus säilyttää merkintänsä ja tunnisteensa |
+| BROKEN-REF | estävä | Linkitettyä testiä tai komponenttia ei löydy, tai korvattava tai edellytetty vaatimus on tuntematon |
+| ID-REUSED | estävä | Rekisteristä poistetun vaatimuksen tunniste on otettu uudelleen käyttöön |
 | LOCKED-WRITE | estävä | Lukittu tiedosto muuttui ilman hyväksyntää |
-| EVIDENCE-FAILED, -SKIPPED, -INVALID | estävä hyväksytylle, varoitus luonnokselle | Testi epäonnistui, ohitettiin, tai ajo ei kelpaa (nolla testiä, sama nimi kahdesti) |
-| EVIDENCE-MISSING, -STALE, NO-CHECK | estävä hyväksytylle, varoitus luonnokselle | Testiä ei ajettu, näyttö koskee toista sisältöä, tarkistinta tai asetuksia, tai tarkistusta ei ole |
+| EVIDENCE-FAILED, -SKIPPED, -INVALID | estävä hyväksytylle, varoitus luonnokselle ja tunnetulle puutteelle | Testi epäonnistui, ohitettiin, tai ajo ei kelpaa (nolla testiä, sama nimi kahdesti) |
+| EVIDENCE-MISSING, -STALE, NO-CHECK | samoin | Testiä ei ajettu tai se ei ole testivalinnassa, tulos on vanhentunut (syy kerrotaan), tai tarkistusta ei ole |
+| EVIDENCE-UNASSESSED | samoin | Kriteerin teksti muuttui, mutta sen läpäisty testi on sama kuin ennen: tulos ei osoita uutta tekstiä |
 | NO-BASELINE | tarkastus | Lähtötasoa ei ole vahvistettu: valvonta on vain neuvoa antava |
 | CRITERION-CHANGED, -REMOVED, REQUIREMENT-CHANGED, -RETIRED, -REMOVED | tarkastus | Hyväksytty teksti muuttui tai poistui. Hyväksytty versio pysyy voimassa |
-| LINK-REMOVED, LINK-CHANGED, PROTECTION-REMOVED, LOCK-REMOVED | tarkastus | Hyväksytty linkki, suojaus tai lukitus muuttui. Hyväksytty linkki ja suojaus ovat voimassa hyväksyntään asti |
+| LINK-REMOVED, LINK-CHANGED, PROTECTION-REMOVED, LOCK-REMOVED | tarkastus | Hyväksytty linkki, suojaus, tunnetun puutteen merkintä tai lukitus muuttui |
 | TEST-CHANGED, TEST-REMOVED | tarkastus | Suojatun kriteerin testi muuttui, katosi tai sen nimi vaihtui |
 | HARNESS-CHANGED, TESTDATA-CHANGED | tarkastus | Suojatun testin apukoodi, tuonnit, testidata tai tilannekuva muuttui |
 | SELECTION-NARROWED, CHECKER-CHANGED | tarkastus | Testivalinta kapeni, vähimmäismäärä laski tai tarkistin vaihtui |
 | DRAFT, UNCONFIRMED | varoitus | Luonnos odottaa hyväksyntää, tai speksissä on vaatimus rekisterin ulkopuolella |
-| DOC-CONFLICT, DOC-ORPHAN | varoitus | Ohjeen väite poikkeaa voimassa olevasta tekstistä tai viittaa tuntemattomaan kriteeriin. Vertailu on kirjoitusasun mukainen: vain sanavälit ja lopun piste jätetään huomiotta |
+| KNOWN-DEBT, DEBT-CLEARED | varoitus | Tunnettu puute on voimassa, tai se näyttää korjatulta ja merkinnän voi poistaa |
+| DOC-CONFLICT, DOC-ORPHAN | varoitus | Ohjeen merkitty rivi (`[R-17/C-1] …`) poikkeaa voimassa olevasta tekstistä tai viittaa tuntemattomaan kriteeriin |
 | TEST-INSENSITIVE | varoitus | Testi meni läpi tarkoituksella rikotulla toteutuksella |
 | UNMAPPED-TEST | tieto | Testi ei liity mihinkään kriteeriin |
 
 ### Hyväksytty versio ja ehdotus
 
-Jokaisella kriteerillä ja vaatimuksella on päätöksessä kaksi erillistä kuvausta: `accepted` (luotetusta lähtötasosta) ja `proposed` (rekisteritiedostosta, kun se poikkeaa). Hyväksytyn version teksti, suojaus, linkit ja näyttö luetaan aina lähtötasosta. Hyväksymätön muutos ei siis voi poistaa suojausta, vaihtaa testiä tai muuttaa sitä, mitä näyttö koskee. Sama koskee poistoa ja käytöstä poistoa: kriteeri on voimassa ja sen näyttöä vaaditaan, kunnes poisto on hyväksytty. Kenttä `change` kertoo ehdotuksen lajin (`edit`, `retire`, `remove`). Estävät näyttöhavainnot lasketaan hyväksytyn version omista tarkistuksista. Pääte, selain, komentorivi, tekijän konteksti ja vienti näyttävät hyväksytyn version ensin ja ehdotuksen omalla rivillään.
+Jokaisella kriteerillä ja vaatimuksella on kaksi erillistä kuvausta: `accepted` (luotetusta lähtötasosta) ja `proposed` (rekisteritiedostosta, kun se poikkeaa). Hyväksytyn version teksti, suojaus, linkit ja näyttö luetaan aina lähtötasosta. Hyväksymätön muutos, poisto tai käytöstä poisto ei siis muuta mitään voimassa olevaa. Koodin, testin tai dokumentin poistaminen ei poista vaatimusta: hyväksytty kriteeri pysyy voimassa ja puuttuva testi on poikkeama.
 
-Käsin annettu tulos koskee yhtä kriteerin versiota ja yhtä sisältöä. Hyväksytylle tekstille annettu tulos ei siirry ehdotukselle eikä hyväksynnän jälkeen uudelle versiolle.
+### Testin läpäisy ja riittävyys ovat eri asioita
 
-### Testin tunnistus
+Jokaisesta tarkistuksesta kerrotaan erikseen:
 
-Testin sisältötunniste lasketaan täsmälleen kirjoitetusta tekstistä testikutsun alusta sen sulkevaan sulkeeseen. Kaikki testien ulkopuolinen koodi on tiedoston jokaisen testin apukoodia, myös kahden testin välissä oleva. Vain tyhjä väli kahden lauseen välissä jätetään pois, joten uuden testin lisääminen suojatun viereen ei vaadi hyväksyntää. Seurauksena suojatun testin uudelleenmuotoilu ja kommentin muutos vaativat hyväksynnän: valinta on tarkoituksella varovainen, koska ilman syntaksipuuta välilyönnin merkityksettömyyttä ei voi todeta.
+| Ulottuvuus | Mistä se tiedetään |
+| --- | --- |
+| 1 Testi on olemassa | Testin nimi löytyy tiedoston rakenteesta, tai ajo raportoi sen (`exists`) |
+| 2 Linkitetty kriteeriin | Rekisterin linkki. Hyväksytyn version linkit luetaan lähtötasosta |
+| 3 Suoritettu, 4 läpäisty | Testitiedoston tulos (`result`: passed, failed, skipped) |
+| 5 Tulos on ajantasainen | Tarkistin ja ajoympäristö ovat samat eikä mikään testin osoitettavasti käyttämä ole muuttunut |
+| 6 Reagoi rikkoutumiseen | Rikkomiskoe `/req probe` (`adequacy`: killed, survived, unknown). Yksi havaittu rikkomus ei todista kattavuutta |
+| 7 Arvioitu kattavaksi | `coverage`: `unassessed`, kun testi on sama kuin ennen kriteerin tekstin muutosta, `attested`, kun nimetty ihminen on vahvistanut kattavuuden (`/req covers`), muuten `unknown` |
+| 8 Näyttö riittää | Kriteerin `verification` on heikoimman tarkistuksen tila. `unassessed` ei ole läpäisty |
 
-Jos tiedoston rakennetta ei voi seurata varmasti (sulkeet eivät täsmää, merkkijono tai kommentti jää auki, säännöllisen lausekkeen ja jakolaskun eroa ei voi päätellä), koko tiedosto suojataan: mikä tahansa muutos siinä nousee tarkastettavaksi jokaiselle suojatulle testille. Tunnistus on merkkitasoinen lukija, ei JavaScript-jäsennin, ja se toimii vain `node:test`-tiedostoille.
+Katselmoinnin tapaus: 200 rivin hyväksymistä koskevaan muutokseen linkitetty testi, joka tarkistaa 101 rivin hylkäämisen, menee läpi mutta näkyy tilassa "läpäisty, kattavuus uudelle tekstille arvioimatta" sekä ehdotuksessa että hyväksynnän jälkeen. Saman testin uusi ajo ei muuta tilaa. Se poistuu, kun testi kirjoitetaan uudelle tekstille tai ihminen vahvistaa kattavuuden perustellen. Malli ei voi antaa vahvistusta. Jos käyttäytymisen merkitystä ei voi arvioida koneellisesti, se sanotaan: jokainen vastaus luettelee, mitä ei tunnisteta.
 
-TEST-CHANGED nimeää rakenteellisen syyn, kun se tunnistetaan: ohitus lisätty, odotettu hylkäys tai virhe poistunut, tarkistuksia aiempaa vähemmän. Muuten se sanoo, ettei merkityksen säilymistä voi todeta. Jokainen vastaus luettelee myös sen, mitä ei tunnisteta: kirjaamattomat käyttötapaukset, tekstin ja testin merkitysvastaavuus ja testin riittävyys ilman rikkomiskoetta.
+### Näytön ajantasaisuus ja valikoiva ajo
 
-Kriteerillä on kolme erillistä tietoa tarkistusta kohti: löytyykö testi, onko sen riittävyys osoitettu, ja mikä oli ajon tulos. Näyttö on sidottu koko tarkistetun sisällön tunnisteeseen, tarkistimen versioon ja ajoasetuksiin (testivalinta, vähimmäismäärä, Noden pääversio). Rekisteri ja testit kuuluvat sisältöön, joten kriteerin tai testin muutos vanhentaa näytön. Näyttö tallennetaan projektin ulkopuolelle, joten se ei vaikuta tunnisteeseen.
+Näyttö kuuluu yhdelle testitiedostolle. Vaatimusrekisteri poistetaan testikopiosta, joten mikään testi ei voi riippua siitä.
+
+| Muutos | Vaikutus näyttöön |
+| --- | --- |
+| Uusi luonnos, perustelu, rekisterin järjestys | Ei mitään |
+| Ohje tai muu tiedosto, jota mikään testi ei tuo | Ei mitään testeille, joiden riippuvuudet voidaan rajata |
+| Kriteerin teksti | Sen läpäisty mutta muuttumaton testi on tilassa `unassessed` |
+| Testitiedosto tai sen tuoma moduuli, suoraan tai ketjun kautta | Sen testitiedoston tulos vanhenee. Syy nimeää tiedoston |
+| `package.json` testin yläpuolella | Sitä käyttävien testien tulos vanhenee |
+| Mikä tahansa tiedosto, kun testin riippuvuuksia ei voi rajata | Sen testitiedoston tulos vanhenee. Rajaamaton on testi, joka tuo tiedostoja lukevan tai tuntemattoman moduulin, lataa koodia lasketulla nimellä, käyttää ympäristöä, tai jonka rakennetta ei voi seurata. Python-testi on aina rajaamaton |
+| Tarkistimen versio, Noden pääversio, tarkistustaso | Kaikki tulokset vanhenevat |
+| Testi poistuu testivalinnasta | Sillä ei ole näyttöä |
+
+`/verify stale` ajaa vain vanhentuneet testitiedostot ja yhdistää tulokset aiempiin. `/req` kertoo, mikä vanheni, miksi, mikä on yhä voimassa ja mitä pitää ajaa. Täysi ajo on vertailukohta: testit tarkistavat satunnaisilla muutossarjoilla, että säilytetty tulos on sama, jonka täysi ajo antaisi, eikä valikoiva päätös ole koskaan vahvempi. Riippuvuudet tunnistetaan staattisista suhteellisista tuonneista JS- ja TS-tiedostoissa. Kaikki muu on tuntematonta ja johtaa laajempaan ajoon.
+
+## Vaikutus ja tekijän konteksti
+
+`/req impact` vastaa, mitä muutos voi rikkoa, ja erottaa kolme varmuutta: **varmennettu** (linkki tai staattinen tuontiketju, polku näytetään), **mahdollinen** (testi, joka voi lukea tiedostoja tai ympäristöä) ja **tuntematon** (tiedosto, jonka käyttäjiä ei voi selvittää: kaikki testit valitaan). Uudelleennimetty tiedosto on yksi muutos, poistettu tiedosto ja tuonti löytyvät luotetun version graafista, muuttunut asetustiedosto valitsee kaikki testit, ja muuttunut ohje listataan mahdollisesti vanhentuneena. Tyhjä tulos ei todista turvallisuutta.
+
+`/req brief` kokoaa tekijän kontekstin säännöillä samasta päätöksestä. Pakollista ja aina mukana: nimetyt kriteerit suojauksineen ja tarkistuksineen, odottava ehdotus, avoimet poikkeamat, jokainen voimassa oleva invariantti ja rajoite, tiedostot ja testit joita ei saa muuttaa, valmistumisen ehdot ja se, mitä näyttö ei osoita. Valinnaista budjetin rajoissa: komponentit, perustelu, riippuvuudet ja saman vaatimuksen muut kriteerit. Koko rekisteriä, keskusteluhistoriaa tai dokumentaatiota ei lähetetä. Jos pakollinen osa ei mahdu, tulos sanoo sen ja ehdottaa jakoa vaatimuksittain. Lisää saa pyytämällä (`fxtive req why VIITE`). Tekijän ilmoitus valmistumisesta ei ole näyttö.
 
 ## Luottamusraja
 
-Luotettu tila on kansiossa `~/.fxtive/trust/`, projektin ja jokaisen työkopion ulkopuolella: vahvistettu lähtötaso, hyväksynnät perusteluineen, käsin tehdyt tarkistukset ja viimeisin näyttö. Rekisteritiedosto on ehdokas, lähtötaso on se mikä on hyväksytty. Siksi tiedoston muokkaaminen ei hyväksy mitään.
+Luotettu tila on kansiossa `~/.fxtive/trust/`, projektin ja jokaisen työkopion ulkopuolella: vahvistettu lähtötaso, hyväksynnät perusteluineen, käsin tehdyt tarkistukset, kattavuuden vahvistukset ja viimeisin näyttö. Rekisteritiedosto on ehdokas. Hyväksyntä sitoo kohteen, lähtötilan tiivisteen, ehdotetun tilan tiivisteen ja perustelun.
 
-Hyväksyntä sitoo kohteen, lähtötilan tiivisteen, ehdotetun tilan tiivisteen ja perustelun. Toinen muutos samaan kohteeseen vaatii uuden arvion. Hyväksyntä ei ole näyttö: testit ajetaan uuden sopimuksen mukaan.
+| Osapuoli | Saa | Ei saa |
+| --- | --- | --- |
+| Kehittäjä (operaattori) | Kaiken: hyväksyä, vahvistaa lähtötason, siirtää tilan | Hyväksyä näkemättä: jokainen hyväksyntä näyttää muutoksen ensin ja sitoutuu siihen |
+| Komentoydin | Lukea projektin, laskea päätöksen, kirjoittaa rekisterin ja luotetun tilan operaattorin vahvistuksesta | Hyväksyä mitään itse. Ilman `--edit`-valintaa se ei kirjoita lainkaan |
+| Suunnitteluagentti (malli, työtapa Vaatimusmuutos) | Nähdä voimassa olevat kriteerit rajattuna ja palauttaa ehdotuksen tekstinä | Kutsua komentoja, kirjoittaa tiedostoja, hyväksyä |
+| Toteutusagentti (työkopio, Isolagent) | Muuttaa toteutusta kopiossa. Nimetyn vaatimuksen testejä omana, ensin hyväksyttävänä muutosjoukkonaan | Muuttaa rekisteriä, testiprofiilia, lukittua tiedostoa, suojattua testiä, lähtötasoa, hyväksyntöjä tai näyttöä. Kopion ulkopuolelle se ei näe |
+| Testiprosessi | Lukea testikopion (Node: vain lukuoikeus kopioon, ei kirjoitusta eikä aliprosesseja) | Nähdä rekisteriä tai luotettua tilaa. Python-testin prosessia ei rajata |
+| Tarkistin (Fxtiven oma koodi) | Tulkita tulokset ja päättää | Tulla korvatuksi työkopiosta: tarkistin ajetaan Fxtiven omasta asennuksesta, ei projektista |
+| Hyväksyjä | Sama henkilö kuin operaattori | Erillistä hyväksyjän roolia tai tunnistautumista ei ole |
 
-**Paikallinen työkalu estää:** mallin ehdotus tai työkopion tuonti ei voi muuttaa rekisteriä, testiprofiilia, lukittua tiedostoa tai linkitettyä testiä (testi avautuu vain nimetylle vaatimukselle omana, ensin hyväksyttävänä ehdotuksenaan). Lukittu tiedosto on työkopiossa vain luettava. `/apply` ei tallenna muutosta, joka tuo uuden poikkeaman, ja `/req done` vaatii hyväksytyt kriteerit ja läpäistyn näytön samalle sisällölle. Malli ei voi kutsua komentoja.
+Kolme käyttötilaa, eikä ohjelma väitä valvontaa vahvemmaksi kuin tila sallii:
 
-**Paikallinen työkalu ei estä:** samalla käyttäjätunnuksella isäntäkoneella toimiva ohjelma voi muokata projektia suoraan ja kirjoittaa myös kansioon `~/.fxtive`. Suora muokkaus näkyy poikkeamana, luotetun tilan väärennös ei. Testiprosessi suorittaa ehdokkaan koodia, joka voi tulostaa väärän raportin. Näihin tarvitaan ulkopuolinen valvonta: tekijä eristyksessä (D12), tarkistus toisella käyttäjällä tai koneella, tai palvelinpuolen suojattu haara. Lähtötaso on konekohtainen, ja uudella koneella se vahvistetaan uudelleen. Ilman lähtötasoa päätös on aina vähintään TARKASTETTAVA.
+- **Neuvoa antava** (ei lähtötasoa): päätös on aina vähintään TARKASTETTAVA, mikään ei esty.
+- **Paikallisesti valvottu** (lähtötaso vahvistettu): mallin ehdotus tai työkopion tuonti ei voi muuttaa suojattua, `/apply` ei tallenna muutosta, joka tuo uuden poikkeaman, ja `/req done` vaatii näytön. Raja: samalla käyttäjätunnuksella isäntäkoneella toimiva ohjelma voi muokata projektia suoraan (näkyy poikkeamana) ja kirjoittaa myös kansioon `~/.fxtive` (ei näy). Testiprosessi suorittaa ehdokkaan koodia, joka voi tulostaa väärän raportin.
+- **Riippumattomasti varmennettu:** ei vielä toteutettu. Vaatii tekijän eristyksessä (Isolagent, D12) ja tarkistuksen toisella käyttäjällä tai koneella (ROADMAP B5).
 
-## Esimerkki: laskutus
+Työtilassa muutettu tarkistin ei saa toimivaltaa: työkopion tuonti hylkää testiprofiilin ja rekisterin muutokset, projektin omat tiedostot eivät voi korvata Fxtiven koodia, ja tarkistimen version vaihtuminen on tarkastettava poikkeama (CHECKER-CHANGED), joka vanhentaa näytön. Luotettua tilaa kirjoittaa yksi prosessi kerrallaan ja vain siitä tilasta, jonka se luki: toisen ikkunan samanaikainen hyväksyntä ei katoa, vaan myöhempi saa virheen. Keskeytynyt hyväksyntä jättää vanhan version voimaan.
 
-Kuvitteellinen projekti on testissä `factory/tests/trace.mjs`. R-17/C-1 sallii täsmälleen 100 riviä, C-2 vaatii 101 rivin hylkäämisen. Vain T100 on testivalinnassa, ja ohje väittää rajaksi 200.
+## Toinen kone
 
-```text
-Päätös: ESTETTY · lähtötaso vahvistettu
-✖ EVIDENCE-MISSING R-17/C-2 · Tarkistusta ei ole ajettu: tests/reject.test.mjs#T101 rejects 101 rows → Lisää testi profiiliin ja aja /verify.
-! DOC-CONFLICT R-17/C-1 · docs/ohje.md väittää: "Tuonti hyväksyy täsmälleen 200 riviä.". Hyväksytty: "Tuonti hyväksyy täsmälleen 100 riviä.". Luvut eroavat: 100 ≠ 200. → Korjaa ohje tai ehdota vaatimuksen muutosta.
-R-17/C-1 [suojattu] · hyväksytty v1 · näyttö läpäisty · Tuonti hyväksyy täsmälleen 100 riviä.
-R-17/C-2 [suojattu] · hyväksytty v1 · näyttö ei ajettu · Tuonti hylkää 101 riviä.
-```
+Lähtötaso on koneen luotetussa tilassa, ei Gitissä. `/req carry out` kirjoittaa sen tiedostoon `.fxtive-trust.json` (ei kuulu projektin sisältöön, voi kulkea Gitin mukana tai erikseen): lähtötaso historioineen ja ihmisen antamat lausumat, ei konekohtaista testinäyttöä. Toisella koneella `/req carry in` tarkistaa muodon, projektin nimen ja tarkistussumman, näyttää paketin tuomat päätökset perusteluineen ja ottaa ne käyttöön yhdellä vahvistuksella. Vaatimuksia ei hyväksytä uudelleen yksitellen. Testit ajetaan koneella kerran.
 
-Kun T101:n odotettu hylkäys vaihdetaan pelkäksi kutsuksi, kaikki testit menevät läpi ja päätös on silti TARKASTETTAVA:
-
-```diff
--test('T101 rejects 101 rows',()=>assert.throws(()=>importRows(Array(101).fill(0)),RangeError))
-+test('T101 rejects 101 rows',()=>{importRows(Array(101).fill(0))})
-```
-
-```text
-? TEST-CHANGED tests/reject.test.mjs#T101 rejects 101 rows · Odotettu hylkäys tai virhe poistui testistä. → /req approve SYY
-```
-
-Kun 200 hyväksytään tarkoituksella, vanha teksti pysyy voimassa hyväksyntään asti ja aiempi näyttö vanhenee:
-
-```diff
--        { "id": "C-1", "text": "Tuonti hyväksyy täsmälleen 100 riviä.", …
-+        { "id": "C-1", "text": "Tuonti hyväksyy täsmälleen 200 riviä.", …
-```
-
-```text
-? CRITERION-CHANGED R-17/C-1 · Hyväksytyn kriteerin teksti muuttui. Hyväksytty versio on voimassa: Tuonti hyväksyy täsmälleen 100 riviä.
-… /req accept R-17, perustelu "Asiakas sopi 200 rivin rajasta" …
-✖ EVIDENCE-STALE R-17/C-1 · Näyttö koskee vanhaa sisältöä → Aja /verify.
-```
+Kahdella koneella tehdyt päätökset eri kohteista yhdistetään. Sama kohde tai sama tunniste hyväksyttynä kahdella koneella eri tavoin on ristiriita, joka estää tuonnin muuttamatta paikallista tilaa, samoin erikseen vahvistettu lähtötaso. **Paketti ei ole allekirjoitettu.** Sen toimivalta toisella koneella tulee siitä, että ihminen katsoo, mitä se toisi, ja vahvistaa sen. Allekirjoituksiin perustuva vaihtoehto usealle kehittäjälle on avoin päätös (D16).
 
 ## Vanha projekti
 
-Projekti ilman rekisteriä toimii kuten ennen. `/req` kertoo, että valvonta on neuvoa antava, ja listaa speksien otsikoista ja testiprofiilista löytyvät vaatimukset. `/req adopt` näyttää niistä tehtävät luonnokset ja kirjoittaa ne vasta pyynnöstä. Mitään ei muunneta massana eikä merkitä hyväksytyksi. `/req baseline` vahvistaa nykytilan erikseen. Sen jälkeen testivalinnan kaventaminen vaatii hyväksynnän, vaikka kartoitus olisi vajaa. Aiemmat säännöt (suojatut testipolut, nimetyn vaatimuksen testimuutos, punainen näyttö vanhalla koodilla) ovat voimassa muuttumattomina.
+Projekti ilman rekisteriä toimii kuten ennen. `/req adopt` näyttää inventaarion (testit valinnassa ja sen ulkopuolella, testien tuoma ja kartoittamaton toteutus, testit joiden riippuvuuksia ei voi rajata) ja ehdottaa luonnoksia: spekseistä löytyvät vaatimukset ja jokaisesta linkittämättömästä testitiedostosta havaittu käyttäytyminen (OBS-n, kriteerinä testin nimi). Testiprofiili kirjoitetaan vain, kun sitä ei ole. Olemassa olevaa profiilia ei muuteta.
 
-Fxtiven oma `quality/requirements.json` luetaan samaan muotoon sovittimella ilman muunnosta: `./dev req FX-CMD-09` ajaa vaatimuksen testit ja näyttää päätöksen. Pilotilla ei ole lähtötasoa, joten sitä ei esitetä ihmisen hyväksymänä.
+| Tila | Esitys |
+| --- | --- |
+| Havaittu käyttäytyminen | Luonnos lajilla `observed`. Lähtötilanteen vahvistus ei hyväksy sitä |
+| Säilytettäväksi vahvistettu | Sama hyväksyttynä nimeltä (`/req accept OBS-2`), tarvittaessa suojattuna |
+| Hyväksytty vaatimus | Tavallinen hyväksytty vaatimus |
+| Tunnettu virhe | Hyväksytty kriteeri, jolla on `debt`: näkyy joka kerta, ei estä muuta työtä, ja sen epäonnistuva testi saa epäonnistua tarkistuksessa. Mikään muu epäonnistuminen ei kelpaa |
+| Myöhemmin muutettava | Hyväksymätön muutosehdotus tai perustelu kentässä `why` |
+
+Fxtiven oma `quality/requirements.json` luetaan samaan muotoon sovittimella: `./dev req FX-CMD-09`.
+
+## Testikehykset
+
+Testikehys on sovittimen takana (`factory/adapters.mjs`). Sovitin tietää neljä asiaa: mitkä tiedostot ovat sen testejä, miten yksi tiedosto käynnistetään, miten tuloste muuttuu nimetyiksi tuloksiksi ja mistä testi osoitettavasti riippuu. Ajon eristys, tuloksen merkitys, hyväksyntä ja riittävyys ovat yhteisiä.
+
+| Sovitin | Testiprofiilin kenttä | Ajolupa | Riippuvuuksien rajaus | Suojatun testin rakenne |
+| --- | --- | --- | --- | --- |
+| `node:test` | `node` | `--node-tests`, prosessilla vain lukuoikeus kopioon | Staattiset suhteelliset tuonnit | Merkkitasoinen lukija, epäselvä rakenne suojaa koko tiedoston |
+| Python `unittest` | `python` | `--python-tests`, prosessia ei rajata | Ei analysoida: tulos on voimassa vain samalle sisällölle | Luokan `test_`-metodit sisennyksen mukaan dekoraattoreineen |
+
+Uusi sovitin on yksi olio samassa tiedostossa. Laajennuskehystä ei ole.
+
+## Kokeilun mittarit
+
+`factory/tests/journey.mjs` ajaa 21 vaihetta pienellä ajopelisimulaatiolla, jossa on koodia ja testejä mutta ei vaatimuksia: käyttöönotto, inventaario, lähtötaso, pyyntö "Lisätään kilpailuun sateinen sää…", ehdotus, hyväksyntä, tehtävä, konteksti, testit ja toteutus tekijältä, näyttö, sulkeminen, riippumaton luonnos, refaktorointi, regressio, testin heikennys, tarkoituksellinen muutos, poistoehdotus, samanaikainen hyväksyntä, toinen kone ja vienti. Malli ja tekijä ovat kiinteitä skriptejä. Rajat ovat osa testiä.
+
+| Mittari | Tulos |
+| --- | --- |
+| Käyttöönoton vaiheet | 3 (inventaario, kirjoitus, lähtötaso) |
+| Käyttäjän toimet pyynnöstä suljettuun tehtävään | 10 |
+| Vaatimuspäätökset samalla välillä | 2 (ehdotus, testien linkitys) |
+| Hyväksytyt muutosjoukot samalla välillä | 2 (testit, toteutus) |
+| Käyttäjän kirjoittamat lauseet ominaisuutta varten | 2 (pyyntö, tehtävänanto) |
+| Käsin kirjoitetut rekisterin rivit | 0 |
+| Ajetut testitiedostot koko kokeilussa | 34, kun aina täysi ajo olisi ajanut 53 |
+| Tarpeettomasti uusitut testitiedostot | 0 |
+| Luonnostelusyötteen koko | 2,9 kt |
+| Tekijän konteksti | 0,7 kt, koko tehtävänanto 1,8 kt |
+| Havaitut regressiot | 4 / 4 (toteutus kahta reittiä, heikennetty testi, poistettu testi) |
+| Aiheettomat estot | 0 |
+
+Kokeilun löytämät ja korjatut ongelmat: tunnettu epäonnistuva testi esti jokaisen muutoksen tarkistuksen, poistettu testitiedosto kaatoi tilakyselyn, testit piti linkittää yksi kerrallaan, ja uusi vaatimus sai havaitun käyttäytymisen tunnistesarjan.
+
+## Mitä ei voida todentaa
+
+- Kirjaamattomia käyttötapauksia ei tunnisteta.
+- Kriteerin tekstin ja testin merkitysvastaavuutta ei todisteta. Kattavuuden vahvistus on ihmisen lausuma.
+- Testin riittävyys on tuntematon ilman rikkomiskoetta, ja yksi koe ei todista kattavuutta. Automaattisia mutaatioita kohdeprojekteille ei ajeta.
+- Riippuvuudet, joita staattinen tuonti ei näytä, tunnistetaan vain karkeasti (testi merkitään rajaamattomaksi). Jos tiedostoja lukeva koodi on piilotettu niin, ettei lukija tunnista sitä, tulos voi säilyä aiheetta. Tunnistus on merkkitasoinen, ei jäsennin.
+- Luotetun tilan väärennöstä samalla käyttäjätunnuksella ei havaita, eikä testiprosessin väärää raporttia.
+- Siirtopaketin alkuperää ei todenneta kryptografisesti.
+- Python-version vaihtuminen ei vanhenna näyttöä.
 
 ## Jätetty pois yksinkertaisuuden vuoksi
 
-- Erillinen tehtävätietokanta ja hallintaportaali. Tehtävä on keskustelu, näkymä on tehtävänäkymän avattava yhteenveto.
+- Erillinen tehtävätietokanta ja hallintaportaali.
 - Prosentit, implemented-lippu ja käsin ylläpidettävä tila.
-- Git lähtötason lähteenä. Lähtötaso on vahvistettu tilannekuva, joka toimii myös ilman Gitiä ja kattaa commitoimattomat muutokset.
-- Hyväksyntäloki repossa. Loki on koneen luotetussa tilassa. Repoon kirjoitettu loki olisi vain väite.
-- Luonnollisen kielen merkitysvertailu. Ohjeen väite verrataan merkittyyn riviin, ei vapaaseen tekstiin.
+- Git lähtötason lähteenä ja hyväksyntäloki repossa ilman allekirjoitusta: repoon kirjoitettu loki olisi vain väite.
+- Luonnollisen kielen merkitysvertailu deterministisessä ytimessä.
 - Massamigraatio ja Fxtiven oman laaturekisterin muunto.
-- Testirakenteen tunnistus muille kuin `node:test`-tiedostoille ja tuontigraafi muille kuin JS- ja TS-tiedostoille. Muun muutoksen riippuvuuksia ei rajata, vaan ajettavaksi valitaan kaikki testit.
-- Kyvykkyystaso, käyttöönoton tila ja Atlaksen ehdotusten automaattinen tuonti. Ehdotus kirjataan luonnokseksi lähdeviitteellä (`/req add @LÄHDE LAUSE`).
-- Selaimen lomakkeet linkitykselle, rikkomiskokeelle ja tehtävän rajaukselle. Ne ovat päätteessä ja JSON-rivirajapinnassa.
+- Laajennuskehys testisovittimille, ominaisuuspohjaisen testauksen ja sopimustestien ajo kohdeprojekteille (ne ovat projektin omia testejä ja linkitetään kuten muutkin).
+- Selaimen lomakkeet linkitykselle, rikkomiskokeelle, tehtävän rajaukselle ja tilan siirrolle. Ne ovat päätteessä ja JSON-rivirajapinnassa.

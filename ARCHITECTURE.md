@@ -20,9 +20,20 @@ Ylläpitäjä kehittää tätä repoa suoraan Claude Codessa tai Codexissa. ./de
 | Tiedostorajat, ehdotukset ja testikopio | factory/project.mjs, batch.mjs, verify.mjs | node --test factory/tests/workflow.mjs |
 | CLI-mallikutsut | factory/provider.mjs | node --test factory/tests/adapters.mjs factory/tests/terminal.mjs |
 | Arkkitehtuurisäännöt | quality/architecture.mjs, architecture_test.go | ./dev quick |
-| Vaatimusten päätös, vaikutus, konteksti ja vienti (puhdas) | factory/trace.mjs | node --test factory/tests/trace.mjs |
-| Rekisterin ja luotetun tilan tiedostot | factory/ledger.mjs, contract/ | node --test factory/tests/trace.mjs |
-| Tietonäkymän sopimus fxtive-trace 2.0 (D14) | contract/README.md, contract/fxtive-trace-2.schema.json, contract/example-billing.json | node --test --test-name-pattern='exported view\|checked-in billing' factory/tests/trace.mjs |
+| Vaatimustenhallinnan julkinen sisäänkäynti (puhdas, vain uudelleenvienti) | factory/trace.mjs | node --test factory/tests/trace.mjs |
+| Rekisterin lukija, tunnisteet, tiivisteet | factory/trace-model.mjs | sama |
+| Testitiedoston rakenne (node:test, Python unittest), tuonnit ja tuontisulkeuma | factory/trace-scan.mjs | --test-name-pattern='fingerprints\|can read other files\|Python unittest' |
+| Päätös, näytön ajantasaisuus, lähtötason siirto eteenpäin | factory/trace-decide.mjs | node --test factory/tests/trace.mjs factory/tests/invariants.mjs |
+| Vaikutus ja tekijän konteksti | factory/trace-impact.mjs | --test-name-pattern='impact\|worker context' |
+| Vientinäkymä, sen lukija ja tekstimuoto | factory/trace-view.mjs | --test-name-pattern='exported view\|contract 2.1' |
+| Rakenteinen ehdotus ja rekisterin muutokset | factory/trace-propose.mjs | --test-name-pattern='proposal' |
+| Hyväksytyn tilan siirtopaketti ja yhdistäminen | factory/trace-trust.mjs | --test-name-pattern='accepted state moves' |
+| Testikehyssovittimet (node:test, Python unittest) | factory/adapters.mjs | --test-name-pattern='Python unittest' |
+| Rekisterin ja luotetun tilan tiedostot, lukitus | factory/ledger.mjs | --test-name-pattern='two windows' |
+| Yleiset invariantit satunnaisilla tilasiirtymillä | factory/tests/invariants.mjs | node --test factory/tests/invariants.mjs |
+| Toistettava end-to-end-kokeilu mittareineen | factory/tests/journey.mjs | node --test factory/tests/journey.mjs |
+| Sopimukset toiselle työkalulle: fxtive-trace 2.1, fxtive-proposal 1, sisältötunniste | contract/ | --test-name-pattern='contract 2.1\|working directory identifier\|proposal from another tool' ja python3 -m unittest checks.test_contract |
+| Vaatimusmoduulien tyyppitarkistus | quality/tsconfig.trace.json, quality/trace-env.d.ts | ./dev quick |
 | Laadunvarmistus | quality/requirements.json, gate.py, events.mjs, render.py, release/check.py | ./dev full |
 | Itsenäinen tarkistin | cmd/eng-check, internal/audit, core | go test ./internal/audit |
 | Aiemmat erilliset Go-toiminnot | queue.go, vm.go, goal.go, studio*.go | go test ./... TypeScript-asetuksella |
@@ -34,5 +45,6 @@ Ylläpitäjä kehittää tätä repoa suoraan Claude Codessa tai Codexissa. ./de
 - Käytä pin-toimintoa yhteisiin päätöksiin. Mallin vaihtuessa recent-historia rajataan kiinnityksiin. Budjettirajat lasketaan UTF-8-tavuina. Suora kutsu lasketaan, vaikka se epäonnistuisi. Oletus on neljä käynnistystä per keskustelu ja enintään kaksi erikseen hyväksyttyä korjausta yhtä ehdotusketjua kohti.
 - Ehdotuksia ei suoriteta tai hyväksytä automaattisesti. Tarkista lähteet ja muutos ennen testejä. Node-testit vaativat erillisen luvan. Projektin kopiointi on rajattu, ulkoisia riippuvuuksia ei asenneta testikopioon. Monen tiedoston palautus on paras yritys, ei kaatumisen kestävä transaktio.
 - Fxtiven oma lähde on rajattu kohdeprojektien ulkopuolelle. Päätteen ja selaimen historia on samassa paikallisessa SQLite-tiedostossa. Mallikohtaiset alkuperäiset CLI-istunnot ja eri koneet eivät synkronoidu tällä mekanismilla.
+- Vaatimustenhallinnan riippuvuussuunta: `trace-model` ← `trace-scan`, `trace-decide`, `trace-propose`, `trace-trust` ← `trace-impact`, `trace-view` ← `trace.mjs` ← `adapters`, `verify`, `ledger`, `commands`. Puhtaat `trace-*`-moduulit eivät käytä tiedostoja, prosessia, kelloa eivätkä mallia, ja `quality/architecture.mjs` valvoo tämän. Ajonaikaisia riippuvuuksia on yksi: Node 24. Python tarvitaan vain Python-testien ajoon.
 - Vaatimusten tila, hyväksyntä ja `/apply`-portti käyttävät samaa `decide`-funktiota (VAATIMUSTENHALLINTA.md, D13). Projektin `fxtive.requirements.json` on ehdokas. Hyväksytty lähtötaso, hyväksynnät ja näyttö ovat kansiossa `~/.fxtive/trust` ja kulkevat moottorille `trust`-sovittimena. Ilman sitä mitään ei voi hyväksyä.
 - Kaikki julkaistavat tiedostot luodaan puhtaasta Git-versiosta. release/source.py tuottaa lähdepaketin ja tiedostoluettelon Git-alustusta varten. release/mac.py ja release/linux.py luovat jakelupaketit. Älä sisällytä käyttäjädataa, testiraportteihin kirjoitettuja yksityisiä lokitietoja tai tunnuksia.

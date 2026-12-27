@@ -271,6 +271,13 @@ def main(action, args):
         print('Valmis. Seuraavaksi ./dev quick')
     elif action == 'quick':
         run('node', '--test', *sorted(Path('factory/tests').glob('*.mjs')), 'quality/architecture.test.mjs')
+        # Static types of the pure requirement modules. Needs only the compiler from ./dev setup.
+        tsc = root / 'capture/node_modules/typescript/bin/tsc'
+        if tsc.is_file():
+            run('node', tsc, '-p', 'quality/tsconfig.trace.json')
+            print('Tyyppitarkistus: vaatimustenhallinnan moduulit kunnossa')
+        else:
+            print('Tyyppitarkistus ohitettu: testiriippuvuudet puuttuvat · ./dev setup')
         run('go', 'test', '-run', 'TestPackageEdges|TestCheckerBoundary|TestCumulativeBound', './...')
         run(sys.executable, '-m', 'unittest', 'discover', '-s', 'quality')
     elif action in ('build', 'demo'):

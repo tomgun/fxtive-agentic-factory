@@ -87,6 +87,16 @@ const guardedBy = (all) =>
 // The version of a criterion or requirement that is in force: the accepted one, or a draft itself.
 export const inForce = (row) => row.accepted || row.proposed
 export const guardsOf = (base) => Object.keys(base?.items || {}).filter((k) => guardKinds.includes(kindOf(k)))
+/**
+ * One deviation. `key`, `from` and `to` are present when an approval of exactly that difference would settle it.
+ * @typedef {{ level: 'block' | 'review' | 'warn' | 'info', code: string, target: string, message: string, next?: string, key?: string, from?: string | null, to?: string | null, file?: string }} Finding
+ * One linked check of one version of a criterion. `result` is what the check did, `state` what that is worth for this version.
+ * @typedef {{ kind: 'test' | 'manual', ref: string, file?: string, exists: boolean | null, adequacy: string, coverage: 'unknown' | 'unassessed' | 'attested', result: string, state: string, because?: string, digest?: string | null, altered?: boolean, attested?: string, by?: string, note?: string }} CheckRow
+ * One version of a criterion with its own links and its own evidence.
+ * @typedef {{ text: string, digest: string, version?: number, protected: boolean, debt?: string, checks: CheckRow[], components: string[], verification: string }} VersionRow
+ * A criterion in the decision: the accepted version from the trusted baseline and, apart from it, what the register file proposes.
+ * @typedef {{ ref: string, requirement: string, intent: 'accepted' | 'proposed' | 'approved' | 'draft' | 'retired', change: 'edit' | 'retire' | 'remove' | null, accepted: VersionRow | null, proposed: VersionRow | null }} CriterionRow
+ */
 const levels = ['block', 'review', 'warn', 'info']
 const worst = ['failed', 'invalid', 'skipped', 'missing', 'stale', 'unassessed', 'passed']
 // Rule table and priority are documented in VAATIMUSTENHALLINTA.md. A blocking finding wins over
@@ -96,6 +106,7 @@ export function decide(input) {
   const reg = candidate.register
   const base = baseline?.items || null
   const cand = items(candidate, guardsOf(baseline))
+  /** @type {Finding[]} */
   const findings = []
   const say = (level, code, target, message, next, more) =>
     findings.push({ level, code, target, message, next, ...more })
@@ -204,6 +215,7 @@ export function decide(input) {
     }
   }
   // 'accepted' | 'approved' | 'proposed' for a difference from the baseline, by its exact approval.
+  /** @returns {'approved' | 'proposed'} */
   const pending = (key, from, to) => (approved(key, from, to) ? 'approved' : 'proposed')
   const requirements = []
   for (const id of [...new Set([...known, ...Object.keys(base || {}).filter((k) => kindOf(k) === 'requirement').map(nameOf)])].sort(cmp)) {
@@ -231,6 +243,7 @@ export function decide(input) {
     for (const id of r.depends) if (!known.has(id)) say('block', 'BROKEN-REF', r.id, 'Vaatimusta, josta tämä riippuu, ei löydy: ' + id, 'Korjaa viite.')
   }
   const declared = new Map(reg.requirements.flatMap((r) => r.criteria.map((c) => [c.ref, { r, c }])))
+  /** @type {CriterionRow[]} */
   const criteria = []
   for (const ref of [...new Set([...declared.keys(), ...Object.keys(base || {}).filter((k) => kindOf(k) === 'criterion').map(nameOf)])].sort(cmp)) {
     const key = 'criterion:' + ref,
@@ -242,7 +255,9 @@ export function decide(input) {
     const mine = c && { text: c.text, digest: cand[key].digest, protected: c.protected, debt: c.debt, checks: c.checks.map((k) => k.ref), components: c.components }
     // Retirement is in force only once the baseline says so. Until then it is a proposal.
     const retired = was ? Boolean(breq?.retired) : Boolean(r.retired)
+    /** @type {CriterionRow['change']} */
     const change = !was || retired ? null : !c ? 'remove' : was.digest !== mine.digest ? 'edit' : r.retired && breq && breq.digest !== creq.digest ? 'retire' : null
+    /** @type {CriterionRow['intent']} */
     const intent = retired
       ? 'retired'
       : !was

@@ -46,7 +46,9 @@ export function impact({ changed, edges = {}, baseEdges = {}, states, closures =
   const config = []
   for (const { name, how, from } of [...changed].sort((a, b) => cmp(a.name, b.name))) {
     // A renamed file is followed under both names: users of the old name are affected too.
-    const paths = new Map([[name, [name]], ...(from ? [[from, [from]]] : [])])
+    /** @type {Map<string, string[]>} */
+    const paths = new Map([[name, [name]]])
+    if (from) paths.set(from, [from])
     let level = [name, ...(from ? [from] : [])]
     while (level.length) {
       const next = []

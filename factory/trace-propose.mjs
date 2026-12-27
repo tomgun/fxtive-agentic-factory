@@ -3,6 +3,14 @@
 // Nothing here approves anything. See contract/README.md for the format.
 import { cmp, text, check, nextId, digest } from './trace-model.mjs'
 export const proposalFormat = { name: 'fxtive-proposal', version: 1 }
+/**
+ * One entry of a proposal as read. Which fields are present depends on `op`.
+ * @typedef {{ key: string, by: 'user' | 'agent', op: string, why?: string, text?: string, criteria?: string[], kind?: string, source?: string, depends?: string[], supersedes?: string[], to?: string, ref?: string, check?: string, component?: string }} ProposalItem
+ * A proposal after reading: usable entries, and what was left out and why.
+ * @typedef {{ origin: string, request: string, understood: string, items: ProposalItem[], constraints: string[], conflicts: { text: string, refs: string[] }[], questions: { text: string, options: string[] }[], notes: string[], problems: { target: string, message: string }[] }} Proposal
+ * What a person is shown for one entry: where it would land, what is there now and what it touches.
+ * @typedef {{ key: string, by: string, op: string, why?: string, target?: string, text?: string, before?: string, protected?: boolean, kind?: string, source?: string, depends?: string[], supersedes?: string[], check?: string, component?: string, criteria?: { ref: string, text: string }[], affects?: { criteria: string[], tests: string[], components: string[] }, renew?: string[], problems: string[] }} ReviewRow
+ */
 const idRe = /^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+$/
 const refRe = /^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+(?:\/C-\d+)?$/
 const own = (r) => Array.isArray(r.criteria) && r.criteria.length > 0
@@ -98,6 +106,7 @@ const fields = {
 }
 // Lenient reader. An entry that cannot be used is left out and named, so one bad entry does not
 // hide the rest. `by` says who asked for an entry: only "user" means the person asked for it.
+/** @returns {Proposal} */
 export function readProposal(raw) {
   if (!raw || typeof raw !== 'object' || raw.format !== proposalFormat.name || raw.version !== proposalFormat.version || !Array.isArray(raw.items))
     throw Error('Tuntematon ehdotus. Tuettu muoto on ' + proposalFormat.name + ' ' + proposalFormat.version + '.')
@@ -120,6 +129,7 @@ export function readProposal(raw) {
       continue
     }
     for (const k of Object.keys(x)) if (!fields[x.op].includes(k)) bad('Tuntematon kenttä jätettiin huomiotta: ' + k)
+    /** @type {ProposalItem} */
     const item = { key, by: x.by === 'user' ? 'user' : 'agent', op: x.op, ...(str(x.why, 1000) ? { why: str(x.why, 1000) } : {}) }
     if (['add', 'criterion', 'change'].includes(x.op)) {
       item.text = str(x.text, 2000)
@@ -192,6 +202,7 @@ const plain = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.!?]+
 // What accepting a proposal would do, checked against the register and the decision in force.
 // Deterministic: identifiers, references, duplicates and overlaps. Whether two sentences contradict
 // each other in meaning is not judged here. Such a conflict is shown only when its producer names it.
+/** @param {Proposal} proposal */
 export function reviewProposal(proposal, { raw, decision, taken = [], tests = {}, files = {} }) {
   const rows = new Map(decision.criteria.map((c) => [c.ref, c]))
   const reqs = new Map(decision.requirements.map((r) => [r.id, r]))
@@ -206,7 +217,8 @@ export function reviewProposal(proposal, { raw, decision, taken = [], tests = {}
   const used = [...taken]
   for (const x of proposal.items) {
     const problems = []
-    const row = { key: x.key, by: x.by, op: x.op, ...(x.why ? { why: x.why } : {}) }
+    /** @type {ReviewRow} */
+    const row = { key: x.key, by: x.by, op: x.op, problems, ...(x.why ? { why: x.why } : {}) }
     try {
       if (x.op === 'add') {
         for (const id of [...x.depends, ...x.supersedes]) if (!live(id) && !proposal.items.some((y) => y.op === 'add' && y.key === id)) problems.push('Viitattua vaatimusta ei ole voimassa: ' + id)
@@ -265,7 +277,7 @@ export function reviewProposal(proposal, { raw, decision, taken = [], tests = {}
     } catch (e) {
       problems.push(e.message)
     }
-    items.push({ ...row, problems })
+    items.push(row)
   }
   // A constraint is an existing criterion the change must leave true. One that the proposal itself rewrites is a conflict.
   const constraints = proposal.constraints.map((ref) => {

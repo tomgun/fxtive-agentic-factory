@@ -118,7 +118,7 @@
       "ref": {
         "project": "laskutus-esimerkki",
         "source": "workdir",
-        "id": "evidence:run:cb1c1a9fbfea6afa"
+        "id": "evidence:run:06c73f02cf292c47"
       },
       "type": "evidence",
       "title": "test run",
@@ -126,7 +126,7 @@
       "digest": "85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb",
       "content": "sha256:85d33d4758fbfad76facb1b0f53d17c19b981037b1cc7ae8d7390c7e667cecbb",
       "checker": "0.12.0",
-      "settings": "10015c1413bcfb47b1b4808dfa671419c3889dec152dcc7153360b966098985e",
+      "settings": "114f36e4983b5059b8c7e255153886a29b4c0064896fc39f1df5e1f1ac6ab48e",
       "basis": "observation",
       "axes": {
         "intent": "unknown",
@@ -202,7 +202,7 @@
       "from": {
         "project": "laskutus-esimerkki",
         "source": "workdir",
-        "id": "evidence:run:cb1c1a9fbfea6afa"
+        "id": "evidence:run:06c73f02cf292c47"
       },
       "to": {
         "project": "laskutus-esimerkki",

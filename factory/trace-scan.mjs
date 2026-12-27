@@ -154,3 +154,57 @@ export function edgesOf(sources) {
   }
   return edges
 }
+// Modules whose use cannot make a test depend on anything outside its own imports.
+const inert = new Set(['node:test', 'node:assert', 'node:assert/strict', 'node:util', 'node:path', 'node:url', 'node:events', 'node:buffer', 'node:crypto', 'node:timers', 'node:timers/promises'])
+// Everything a file can be shown to depend on: itself and its static relative imports, transitively,
+// each with its content hash. `open` names the first reason the set cannot be closed: a file that
+// may read other files, load code by a computed name or reach the process. An open set is never
+// used to keep evidence: the caller then binds the result to the whole content.
+export function closure(file, sources, files) {
+  const deps = {},
+    queue = [file]
+  let open = null
+  const stop = (why) => (open ??= why)
+  while (queue.length) {
+    const name = queue.shift()
+    if (Object.hasOwn(deps, name)) continue
+    if (!files[name]) {
+      stop('tiedosto puuttuu: ' + name)
+      continue
+    }
+    deps[name] = files[name]
+    // How Node reads a file can depend on the package files above it.
+    for (let dir = name; dir.includes('/'); ) {
+      dir = dir.slice(0, dir.lastIndexOf('/'))
+      if (files[dir + '/package.json']) deps[dir + '/package.json'] = files[dir + '/package.json']
+    }
+    if (files['package.json']) deps['package.json'] = files['package.json']
+    const src = sources[name]
+    // Data such as an imported JSON file has content but no imports of its own.
+    if (src === undefined) {
+      if (/\.(?:[cm]?jsx?|tsx?)$/.test(name)) stop('tiedostoa ei voi lukea kokonaan: ' + name)
+      continue
+    }
+    const seen = lex(src)
+    if (!seen) {
+      stop('rakennetta ei voi seurata: ' + name)
+      continue
+    }
+    const code = (m) => seen.code[m.index]
+    for (const m of src.matchAll(/\b(?:process|globalThis|eval|require|Function|fetch|WebAssembly)\b/g))
+      if (code(m) && src[m.index - 1] !== '.') stop('käyttää ympäristöä (' + m[0] + '): ' + name)
+    for (const m of src.matchAll(/\bimport\s*\(\s*(?!['"])/g)) if (code(m)) stop('lataa koodia lasketulla nimellä: ' + name)
+    for (const m of src.matchAll(/\b(?:from|import)\s*\(?\s*(['"])([^'"\n]+)\1/g)) {
+      if (!code(m) || src[m.index - 1] === '.') continue
+      const spec = m[2]
+      if (!spec.startsWith('.')) {
+        if (!inert.has(spec)) stop('tuo moduulin ' + spec + ': ' + name)
+        continue
+      }
+      const hits = [...new Set(imports(name, "from '" + spec + "'"))].filter((n) => files[n])
+      if (!hits.length) stop('tuontia ei löydy: ' + spec + ' (' + name + ')')
+      queue.push(...hits.sort(cmp))
+    }
+  }
+  return { deps, open }
+}

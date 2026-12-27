@@ -24,7 +24,7 @@ export function exportView({ project, candidate, decision, producer, legacy = []
   const axes = (a) => ({ intent: 'unknown', implementation: 'unknown', verification: 'unknown', protection: 'unknown', deployment: 'unknown', ...a })
   const file = (type, name, more) => add(type, type + ':' + name, { title: name, digest: candidate.files[name] || null, basis: 'observation', axes: axes(more) })
   const content = 'sha256:' + decision.content
-  const proven = (k) => ['passed', 'failed', 'skipped'].includes(k.state)
+  const proven = (k) => ['passed', 'failed', 'skipped'].includes(k.result)
   const intentOf = (row) => (row.accepted ? (row.intent === 'retired' ? 'retired' : 'accepted') : row.intent)
   const head = (row, v) => ({ title: v.text, digest: v.digest, ...(v.version ? { version: v.version } : {}), basis: row.accepted ? 'decision' : 'claim' })
   for (const r of decision.requirements) {
@@ -56,7 +56,7 @@ export function exportView({ project, candidate, decision, producer, legacy = []
         // A manual check belongs to its criterion. A test is one thing however many criteria link it.
         const from = k.kind === 'manual' ? 'check:' + c.ref + '#' + k.ref : 'test:' + k.ref
         if (k.kind === 'manual') add('check', from, { title: k.ref.slice(7), manual: true, basis: 'claim', axes: axes({}) })
-        else add('test', from, { title: k.ref, digest: k.digest, basis: 'observation', exists: k.exists, adequacy: k.adequacy, axes: axes({ verification: k.state }) })
+        else add('test', from, { title: k.ref, digest: k.digest, basis: 'observation', exists: k.exists, adequacy: k.adequacy, axes: axes({ verification: k.result }) })
         // The state of this check for this version, as the decision has it.
         rel('verifies', from, id, origin, 'claim', { state: k.state, ...(k.altered ? { altered: true } : {}) })
         if (!proven(k)) continue
@@ -71,11 +71,11 @@ export function exportView({ project, candidate, decision, producer, legacy = []
           kind: k.kind === 'manual' ? 'manual' : 'run',
           digest: decision.content,
           content,
-          ...(k.kind === 'manual' ? { criterion: v.digest, result: k.state } : { checker: String(candidate.checker), settings: candidate.settings }),
+          ...(k.kind === 'manual' ? { criterion: v.digest, result: k.result } : { checker: String(candidate.checker), settings: candidate.settings }),
           basis: 'observation',
           axes: axes({}),
         })
-        rel('concerns', run, from, 'run', 'observation', { result: k.state })
+        rel('concerns', run, from, 'run', 'observation', { result: k.result })
       }
     }
     const v = inForce(c)
@@ -141,7 +141,7 @@ export function readView(data) {
 // One text form of a decision for every interface: deviations first, then the criteria.
 const labels = { block: 'ESTETTY', review: 'TARKASTETTAVA', warn: 'VAROITUKSIA', pass: 'KUNNOSSA' }
 const marks = { block: '✖', review: '?', warn: '!', info: '·' }
-const states = { passed: 'läpäisty', failed: 'epäonnistui', skipped: 'ohitettu', missing: 'ei ajettu', stale: 'vanhentunut', invalid: 'virheellinen ajo', unlinked: 'ei tarkistusta', retired: 'poistettu' }
+const states = { passed: 'läpäisty', failed: 'epäonnistui', skipped: 'ohitettu', missing: 'ei ajettu', stale: 'vanhentunut', unassessed: 'läpäisty, kattavuus uudelle tekstille arvioimatta', invalid: 'virheellinen ajo', unlinked: 'ei tarkistusta', retired: 'poistettu' }
 const intents = { accepted: 'hyväksytty', proposed: 'muutosehdotus, vanha voimassa', approved: 'muutos hyväksytty, vanha voimassa käyttöönottoon asti', draft: 'luonnos', retired: 'poistettu' }
 export function render(d, ref) {
   const picked = d.criteria.filter((c) => !ref || c.ref === ref || c.requirement === ref)
@@ -153,7 +153,7 @@ export function render(d, ref) {
   if (!found.length) rows.push('Ei poikkeamia.')
   else rows.push('Seuraavaksi: ' + (found[0].next || '–'))
   const line = (k, lead) =>
-    '    ' + lead + (k.kind === 'manual' ? 'käsin ' : 'testi ') + k.ref + ' · ' + (k.exists === false ? 'ei löydy · ' : k.exists ? 'löytyy · ' : '') + states[k.state] + (k.by ? ' · tarkisti ' + k.by : '') + (k.altered ? ' · suojattu testi on muuttunut hyväksymättä' : '') + ' · riittävyys ' + ({ killed: 'osoitettu rikotulla toteutuksella', survived: 'ei reagoinut rikottuun toteutukseen' }[k.adequacy] || 'tuntematon')
+    '    ' + lead + (k.kind === 'manual' ? 'käsin ' : 'testi ') + k.ref + ' · ' + (k.exists === false ? 'ei löydy · ' : k.exists ? 'löytyy · ' : '') + states[k.state] + (k.by ? ' · tarkisti ' + k.by : '') + (k.because && k.state !== 'passed' ? ' (' + k.because + ')' : '') + (k.altered ? ' · suojattu testi on muuttunut hyväksymättä' : '') + (k.coverage === 'attested' ? ' · kattavuuden vahvisti ' + k.attested : '') + ' · riittävyys ' + ({ killed: 'osoitettu rikotulla toteutuksella', survived: 'ei reagoinut rikottuun toteutukseen' }[k.adequacy] || 'tuntematon')
   for (const c of picked) {
     // The version in force comes first. A proposal is always on a line of its own.
     const v = inForce(c),
@@ -169,6 +169,11 @@ export function render(d, ref) {
       for (const name of p.components) rows.push('    ehdotettu komponentti ' + name)
     }
     for (const x of (d.log || []).filter((x) => x.key === 'criterion:' + c.ref)) rows.push('    hyväksyntä v' + x.version + ' · ' + x.reason)
+  }
+  if (!ref && d.evidence) {
+    // What became old and why, what still holds and what a selective run would repeat.
+    for (const x of d.evidence.stale) rows.push('Vanhentunut näyttö: ' + x.file + ' · ' + x.because)
+    if (d.evidence.rerun.length) rows.push('Ajettava uudelleen: ' + d.evidence.rerun.join(', ') + (d.evidence.current.length ? ' · voimassa edelleen: ' + d.evidence.current.join(', ') : ''))
   }
   if (!ref) {
     if (d.unmapped.tests.length) rows.push('Kartoittamatta: ' + d.unmapped.tests.length + ' testiä ilman kriteeriä.')

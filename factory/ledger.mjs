@@ -4,9 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ensure, hash } from './project.mjs'
-import { snapshot, contentOf, checker, settingsOf, configName } from './verify.mjs'
+import { snapshot, contentOf, execOf, checker, settingsOf, configName } from './verify.mjs'
 import { materialize } from './batch.mjs'
-import { register, registerName, cases, edgesOf } from './trace.mjs'
+import { register, registerName, cases, edgesOf, closure } from './trace.mjs'
 const utf8 = (b) => b.toString('utf8')
 const code = (n) => /\.(?:[cm]?jsx?|tsx?)$/.test(n)
 // The project as a file map, optionally with a proposal applied. Nothing is written.
@@ -51,6 +51,9 @@ export function stateOf(data, watch = []) {
     ...reg.requirements.flatMap((r) => r.criteria.flatMap((c) => c.checks.filter((k) => k.kind === 'test').map((k) => k.file))),
   ]
   for (const name of wanted) if (sources[name] !== undefined) tests[name] = cases(sources[name])
+  // What each test file can be shown to depend on, for deciding whether an earlier result still holds.
+  const closures = {}
+  for (const name of new Set(wanted)) if (files[name]) closures[name] = closure(name, sources, files)
   return {
     register: reg,
     present: data.has(registerName),
@@ -59,16 +62,21 @@ export function stateOf(data, watch = []) {
     files,
     checker,
     content: contentOf(data),
+    exec: execOf(data),
+    closures,
     settings: settingsOf(profile),
     edges: edgesOf(sources),
     claims,
   }
 }
-// A verify report as evidence. A report without individual results proves nothing.
-export const evidenceOf = (report) =>
-  report && !report.missing && !report.red
-    ? { content: report.content, checker: report.version, settings: report.settings, valid: report.valid === true, results: report.results || [] }
-    : null
+// A verify report as evidence: one entry for each test file that ran, with what it depended on.
+// A report without individual results proves nothing. A selective run adds to earlier evidence of
+// the same checker and settings. A complete run replaces it.
+export function evidenceOf(report, earlier) {
+  if (!report || report.missing || report.red || !report.tests) return null
+  const keep = report.selective && earlier?.tests && earlier.checker === report.version && earlier.settings === report.settings ? earlier.tests : {}
+  return { checker: report.version, settings: report.settings, exec: report.exec, files: report.files, tests: { ...keep, ...report.tests } }
+}
 export function rawRegister(p) {
   const file = path.join(p.root, registerName)
   if (!fs.lstatSync(file, { throwIfNoEntry: false })) return { schema: 1, requirements: [] }
@@ -99,19 +107,57 @@ export function saveRegister(p, raw) {
 // manual checks and the latest evidence. A worker inside the project cannot reach or edit it.
 export function trustStore(dir) {
   const file = (p) => path.join(dir, p.id + '.json')
+  const empty = { schema: 1, rev: 0, baseline: null, approvals: [], manual: [], probes: [], covers: [], run: null }
+  const load = (p) => {
+    const s = fs.lstatSync(file(p), { throwIfNoEntry: false })
+    if (!s) return { ...empty }
+    ensure(s.isFile() && s.nlink === 1 && s.size <= 16e6, 'Luotettu tila ei kelpaa.')
+    const t = JSON.parse(fs.readFileSync(file(p), 'utf8'))
+    ensure(t?.schema === 1 && Array.isArray(t.approvals) && Array.isArray(t.manual), 'Luotettu tila ei kelpaa.')
+    return { ...empty, ...t }
+  }
+  // One writer at a time, and only from the state it read. Two windows that approve at the same
+  // moment cannot silently drop each other's decision: the later one is told to look again.
+  const locked = (p, work) => {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const lock = file(p) + '.lock'
+    for (let i = 0; ; i++) {
+      try {
+        fs.closeSync(fs.openSync(lock, 'wx', 0o600))
+        break
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e
+        // A lock left by a process that died is removed after ten seconds.
+        const s = fs.lstatSync(lock, { throwIfNoEntry: false })
+        if (s && Date.now() - s.mtimeMs > 10000) fs.rmSync(lock, { force: true })
+        ensure(i < 200, 'Luotettu tila on varattu toiselle prosessille. Yritä uudelleen.')
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+      }
+    }
+    try {
+      return work()
+    } finally {
+      fs.rmSync(lock, { force: true })
+    }
+  }
   return {
-    load(p) {
-      const s = fs.lstatSync(file(p), { throwIfNoEntry: false })
-      const empty = { schema: 1, baseline: null, approvals: [], manual: [], probes: [], run: null }
-      if (!s) return empty
-      ensure(s.isFile() && s.nlink === 1 && s.size <= 16e6, 'Luotettu tila ei kelpaa.')
-      const t = JSON.parse(fs.readFileSync(file(p), 'utf8'))
-      ensure(t?.schema === 1 && Array.isArray(t.approvals) && Array.isArray(t.manual), 'Luotettu tila ei kelpaa.')
-      return { ...empty, ...t }
-    },
+    load,
     save(p, t) {
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-      replace(file(p), JSON.stringify(t))
+      locked(p, () => {
+        ensure(load(p).rev === (t.rev || 0), 'Luotettu tila muuttui toisessa ikkunassa. Katso tilanne uudelleen ja toista toiminto.')
+        t.rev = (t.rev || 0) + 1
+        replace(file(p), JSON.stringify(t))
+      })
+    },
+    // For a change that does not depend on what else the state holds, such as storing a test run.
+    update(p, change) {
+      return locked(p, () => {
+        const t = load(p)
+        change(t)
+        t.rev = (t.rev || 0) + 1
+        replace(file(p), JSON.stringify(t))
+        return t
+      })
     },
   }
 }

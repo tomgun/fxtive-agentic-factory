@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { register, decide, render, cases, digest, adaptQuality } from '../factory/trace.mjs'
+import { register, decide, render, cases, digest, adaptQuality, evidenceFrom } from '../factory/trace.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const id = process.argv[2] || 'FX-CMD-09'
 const row = JSON.parse(fs.readFileSync(root + 'quality/requirements.json', 'utf8')).requirements.find((r) => r.id === id)
@@ -27,9 +27,10 @@ const candidate = {
   files,
   checker: 'pilot',
   content: digest(files),
+  exec: digest(files),
   settings: 'pilot',
 }
-const run = { content: candidate.content, checker: 'pilot', settings: 'pilot', valid: results.length > 0, results }
+const run = evidenceFrom({ exec: candidate.exec, checker: 'pilot', settings: 'pilot', valid: results.length > 0, results, files: suites })
 // No baseline is given on purpose: the pilot is evidence of the mechanism, not a human approval.
 const d = decide({ candidate, baseline: null, run })
 console.log(render({ ...d, log: [] }, id).join('\n'))

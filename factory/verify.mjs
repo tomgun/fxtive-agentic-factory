@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
 import { project, list, read, hash, ensure } from './project.mjs'
 import { materialize, isLocked } from './batch.mjs'
-import { register, registerName } from './trace.mjs'
+import { register, registerName, closure } from './trace.mjs'
 export const configName = 'fxtive.tests.json'
 // Evidence is bound to the checker version and to the settings a run used.
 export const checker = '0.12.0'
-export const settingsOf = (cfg) =>
-  hash(JSON.stringify([[...cfg.node].sort(), cfg.minTests, cfg.audit, process.version.split('.')[0]]))
+// The environment of a run. Which tests are selected is not part of it: a result belongs to its
+// own test file, and a test outside the selection has no evidence at all.
+export const settingsOf = (cfg) => hash(JSON.stringify([cfg.audit, process.version.split('.')[0]]))
 export function profile(p) {
   let conf = {},
     linked = []
@@ -153,6 +154,10 @@ export function snapshot(p) {
 // Same identifier as snapshot().digest for a file set held in memory.
 export const contentOf = (data) =>
   hash(JSON.stringify([...data.keys()].sort().map((name) => [name, hash(data.get(name))])))
+// The content a test run can depend on: everything except the requirement register, which is
+// removed from the test copy. An edit of the register alone therefore never makes a result old.
+export const execOf = (data) =>
+  hash(JSON.stringify([...data.keys()].sort().filter((name) => name !== registerName).map((name) => [name, hash(data.get(name))])))
 // A new folder outside the project, so a copy can never be mistaken for or nested in the original.
 function place(p, target) {
   ensure(
@@ -275,7 +280,8 @@ export function testResults(out, file) {
     })
   return rows
 }
-export async function verify(p, batch, allowNode, signal) {
+// `only` names test files to run instead of the whole selection. The caller merges the results.
+export async function verify(p, batch, allowNode, signal, only) {
   const cfg = profile(p)
   ensure(
     !cfg.node.length || allowNode,
@@ -325,9 +331,14 @@ export async function verify(p, batch, allowNode, signal) {
         errors: issues.length,
       })
     }
+    // No test can read the register: the result of a run cannot depend on what a requirement says.
+    fs.rmSync(path.join(dir, registerName), { force: true })
+    const hashes = Object.fromEntries([...data].map(([name, value]) => [name, hash(value)]))
+    const sources = Object.fromEntries([...data].filter(([name, value]) => /\.(?:[cm]?jsx?|tsx?)$/.test(name) && value.length <= 128000).map(([name, value]) => [name, value.toString('utf8')]))
     // A changed acceptance test is evidence only if it fails on the code it is meant to change.
     // Each file runs alone, so every result belongs to a known file and test name.
-    const results = []
+    const results = [],
+      tests = {}
     let valid = true
     const node = async (name, files, red) => {
       const args = ['--permission', '--allow-fs-read=' + dir, '--test', '--test-isolation=none', '--test-reporter=tap']
@@ -340,6 +351,7 @@ export async function verify(p, batch, allowNode, signal) {
         // Such a file proves nothing and is not counted, whatever its exit code.
         const rows = testResults(one.out, file).filter((x) => x.ref !== file + '#' + file)
         if (!rows.length) valid = false
+        if (!red) tests[file] = { valid: rows.length > 0, results: rows, exec: execOf(data), ...closure(file, sources, hashes) }
         for (const k of Object.keys(n)) n[k] += (rows.length || !['tests', 'pass'].includes(k) ? sum[k] : 0) || 0
         r.code ||= one.code
         r.out += one.out
@@ -350,7 +362,7 @@ export async function verify(p, batch, allowNode, signal) {
       // A new test may fail to load before its module exists. Not passing is the evidence.
       const ok = red
         ? r.code !== 0
-        : r.code === 0 && clean && n.tests >= cfg.minTests && n.pass === n.tests && n.fail === 0
+        : r.code === 0 && clean && n.tests >= (only ? 1 : cfg.minTests) && n.pass === n.tests && n.fail === 0
       const details = r.out
         .split('\n')
         .filter((l) => /not ok|error:|expected:|actual:|location:|message:|failureType:/.test(l))
@@ -376,6 +388,9 @@ export async function verify(p, batch, allowNode, signal) {
       ensure(changed.length, 'Nimettyyn vaatimukseen ei ole linkitetty ajettavaa testiä.')
       if (rest.length) await node('Muut testit', rest, false)
       await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, true)
+    } else if (only) {
+      ensure(only.length && only.every((n) => cfg.node.includes(n)), 'Valikoiva ajo koskee vain testivalinnan tiedostoja.')
+      await node('Node, vain vanhentuneet', only, false)
     } else if (cfg.node.length) await node('Node', cfg.node, false)
     const missing = !stages.length
     const ok = !missing && stages.every((x) => x.ok)
@@ -387,8 +402,12 @@ export async function verify(p, batch, allowNode, signal) {
       digest,
       // What was actually checked: the project with the proposal applied.
       content: contentOf(data),
+      exec: execOf(data),
+      files: hashes,
       settings: settingsOf(next),
       results,
+      tests,
+      selective: only ? true : undefined,
       valid: valid && results.length > 0,
       stages,
       version: checker,

@@ -392,7 +392,7 @@
         {
           "id": "M-MINIMUM",
           "file": "factory/verify.mjs",
-          "before": "n.tests >= cfg.minTests",
+          "before": "n.tests >= (only ? 1 : cfg.minTests)",
           "after": "n.tests >= 1",
           "test": "factory/tests/workflow.mjs#skipped and insufficient tests never pass, unknown settings rejected"
         }
@@ -1199,9 +1199,9 @@
         },
         {
           "id": "M-CONTENT",
-          "file": "factory/ledger.mjs",
-          "before": "content: report.content, checker",
-          "after": "content: report.digest + report.content, checker",
+          "file": "factory/verify.mjs",
+          "before": "const hashes = Object.fromEntries([...data].map(([name, value]) => [name, hash(value)]))",
+          "after": "const hashes = Object.fromEntries([...data].map(([name]) => [name, hash(name)]))",
           "test": "factory/tests/trace.mjs#billing example: evidence, a missing run and a conflicting guide are reported separately"
         }
       ]
@@ -1503,8 +1503,8 @@
         {
           "id": "M-CRITVER",
           "file": "factory/trace-decide.mjs",
-          "before": "m.content === candidate.content && (m.criterion ?? single) === version)",
-          "after": "m.content === candidate.content)",
+          "before": "m.content === candidate.content) && (m.criterion ?? single) === version)",
+          "after": "m.content === candidate.content))",
           "test": "factory/tests/trace.mjs#manual checks with the same name stay separate, and evidence belongs to one check, one criterion version and one content"
         },
         {
@@ -1554,6 +1554,168 @@
           "before": "rel('verifies', from, id, origin, 'claim', { state: k.state,",
           "after": "rel('verifies', from, id, origin, 'claim', { state: 'passed',",
           "test": "factory/tests/trace.mjs#the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-12",
+      "must": "Näyttö kuuluu yhdelle testitiedostolle ja pysyy voimassa, kun tarkistin ja ajoympäristö ovat samat eikä mikään testin osoitettavasti käyttämä ole muuttunut. Vaatimusrekisteri poistetaan testikopiosta, joten luonnos, perustelu tai rekisterin järjestys ei vanhenna näyttöä. Jos testin riippuvuuksia ei voi rajata (tiedostojen luku, laskettu tuonti, ympäristö, tuntematon moduuli, epäselvä rakenne), tulos sidotaan koko suoritettavaan sisältöön. Valikoiva ajo toistaa vain vanhentuneet testitiedostot eikä anna vahvempaa päätöstä kuin täysi ajo. Vanhenemisen syy ja aiheuttanut tiedosto kerrotaan. Testivalinnan ulkopuolisella testillä ei ole näyttöä.",
+      "files": [
+        "factory/trace-decide.mjs",
+        "factory/trace-scan.mjs",
+        "factory/verify.mjs",
+        "factory/ledger.mjs",
+        "factory/commands.mjs",
+        "factory/trace.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#a draft, a guide or an unrelated file keeps earlier evidence, and a selective run agrees with a complete one",
+        "factory/tests/trace.mjs#a test that can read other files or load code by name is bound to the whole content",
+        "factory/tests/invariants.mjs#an earlier result is kept only where a complete new run would say the same",
+        "factory/tests/invariants.mjs#missing, unknown or stale evidence is never shown as passed"
+      ],
+      "mutations": [
+        {
+          "id": "M-CLOSEDX",
+          "file": "factory/trace-decide.mjs",
+          "before": "else if (e.deps && !e.open && now && !now.open) {",
+          "after": "else if (e.deps && now) {",
+          "test": "factory/tests/trace.mjs#a test that can read other files or load code by name is bound to the whole content"
+        },
+        {
+          "id": "M-DEPS",
+          "file": "factory/trace-decide.mjs",
+          "before": "const moved = differing(e.deps, now.deps)",
+          "after": "const moved = []",
+          "test": "factory/tests/invariants.mjs#an earlier result is kept only where a complete new run would say the same"
+        },
+        {
+          "id": "M-SELECTED",
+          "file": "factory/trace-decide.mjs",
+          "before": "if (!selected.has(file)) out =",
+          "after": "if (false) out =",
+          "test": "factory/tests/trace.mjs#a draft, a guide or an unrelated file keeps earlier evidence, and a selective run agrees with a complete one"
+        },
+        {
+          "id": "M-NOREGISTER",
+          "file": "factory/verify.mjs",
+          "before": ".filter((name) => name !== registerName).map((name) => [name, hash(data.get(name))])",
+          "after": ".map((name) => [name, hash(data.get(name))])",
+          "test": "factory/tests/trace.mjs#a test that can read other files or load code by name is bound to the whole content"
+        },
+        {
+          "id": "M-VALIDFILE",
+          "file": "factory/trace-decide.mjs",
+          "before": "if (!run.tests[k.file].valid) return { state: 'invalid' }",
+          "after": "",
+          "test": "factory/tests/invariants.mjs#missing, unknown or stale evidence is never shown as passed"
+        },
+        {
+          "id": "M-MERGERUN",
+          "file": "factory/ledger.mjs",
+          "before": "tests: { ...keep, ...report.tests } }",
+          "after": "tests: report.tests }",
+          "test": "factory/tests/trace.mjs#a draft, a guide or an unrelated file keeps earlier evidence, and a selective run agrees with a complete one"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-13",
+      "must": "Testin olemassaolo, linkki, ajo, tulos, ajantasaisuus, reagointi rikottuun toteutukseen ja arvio kattavuudesta ovat eri tietoja. Läpäisty testi, joka on sama kuin ennen kriteerin tekstin muutosta, ei ole näyttöä uudesta tekstistä ehdotuksessa eikä hyväksynnän jälkeen, ennen kuin testi muuttuu tai nimetty ihminen vahvistaa kattavuuden perustellen. Vahvistus koskee yhtä tekstiä ja yhtä testin sisältöä. Malli ei voi antaa sitä, eikä saman testin uusi ajo korvaa sitä.",
+      "files": [
+        "factory/trace-decide.mjs",
+        "factory/commands.mjs",
+        "factory/trace-view.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#a passing test that predates the changed text of its criterion is not evidence until it changes or a person vouches for it"
+      ],
+      "mutations": [
+        {
+          "id": "M-CARRIED",
+          "file": "factory/trace-decide.mjs",
+          "before": "if (coverage === 'unassessed' && p.state === 'passed') p =",
+          "after": "if (false) p =",
+          "test": "factory/tests/trace.mjs#a passing test that predates the changed text of its criterion is not evidence until it changes or a person vouches for it"
+        },
+        {
+          "id": "M-ATTESTTEXT",
+          "file": "factory/trace-decide.mjs",
+          "before": "x.text === digest(v.text) && x.test === now)",
+          "after": "x.test === now)",
+          "test": "factory/tests/trace.mjs#a passing test that predates the changed text of its criterion is not evidence until it changes or a person vouches for it"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-14",
+      "must": "Luotettua tilaa kirjoittaa yksi prosessi kerrallaan ja vain siitä tilasta, jonka se luki: toisen ikkunan samanaikainen hyväksyntä ei katoa, vaan myöhempi kirjoittaja saa virheen. Testiajon tulos tallennetaan koskematta muuhun tilaan. Kuolleen prosessin lukko ei estä pysyvästi. Hyväksyntä, jonka jälkeen ohjelma pysähtyi ennen lähtötason siirtoa, jättää vanhan version voimaan ja viedään loppuun seuraavalla hyväksyntäkerralla täsmälleen hyväksyttynä.",
+      "files": [
+        "factory/ledger.mjs",
+        "factory/commands.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#two windows cannot drop each other's decision, and an interrupted approval leaves one consistent accepted state"
+      ],
+      "mutations": [
+        {
+          "id": "M-REVX",
+          "file": "factory/ledger.mjs",
+          "before": "ensure(load(p).rev === (t.rev || 0),",
+          "after": "ensure(true,",
+          "test": "factory/tests/trace.mjs#two windows cannot drop each other's decision, and an interrupted approval leaves one consistent accepted state"
+        },
+        {
+          "id": "M-TAKEIN",
+          "file": "factory/commands.mjs",
+          "before": "if (!m && fold(t.baseline, candidate, t.approvals).used.length) {",
+          "after": "if (false) {",
+          "test": "factory/tests/trace.mjs#two windows cannot drop each other's decision, and an interrupted approval leaves one consistent accepted state"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-15",
+      "must": "Vaatimustenhallinnan yleiset invariantit pätevät satunnaisissa tilasiirtymissä kiinteillä siemenillä: ehdotus ei muuta hyväksyttyä versiota, aiemman ehdotuksen hyväksyntä ei kata muuttunutta ehdotusta, järjestys ei muuta päätöstä eikä vientiä, linkin tai suojausmerkinnän poisto ei kadota suojausta, testin poisto ei paranna päätöstä, rekisterin katoaminen ei poista hyväksyttyä, uusi luonnos ei heikennä olemassa olevaa suojausta eikä poistettu tunniste saa uutta merkitystä.",
+      "files": [
+        "factory/trace-decide.mjs",
+        "factory/trace-model.mjs",
+        "factory/ledger.mjs"
+      ],
+      "tests": [
+        "factory/tests/invariants.mjs#a proposal never changes the accepted version, and only the exact approved change moves the baseline",
+        "factory/tests/invariants.mjs#the same content in any order gives the same decision and the same export",
+        "factory/tests/invariants.mjs#a deleted test, a removed link or a vanished register never improves the decision",
+        "factory/tests/invariants.mjs#a new draft never weakens what is already guarded, and a reused identifier never means two things"
+      ],
+      "mutations": [
+        {
+          "id": "M-EXACTTO",
+          "file": "factory/trace-decide.mjs",
+          "before": "approvals.some((a) => a.key === key && (a.from ?? null) === from && (a.to ?? null) === to)",
+          "after": "approvals.some((a) => a.key === key && (a.from ?? null) === from)",
+          "test": "factory/tests/invariants.mjs#a proposal never changes the accepted version, and only the exact approved change moves the baseline"
+        },
+        {
+          "id": "M-SORTED",
+          "file": "factory/trace-model.mjs",
+          "before": ".map(text))].sort(cmp) : []",
+          "after": ".map(text))] : []",
+          "test": "factory/tests/invariants.mjs#the same content in any order gives the same decision and the same export"
+        },
+        {
+          "id": "M-GUARDSOURCE",
+          "file": "factory/trace-decide.mjs",
+          "before": "const guarded = guardedBy(base || {})",
+          "after": "const guarded = guardedBy(cand)",
+          "test": "factory/tests/invariants.mjs#a deleted test, a removed link or a vanished register never improves the decision"
+        },
+        {
+          "id": "M-TOMB",
+          "file": "factory/trace-decide.mjs",
+          "before": "if (kind === 'requirement') tombstones.add(nameOf(key))",
+          "after": "",
+          "test": "factory/tests/invariants.mjs#a new draft never weakens what is already guarded, and a reused identifier never means two things"
         }
       ]
     }

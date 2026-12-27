@@ -34,7 +34,7 @@ export const protocol = 1
 const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status']
 // Requirement tracing. Reading needs no permission. Writing needs --edit and the trusted store.
 const tracing = ['req', 'impact', 'brief', 'export', 'adopt']
-const accepting = ['draft', 'link', 'approve', 'baseline', 'manual', 'probe']
+const accepting = ['draft', 'link', 'approve', 'baseline', 'manual', 'probe', 'covers']
 const history = [
   'get',
   'new',
@@ -183,7 +183,7 @@ export function createEngine({
   }
   // One calculation for every interface: terminal, browser, JSON lines and the apply gate.
   const look = (p, batch, more = []) => {
-    const t = trust ? trust.load(p) : { baseline: null, approvals: [], manual: [], probes: [], run: null }
+    const t = trust ? trust.load(p) : { baseline: null, approvals: [], manual: [], probes: [], covers: [], run: null }
     const watch = guardsOf(t.baseline).map((k) => k.slice(k.indexOf(':') + 1).split('#')[0])
     return { t, candidate: stateOf(contents(p, batch), [...watch, ...more]) }
   }
@@ -196,6 +196,7 @@ export function createEngine({
       run: run === undefined ? t.run : run,
       manual: t.manual,
       probes: t.probes,
+      covers: t.covers,
       claims: candidate.claims,
       legacy: overview(p).requirements,
       scope,
@@ -234,14 +235,20 @@ export function createEngine({
         ...a,
       })
     if (a.op === 'verify' && !a.id) {
-      const result = await verify(p, null, allowNode)
+      // A selective run repeats only the test files whose earlier result no longer holds.
+      let only
+      if (a.only === 'stale') {
+        const { evidence } = judge(p).decision
+        if (!evidence.rerun.length) return { ok: true, selective: true, stages: [], reused: evidence.current, ran: [], at: Date.now() }
+        only = evidence.rerun
+      } else ensure(a.only === undefined, 'Tuntematon valinta.')
+      const result = await verify(p, null, allowNode, undefined, only)
       if (!result.missing) {
-        lastRun.set(p.id, result)
+        if (!only) lastRun.set(p.id, result)
         // Evidence outlives the process and stays outside the content it describes.
         if (trust) {
-          const t = trust.load(p)
-          t.run = evidenceOf(result)
-          trust.save(p, t)
+          const t = trust.update(p, (now) => (now.run = evidenceOf(result, now.run)))
+          if (only) Object.assign(result, { ran: only, reused: Object.keys(t.run.tests).filter((f) => !only.includes(f)).sort() })
         }
       }
       return result
@@ -405,6 +412,12 @@ export function createEngine({
       ensure(t.baseline, 'Vahvista ensin lähtötaso komennolla /req baseline.')
       const ids = a.ids || []
       ensure(Array.isArray(ids) && ids.length <= 20 && ids.every((id) => typeof id === 'string'))
+      // An approved change that was written but never taken into the baseline, for example because
+      // the program stopped in between, is taken in now. It was approved exactly as it is.
+      if (!m && fold(t.baseline, candidate, t.approvals).used.length) {
+        advance(t, candidate)
+        trust.save(p, t)
+      }
       const now = items(candidate, guardsOf(t.baseline))
       const pending = decision.findings
         .filter((f) => f.key && (!ids.length || ids.some((id) => f.target === id || f.target.startsWith(id + '/') || f.key === id)))
@@ -478,10 +491,24 @@ export function createEngine({
       ensure(mine.length === 1, 'Kriteerillä pitää olla yksi nimetty manual:-tarkistus.')
       ensure(['pass', 'fail'].includes(a.result), 'Tulos on pass tai fail.')
       // The result is given for the version in force and for no other.
-      const row = { ref: c.ref, check: mine[0].ref, content: candidate.content, criterion: inForce(c).digest, by: operator, result: a.result, note: a.note ? short(a.note, 500) : '' }
-      t.manual = [...t.manual.filter((x) => !(x.ref === row.ref && x.check === row.check && x.content === row.content)), row].slice(-500)
+      const row = { ref: c.ref, check: mine[0].ref, content: candidate.content, exec: candidate.exec, criterion: inForce(c).digest, by: operator, result: a.result, note: a.note ? short(a.note, 500) : '' }
+      t.manual = [...t.manual.filter((x) => !(x.ref === row.ref && x.check === row.check && x.exec === row.exec)), row].slice(-500)
       trust.save(p, t)
       return report(p)
+    }
+    if (a.op === 'covers') {
+      // A person states that an unchanged test shows the changed text. It is neither a result nor adequacy.
+      const { t, candidate, decision } = judge(p)
+      const c = decision.criteria.find((x) => x.ref === a.ref)
+      ensure(c, 'Tuntematon kriteeri: ' + a.ref)
+      const v = c.accepted && c.proposed && c.proposed.text !== c.accepted.text ? c.proposed : inForce(c)
+      const open = v.checks.filter((k) => k.coverage === 'unassessed' && (a.check === undefined || k.ref === a.check))
+      ensure(open.length, 'Kriteerillä ei ole testiä, jonka kattavuus odottaa arviota.')
+      const reason = short(a.reason, 500, 'Kirjoita perustelu: miksi sama testi osoittaa uuden tekstin.')
+      const rows = open.map((k) => ({ ref: c.ref, check: k.ref, text: sum(v.text), test: k.digest, by: operator, reason }))
+      t.covers = [...(t.covers || []), ...rows].slice(-500)
+      trust.save(p, t)
+      return { attested: rows.map((x) => x.check), ...report(p) }
     }
     if (a.op === 'status') {
       const last = lastRun.get(p.id)
@@ -693,7 +720,7 @@ export function createEngine({
       if (!undo && trust) {
         const before = judge(p)
         if (before.t.baseline) {
-          const after = judge(p, { batch: d, run: evidenceOf(m.report) }).decision
+          const after = judge(p, { batch: d, run: evidenceOf(m.report) ?? null }).decision
           const bad = introduced(before.decision, after).filter((f) => !d.accept || !/^EVIDENCE|^NO-CHECK/.test(f.code))
           ensure(!bad.length, bad[0] && 'Vaatimusten tarkistus estää hyväksynnän: ' + bad[0].code + ' ' + bad[0].target + ' · ' + bad[0].message + ' → ' + bad[0].next)
         }
@@ -707,7 +734,7 @@ export function createEngine({
         const { t, candidate } = look(p)
         if (t.baseline) advance(t, candidate)
         const proof = undo ? null : evidenceOf(m.report)
-        if (proof?.content === candidate.content) t.run = proof
+        if (proof?.exec === candidate.exec) t.run = proof
         trust.save(p, t)
       }
     } else if (a.op === 'preview' || a.op === 'send') {

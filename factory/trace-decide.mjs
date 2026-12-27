@@ -83,11 +83,11 @@ const guardedBy = (all) =>
 export const inForce = (row) => row.accepted || row.proposed
 export const guardsOf = (base) => Object.keys(base?.items || {}).filter((k) => guardKinds.includes(kindOf(k)))
 const levels = ['block', 'review', 'warn', 'info']
-const worst = ['failed', 'invalid', 'skipped', 'missing', 'stale', 'passed']
+const worst = ['failed', 'invalid', 'skipped', 'missing', 'stale', 'unassessed', 'passed']
 // Rule table and priority are documented in VAATIMUSTENHALLINTA.md. A blocking finding wins over
 // a review request, which wins over a warning. No model output is an input here.
 export function decide(input) {
-  const { candidate, baseline = null, approvals = [], run = null, manual = [], probes = [], claims = [], legacy = [], scope } = input
+  const { candidate, baseline = null, approvals = [], run = null, manual = [], probes = [], covers = [], claims = [], legacy = [], scope } = input
   const reg = candidate.register
   const base = baseline?.items || null
   const cand = items(candidate, guardsOf(baseline))
@@ -98,26 +98,52 @@ export function decide(input) {
     approvals.some((a) => a.key === key && (a.from ?? null) === from && (a.to ?? null) === to)
   for (const x of reg.problems)
     say(x.code === 'UNKNOWN-FIELD' ? 'warn' : 'block', x.code, x.target, x.message, 'Korjaa ' + registerName + '.')
-  // Evidence is bound to the whole checked content, the checker and the run settings.
+  // Evidence belongs to one test file. It holds while the checker and the run settings are the same
+  // and nothing the file can be shown to depend on has changed. When that set cannot be closed, the
+  // result is bound to everything a run can read. `because` says what made a result old.
+  const selected = new Set(candidate.profile.node || [])
+  const named = (list) => list.slice(0, 3).join(', ') + (list.length > 3 ? ' ja ' + (list.length - 3) + ' muuta' : '')
+  const differing = (a = {}, b = {}) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((n) => a[n] !== b[n] && n !== registerName).sort(cmp)
+  const fresh = new Map()
+  const freshness = (file) => {
+    if (fresh.has(file)) return fresh.get(file)
+    const e = run?.tests?.[file],
+      now = candidate.closures?.[file]
+    let out
+    if (!selected.has(file)) out = { state: 'missing', because: 'Testitiedosto ei ole testivalinnassa.' }
+    else if (!e) out = { state: 'missing', because: run?.tests ? 'Testitiedostoa ei ole ajettu.' : 'Testejä ei ole ajettu.' }
+    else if (run.checker !== String(candidate.checker)) out = { state: 'stale', because: 'Tarkistin vaihtui: ' + run.checker + ' → ' + candidate.checker + '.' }
+    else if (run.settings !== candidate.settings) out = { state: 'stale', because: 'Ajoympäristö tai tarkistustaso vaihtui.' }
+    else if (e.deps && !e.open && now && !now.open) {
+      const moved = differing(e.deps, now.deps)
+      out = moved.length ? { state: 'stale', because: 'Testi tai sen tuoma koodi muuttui: ' + named(moved) + '.' } : { state: 'current' }
+    } else if (e.exec === candidate.exec) out = { state: 'current' }
+    else {
+      const moved = differing(run.files, candidate.files)
+      out = { state: 'stale', because: 'Projekti muuttui' + (moved.length ? ' (' + named(moved) + ')' : '') + ', eikä testin riippuvuuksia voi rajata: ' + (now?.open || e.open || 'tuntematon syy') + '.' }
+    }
+    fresh.set(file, out)
+    return out
+  }
   const results = new Map()
-  for (const r of run?.results || []) results.set(r.ref, [...(results.get(r.ref) || []), r.state])
-  const current = run && run.content === candidate.content && run.checker === String(candidate.checker) && run.settings === candidate.settings
+  for (const e of Object.values(run?.tests || {})) for (const r of e.results || []) results.set(r.ref, [...(results.get(r.ref) || []), r.state])
   // `single` is the version an older manual record without a named version can only mean.
   const proof = (ref, k, version, single) => {
     if (k.kind === 'manual') {
       const mine = manual.filter((m) => m.ref === ref && m.check === k.ref)
-      const now = mine.filter((m) => m.content === candidate.content && (m.criterion ?? single) === version)
+      // A manual result is given for the program, not for the register: either identifier of the same content counts.
+      const now = mine.filter((m) => (m.exec ? m.exec === candidate.exec : m.content === candidate.content) && (m.criterion ?? single) === version)
       if (!mine.length) return { state: 'missing' }
-      if (!now.length) return { state: 'stale' }
+      if (!now.length) return { state: 'stale', because: mine.some((m) => (m.criterion ?? single) === version) ? 'Projekti muuttui käsin tehdyn tarkistuksen jälkeen.' : 'Tulos annettiin kriteerin toiselle versiolle.' }
       const last = now.at(-1)
       if (!text(last.by) || !['pass', 'fail'].includes(last.result)) return { state: 'invalid' }
       return { state: last.result === 'pass' ? 'passed' : 'failed', by: last.by, note: last.note }
     }
-    if (!run) return { state: 'missing' }
-    if (!current) return { state: 'stale' }
-    if (!run.valid) return { state: 'invalid' }
+    const f = freshness(k.file)
+    if (f.state !== 'current') return f
+    if (!run.tests[k.file].valid) return { state: 'invalid' }
     const hit = results.get(k.ref) || []
-    if (!hit.length) return { state: 'missing' }
+    if (!hit.length) return { state: 'missing', because: 'Testiä ei ollut ajossa.' }
     if (hit.length > 1 || !['pass', 'fail', 'skip'].includes(hit[0])) return { state: 'invalid' }
     return { state: { pass: 'passed', fail: 'failed', skip: 'skipped' }[hit[0]] }
   }
@@ -127,10 +153,21 @@ export function decide(input) {
   const differs = (key) => guarded.has(key) && base[key] && cand[key] && base[key].digest !== cand[key].digest && !approved(key, base[key].digest, cand[key].digest)
   // One version of a criterion with its own links and its own evidence. `accepted` versions come
   // from the trusted baseline, never from the register file.
-  const version = (ref, v, accepted, single, retired) => {
+  // `was` is the accepted version a proposal would replace.
+  const version = (ref, v, accepted, single, retired, was) => {
     const checks = v.checks.map(check).filter(Boolean).map((k) => {
       const exists = k.kind === 'test' && (candidate.tests?.[k.file]?.cases || []).some((x) => x.name === k.name)
-      const p = proof(ref, k, v.digest, single)
+      let p = proof(ref, k, v.digest, single)
+      // A passing test that is the same as it was before the text of its criterion changed shows
+      // that the program still does what it did. It does not show the new text. A person can say
+      // that it does: that statement is kept apart from the result and from adequacy.
+      const now = k.kind === 'test' ? cand['test:' + k.ref]?.digest : null
+      const carried = Boolean(now) && (accepted ? v.carried?.[k.ref] === now : Boolean(was) && was.text !== v.text && (was.tests?.[k.ref] ?? (baseline.files?.[k.file] && baseline.files[k.file] === candidate.files[k.file] ? now : null)) === now)
+      const said = carried && covers.findLast((x) => x.ref === ref && x.check === k.ref && x.text === digest(v.text) && x.test === now)
+      const coverage = said ? 'attested' : carried ? 'unassessed' : 'unknown'
+      // `result` is what the test did. `state` is what that is worth for this version of the criterion.
+      const result = p.state
+      if (coverage === 'unassessed' && p.state === 'passed') p = { state: 'unassessed', because: 'Kriteerin teksti muuttui, testi ei.' }
       // A valid current run that executed the test proves it exists even when the scanner cannot see it.
       const seen = exists || (k.kind === 'test' && ['passed', 'failed', 'skipped'].includes(p.state))
       // Shown only while the probed test and the broken file are what they were in the probe.
@@ -138,8 +175,12 @@ export function decide(input) {
       return {
         kind: k.kind,
         ref: k.ref,
+        ...(k.kind === 'test' ? { file: k.file } : {}),
         exists: k.kind === 'manual' ? null : seen,
         adequacy: probe?.state || 'unknown',
+        coverage,
+        result,
+        ...(said ? { attested: said.by } : {}),
         ...(k.kind === 'test' ? { digest: cand['test:' + k.ref]?.digest ?? null } : {}),
         // The result is of a protected test that is no longer the accepted one.
         ...(accepted && k.kind === 'test' && (differs('test:' + k.ref) || differs('harness:' + k.file)) ? { altered: true } : {}),
@@ -211,7 +252,7 @@ export function decide(input) {
       intent,
       change,
       accepted: was ? version(ref, was, true, both ? undefined : was.digest, retired) : null,
-      proposed: !was || both ? version(ref, mine, false, both ? undefined : mine.digest, retired) : null,
+      proposed: !was || both ? version(ref, mine, false, both ? undefined : mine.digest, retired, was) : null,
     }
     criteria.push(row)
     const force = row.accepted || row.proposed
@@ -238,8 +279,9 @@ export function decide(input) {
       failed: ['EVIDENCE-FAILED', 'Tarkistus epäonnistui: ' + first?.ref, 'Korjaa toteutus ja aja /verify.'],
       invalid: ['EVIDENCE-INVALID', 'Ajon tulos ei kelpaa näytöksi: ' + first?.ref, 'Aja /verify uudelleen.'],
       skipped: ['EVIDENCE-SKIPPED', 'Testi ohitettiin: ' + first?.ref, 'Poista ohitus ja aja /verify.'],
-      missing: ['EVIDENCE-MISSING', 'Tarkistusta ei ole ajettu: ' + first?.ref, first?.kind === 'manual' ? '/req manual ' + ref + ' pass|fail' : 'Lisää testi profiiliin ja aja /verify.'],
-      stale: ['EVIDENCE-STALE', 'Näyttö koskee vanhaa sisältöä: ' + first?.ref, first?.kind === 'manual' ? '/req manual ' + ref + ' pass|fail' : 'Aja /verify.'],
+      missing: ['EVIDENCE-MISSING', 'Tarkistusta ei ole ajettu: ' + first?.ref + (first?.because ? ' · ' + first.because : ''), first?.kind === 'manual' ? '/req manual ' + ref + ' pass|fail' : selected.has(first?.file) ? 'Aja /verify.' : 'Lisää testi profiiliin ja aja /verify.'],
+      unassessed: ['EVIDENCE-UNASSESSED', 'Kriteerin teksti muuttui, mutta sen testi on sama kuin ennen: ' + first?.ref + '. Läpäisty tulos ei osoita uutta tekstiä.', 'Päivitä testi tai vahvista kattavuus: /req covers ' + ref + ' PERUSTELU'],
+      stale: ['EVIDENCE-STALE', 'Näyttö on vanhentunut: ' + first?.ref + (first?.because ? ' · ' + first.because : ''), first?.kind === 'manual' ? '/req manual ' + ref + ' pass|fail' : 'Aja /verify stale (vain vanhentuneet) tai /verify.'],
     }[state]
     if (why) say(level, why[0], ref, why[1], why[2])
     if (!was) say('warn', 'DRAFT', ref, 'Luonnos odottaa hyväksyntää.', '/req accept ' + rid, { key, from: null, to: mine.digest })
@@ -319,9 +361,18 @@ export function decide(input) {
     say('info', 'UNMAPPED-TEST', registerName, loose.length + ' testiä ei liity mihinkään kriteeriin.', '/req link VIITE TIEDOSTO#TESTI')
   findings.sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level) || cmp(a.code, b.code) || cmp(a.target, b.target) || cmp(a.message, b.message))
   const decision = findings.some((f) => f.level === 'block') ? 'block' : findings.some((f) => f.level === 'review') ? 'review' : findings.some((f) => f.level === 'warn') ? 'warn' : 'pass'
+  // Which results still hold and which test files a selective run needs, with the reason.
+  const evidence = { current: [], stale: [], missing: [] }
+  for (const file of [...selected].sort(cmp)) {
+    const f = freshness(file)
+    if (f.state === 'current') evidence.current.push(file)
+    else evidence[f.state].push({ file, because: f.because })
+  }
+  evidence.rerun = [...evidence.stale, ...evidence.missing].map((x) => x.file).sort(cmp)
   return {
     schema: 2,
     decision,
+    evidence,
     exit: { block: 2, review: 3, warn: 0, pass: 0 }[decision],
     trust: base ? 'baseline' : 'advisory',
     content: candidate.content,
@@ -338,10 +389,21 @@ export function decide(input) {
     ],
   }
 }
+// Evidence from a flat list of results of a caller that ran the tests itself. Dependencies were
+// not recorded, so every result is bound to the whole content.
+export const evidenceFrom = ({ checker, settings, exec, results, valid = true, files = [] }) => ({
+  checker,
+  settings,
+  exec,
+  files: {},
+  tests: Object.fromEntries(
+    [...new Set([...files, ...results.map((r) => r.ref.slice(0, r.ref.indexOf('#')))])].map((f) => [f, { valid, exec, deps: null, open: 'riippuvuuksia ei kirjattu', results: results.filter((r) => r.ref.startsWith(f + '#')) }]),
+  ),
+})
 // What a change may not introduce: findings of the candidate that the project did not already have.
 // Unproven evidence that was unproven before is shown in status but does not stop the change.
 export function introduced(before, after) {
-  const soft = (c) => (['EVIDENCE-MISSING', 'EVIDENCE-STALE', 'NO-CHECK'].includes(c) ? 'UNPROVEN' : c)
+  const soft = (c) => (['EVIDENCE-MISSING', 'EVIDENCE-STALE', 'EVIDENCE-UNASSESSED', 'NO-CHECK'].includes(c) ? 'UNPROVEN' : c)
   const had = new Set(before.findings.map((f) => soft(f.code) + '|' + f.target + '|' + (f.to ?? '')))
   return after.findings.filter(
     (f) => ['block', 'review'].includes(f.level) && f.code !== 'NO-BASELINE' && !had.has(soft(f.code) + '|' + f.target + '|' + (f.to ?? '')),
@@ -351,9 +413,12 @@ export function introduced(before, after) {
 // Anything else keeps its trusted value, so an unapproved edit never becomes the baseline.
 export function fold(baseline, candidate, approvals = [], reason = '') {
   const cand = items(candidate, guardsOf(baseline))
+  // The linked tests as they were when a criterion version was accepted.
+  const testsOf = (c) => Object.fromEntries(c.checks.filter((ref) => cand['test:' + ref]?.digest).map((ref) => [ref, cand['test:' + ref].digest]))
+  const stamp = (k, v, version, carried) => (kindOf(k) === 'criterion' ? { ...v, version, tests: testsOf(v), ...(carried && Object.keys(carried).length ? { carried } : {}) } : kindOf(k) === 'requirement' ? { ...v, version } : v)
   if (!baseline)
     return {
-      items: Object.fromEntries(Object.entries(cand).map(([k, v]) => [k, ['criterion', 'requirement'].includes(kindOf(k)) ? { ...v, version: 1 } : v])),
+      items: Object.fromEntries(Object.entries(cand).map(([k, v]) => [k, stamp(k, v, 1)])),
       tombstones: [],
       log: [{ key: '*', from: null, to: candidate.content, reason: reason || 'Lähtötaso vahvistettu' }],
       used: [],
@@ -378,7 +443,20 @@ export function fold(baseline, candidate, approvals = [], reason = '') {
       if (!c || c.unlocked) {
         delete out[key]
         if (kind === 'requirement') tombstones.add(nameOf(key))
-      } else out[key] = ['criterion', 'requirement'].includes(kind) ? { ...c, version } : c
+      } else {
+        // Tests that did not change when the text did are carried over: they were written for the earlier text.
+        const now = kind === 'criterion' ? testsOf(c) : {}
+        const fileOf = (ref) => ref.slice(0, ref.indexOf('#'))
+        const carried =
+          kind === 'criterion' && b
+            ? Object.fromEntries(
+                Object.entries(now).filter(([ref, d]) =>
+                  b.text !== c.text ? (b.tests?.[ref] ?? (baseline.files?.[fileOf(ref)] && baseline.files[fileOf(ref)] === candidate.files[fileOf(ref)] ? d : null)) === d : b.carried?.[ref] === d,
+                ),
+              )
+            : null
+        out[key] = stamp(key, c, version, carried)
+      }
       if (kind === 'requirement' && c?.retired) tombstones.add(nameOf(key))
       log.push({ key, from, to, reason: ok.reason, version })
     } else if ((!b && c && (guardKinds.includes(kind) || key === 'profile' || key === 'checker')) || widened) out[key] = c
@@ -391,7 +469,7 @@ export function fold(baseline, candidate, approvals = [], reason = '') {
   // An accepted criterion brings its requirement along.
   for (const key of Object.keys(out)) {
     const req = 'requirement:' + nameOf(key).split('/')[0]
-    if (kindOf(key) === 'criterion' && !out[req] && cand[req]) out[req] = { ...cand[req], version: 1 }
+    if (kindOf(key) === 'criterion' && !out[req] && cand[req]) out[req] = stamp(req, cand[req], 1)
   }
   return { items: out, tombstones: [...tombstones].sort(cmp), log, used }
 }

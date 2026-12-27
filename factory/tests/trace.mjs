@@ -9,7 +9,7 @@ import { project } from '../project.mjs'
 import { store } from '../store.mjs'
 import { createEngine } from '../commands.mjs'
 import { trustStore, stateOf, contents } from '../ledger.mjs'
-import { register, decide, fold, impact, brief, cases, nextId, readView, exportView, items, introduced, render, digest } from '../trace.mjs'
+import { register, decide as judged, fold, impact, brief, cases, closure, nextId, readView, exportView, items, introduced, render, digest, evidenceFrom } from '../trace.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const accept = 'tests/accept.test.mjs',
@@ -162,7 +162,9 @@ test('an intended change keeps the accepted version in force until approved and 
   )
   assert.deepEqual([crit(done, 'R-17/C-1').intent, crit(done, 'R-17/C-1').accepted.version], ['accepted', 2])
   // Approval is not evidence: the earlier run described other content.
-  assert.deepEqual(codes(done, 'block'), ['EVIDENCE-STALE R-17/C-1', 'EVIDENCE-STALE R-17/C-2'])
+  // The run still describes the program. What it no longer shows is the new text: the tests are the old ones.
+  assert.deepEqual(codes(done, 'block'), ['EVIDENCE-UNASSESSED R-17/C-1', 'EVIDENCE-UNASSESSED R-17/C-2'])
+  assert.deepEqual(crit(done, 'R-17/C-1').accepted.checks.map((k) => [k.state, k.coverage]), [['unassessed', 'unassessed']])
   assert.equal(done.log.at(-1).reason, 'Asiakas sopi 200 rivin rajasta')
   // The guide now agrees. Tests are rewritten for the new contract and run again.
   assert.equal(done.findings.some((f) => f.code === 'DOC-CONFLICT'), false)
@@ -186,7 +188,12 @@ test('an intended change keeps the accepted version in force until approved and 
 
 // Pure inputs for the decision function: no project, no files, no engine.
 const quiet = { ...sources, 'docs/ohje.md': '# Tuonti\n' }
+// The pure tests state a run as one flat list of results for one content.
+const decide = (input) => judged({ ...input, run: input.run?.results ? evidenceFrom({ ...input.run, exec: input.run.content, valid: input.run.valid === true, files: [accept, reject] }) : input.run })
 const state = (reg = billing, extra = {}) => ({
+  get exec() {
+    return this.content
+  },
   register: register(reg),
   profile: { node: [accept, reject], minTests: 1, audit: 'off', requirements: {} },
   tests: { [accept]: cases(sources[accept]), [reject]: cases(sources[reject]) },
@@ -374,7 +381,8 @@ test('an old project still works, adoption is a preview and a confirmed baseline
   await run('adopt', { write: true })
   assert.deepEqual(JSON.parse(text('fxtive.requirements.json')), JSON.parse(seen.text))
   // Written entries are drafts. Nothing is accepted by importing or writing a file.
-  assert.deepEqual(codes(await run('req'), 'warn'), ['DRAFT TUONTI-1/C-1', 'EVIDENCE-STALE TUONTI-1/C-1'])
+  // Writing the register does not make the earlier test run old: no test can read it.
+  assert.deepEqual(codes(await run('req'), 'warn'), ['DRAFT TUONTI-1/C-1'])
   put('fxtive.tests.json', { schema: 1, node: [accept], minTests: 1 })
   assert.deepEqual(codes(await run('req'), 'review'), ['SELECTION-NARROWED profile'])
 })
@@ -651,7 +659,7 @@ test('requirement status from the command line has stable JSON and exit codes', 
   await confirm()
   const blocked = cli('req', '--json', dir)
   assert.equal(blocked.status, 2)
-  assert.deepEqual(Object.keys(JSON.parse(blocked.stdout)).slice(0, 9), ['schema', 'decision', 'exit', 'trust', 'content', 'next', 'findings', 'criteria', 'requirements'])
+  assert.deepEqual(Object.keys(JSON.parse(blocked.stdout)).slice(0, 9), ['schema', 'decision', 'evidence', 'exit', 'trust', 'content', 'next', 'findings', 'criteria'])
   assert.equal(JSON.parse(blocked.stdout).schema, 2)
   // The verify command stores the evidence that the status command reads.
   assert.equal(cli('--node-tests', dir).status, 0)
@@ -675,7 +683,7 @@ test('pilot: a requirement of Fxtive itself reads losslessly and is never shown 
   assert.deepEqual(reg.problems, [])
   const [c] = reg.requirements[0].criteria
   assert.deepEqual([reg.requirements[0].text, c.ref, c.checks.map((k) => k.ref), c.components], [row.must, 'FX-CMD-09/C-1', [...row.tests].sort(), [...row.files].sort()])
-  const candidate = { register: reg, profile: { node: [], minTests: 1, audit: 'off', requirements: {} }, tests: {}, files: Object.fromEntries(row.files.map((f) => [f, 'x'])), checker: 'pilot', content: 'c', settings: 's' }
+  const candidate = { register: reg, profile: { node: [...new Set(row.tests.map((x) => x.split('#')[0]))], minTests: 1, audit: 'off', requirements: {} }, tests: {}, files: Object.fromEntries(row.files.map((f) => [f, 'x'])), checker: 'pilot', content: 'c', exec: 'c', settings: 's' }
   const d = decide({ candidate, baseline: null, run: { content: 'c', checker: 'pilot', settings: 's', valid: true, results: row.tests.map((ref) => ({ ref, state: 'pass' })) } })
   assert.deepEqual([d.decision, d.trust, d.criteria[0].intent, d.criteria[0].proposed.verification], ['review', 'advisory', 'draft', 'passed'])
 })
@@ -942,4 +950,205 @@ test('the exported view states no more than the decision, keeps every identifier
   const d = decide({ candidate: cand, baseline: base, run: passing, manual })
   const twice = { ...d, criteria: [...d.criteria, { ...d.criteria[0], accepted: { ...d.criteria[0].accepted, text: 'Toinen kuvaus.' } }] }
   assert.throws(() => exportView({ project: 'p', candidate: cand, decision: twice, producer: { name: 'fxtive', version: 't' } }), /kahta eri kohdetta/)
+})
+
+// Evidence by test file, selective runs and coverage of a changed criterion (D15).
+test('a draft, a guide or an unrelated file keeps earlier evidence, and a selective run agrees with a complete one', async (t) => {
+  const { run, confirm, put, now, codes } = setup(t, both)
+  await confirm()
+  assert.equal((await run('verify')).ok, true)
+  const verification = async () => (await run('req')).criteria.map((c) => [c.ref, (c.accepted || c.proposed).verification])
+  const green = [['R-17/C-1', 'passed'], ['R-17/C-2', 'passed']]
+  // A new draft, a reordered register, a guide and a module no test imports: nothing becomes old.
+  await run('draft', { text: 'Tyhjä tiedosto tuottaa selkeän virheen.' })
+  put('docs/ohje.md', '# Tuonti\n\nUusi kappale.\n')
+  put('src/report.mjs', 'export const title = "Raportti"\n')
+  let d = await run('req')
+  assert.deepEqual([d.evidence.stale, d.evidence.rerun, d.evidence.current], [[], [], [accept, reject]])
+  assert.deepEqual((await verification()).slice(0, 2), green)
+  const idle = await run('verify', { only: 'stale' })
+  assert.deepEqual([idle.ok, idle.selective, idle.stages, idle.reused, idle.ran], [true, true, [], [accept, reject], []])
+  // One test file changes: only its result is old, and the reason names the file.
+  put(accept, head + "test('T100 accepts exactly 100 rows',()=>assert.equal(importRows(Array(100).fill(1)),100))\n")
+  d = await run('req')
+  assert.deepEqual(d.evidence.stale, [{ file: accept, because: 'Testi tai sen tuoma koodi muuttui: ' + accept + '.' }])
+  assert.deepEqual([now(d, 'R-17/C-1').verification, now(d, 'R-17/C-2').verification], ['stale', 'passed'])
+  assert.match(d.lines.join('\n'), /Vanhentunut näyttö: tests\/accept\.test\.mjs · Testi tai sen tuoma koodi muuttui/)
+  await run('approve', { ids: [t100], confirm: (await run('approve', { ids: [t100] })).token, reason: 'Sama testi toisella täytteellä' })
+  let partial = await run('verify', { only: 'stale' })
+  assert.deepEqual([partial.ok, partial.ran, partial.reused], [true, [accept], [reject]])
+  const selective = await run('req')
+  assert.equal((await run('verify')).ok, true)
+  const complete = await run('req')
+  assert.deepEqual(selective.criteria, complete.criteria)
+  assert.deepEqual(selective.findings, complete.findings)
+  // A module both tests import through another module makes both old. The path is the import chain.
+  put('src/limits.mjs', 'export const limit = 99 + 1\n')
+  d = await run('req')
+  assert.deepEqual(d.evidence.stale.map((x) => [x.file, x.because]), [accept, reject].map((f) => [f, 'Testi tai sen tuoma koodi muuttui: src/limits.mjs.']))
+  assert.deepEqual(codes(d, 'block'), ['EVIDENCE-STALE R-17/C-1', 'EVIDENCE-STALE R-17/C-2'])
+  partial = await run('verify', { only: 'stale' })
+  assert.deepEqual([partial.ran, (await verification()).slice(0, 2)], [[accept, reject], green])
+  // A selective run that fails is a failed result, never a kept pass.
+  put('src/limits.mjs', 'export const limit = 99\n')
+  assert.equal((await run('verify', { only: 'stale' })).ok, false)
+  assert.equal(now(await run('req'), 'R-17/C-1').verification, 'failed')
+  // A test outside the selection has no evidence, whatever an earlier run said.
+  put('src/limits.mjs', 'export const limit = 99 + 1\n')
+  await run('verify')
+  put('fxtive.tests.json', { schema: 1, node: [accept], minTests: 1 })
+  d = await run('req')
+  assert.equal(now(d, 'R-17/C-2').verification, 'missing')
+  assert.match(d.findings.find((f) => f.code === 'EVIDENCE-MISSING').message, /ei ole testivalinnassa/)
+})
+
+test('a test that can read other files or load code by name is bound to the whole content', async (t) => {
+  const reads = head + "import fs from 'node:fs'\ntest('T100 accepts exactly 100 rows',()=>assert.equal(importRows(Array(100).fill(0)),fs.readFileSync(new URL('../data/limit.txt',import.meta.url),'utf8').trim()*1))\n"
+  const { run, confirm, put, now } = setup(t, { ...both, files: { ...sources, [accept]: reads, 'data/limit.txt': '100\n' } })
+  await confirm()
+  assert.equal((await run('verify')).ok, true)
+  // No test can read the register, so a new draft keeps even a result that is bound to the whole content.
+  await run('draft', { text: 'Uusi luonnos.' })
+  assert.deepEqual((await run('req')).evidence.stale, [])
+  // The data file is not an import. Because the test may read anything, any change makes its result old.
+  put('src/report.mjs', 'export const title = "Raportti"\n')
+  let d = await run('req')
+  assert.deepEqual(d.evidence.stale.map((x) => x.file), [accept])
+  assert.match(d.evidence.stale[0].because, /Projekti muuttui \(src\/report\.mjs\), eikä testin riippuvuuksia voi rajata: tuo moduulin node:fs: tests\/accept\.test\.mjs/)
+  assert.deepEqual([now(d, 'R-17/C-1').verification, now(d, 'R-17/C-2').verification], ['stale', 'passed'])
+  await run('verify', { only: 'stale' })
+  put('data/limit.txt', '101\n')
+  assert.equal(now(await run('req'), 'R-17/C-1').verification, 'stale')
+  assert.equal((await run('verify', { only: 'stale' })).ok, false)
+  // The pure rule, case by case. `open` is the reason a set cannot be closed, null when it can.
+  const files = { 'a.test.mjs': '1', 'b.mjs': '2', 'c.mjs': '3', 'd.json': '4', 'package.json': '5', 'lib/e.js': '6', 'lib/package.json': '7' }
+  const of = (src, more = {}) => closure('a.test.mjs', { 'a.test.mjs': src, 'b.mjs': "import './c.mjs'\n", 'c.mjs': 'export const c = 1\n', 'lib/e.js': 'export const e = 1\n', ...more }, files)
+  assert.deepEqual(of("import {test} from 'node:test'\nimport './b.mjs'\n"), { deps: { 'a.test.mjs': '1', 'package.json': '5', 'b.mjs': '2', 'c.mjs': '3' }, open: null })
+  // The package files above a module decide how Node reads it, so they belong to the set.
+  assert.deepEqual(Object.keys(of("import './lib/e.js'\n").deps).sort(), ['a.test.mjs', 'lib/e.js', 'lib/package.json', 'package.json'])
+  assert.deepEqual(Object.keys(of("import data from './d.json' with {type:'json'}\n").deps).sort(), ['a.test.mjs', 'd.json', 'package.json'])
+  assert.equal(of("import data from './d.json' with {type:'json'}\n").open, null)
+  // A cycle ends, and text inside a string or a comment is not code.
+  assert.equal(of("import './b.mjs'\nconst s = 'process.env and import(x)' // require('fs')\n", { 'c.mjs': "import './b.mjs'\n" }).open, null)
+  for (const [src, why] of [
+    ["import fs from 'node:fs'\n", /tuo moduulin node:fs/],
+    ["import x from 'left-pad'\n", /tuo moduulin left-pad/],
+    ['const m = await import(name)\n', /lasketulla nimellä/],
+    ['const m = await import(`./${name}.mjs`)\n', /lasketulla nimellä/],
+    ['const home = process.env.HOME\n', /käyttää ympäristöä \(process\)/],
+    ["const fs = require('fs')\n", /käyttää ympäristöä \(require\)/],
+    ["import './missing.mjs'\n", /tuontia ei löydy: \.\/missing\.mjs/],
+    ["import './b.mjs'\nconst s = 'unclosed\n", /rakennetta ei voi seurata/],
+  ])
+    assert.match(of(src).open, why, src)
+  // An unclear module deeper in the chain opens the whole set.
+  assert.match(of("import './b.mjs'\n", { 'c.mjs': 'export const c = globalThis.x\n' }).open, /globalThis\): c\.mjs/)
+  assert.match(of("import './b.mjs'\n", { 'c.mjs': undefined }).open, /tiedostoa ei voi lukea kokonaan: c\.mjs/)
+})
+
+test('a passing test that predates the changed text of its criterion is not evidence until it changes or a person vouches for it', async (t) => {
+  const { run, confirm, approve, put, crit, codes, home, dir } = setup(t, both)
+  await confirm()
+  await run('verify')
+  // The reviewed case: the limit becomes 200 on paper, and the proposal links a test that rejects 101 rows.
+  await run('draft', { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 200 riviä.' })
+  let d = await run('link', { ref: 'R-17/C-1', check: t101 })
+  // Each dimension is stated on its own: found, linked, run, passed, current, sensitivity, coverage.
+  assert.deepEqual(
+    crit(d, 'R-17/C-1').proposed.checks.map((k) => [k.ref, k.exists, k.result, k.state, k.adequacy, k.coverage]),
+    [
+      [t100, true, 'passed', 'unassessed', 'unknown', 'unassessed'],
+      [t101, true, 'passed', 'unassessed', 'unknown', 'unassessed'],
+    ],
+  )
+  assert.equal(crit(d, 'R-17/C-1').proposed.verification, 'unassessed')
+  // The accepted version is untouched: its own test still shows its own text.
+  assert.deepEqual(crit(d, 'R-17/C-1').accepted.checks.map((k) => [k.state, k.coverage]), [['passed', 'unknown']])
+  assert.match(d.lines.join('\n'), /ehdotettu, ei voimassa: Tuonti hyväksyy täsmälleen 200 riviä\. · suojattu · näyttö läpäisty, kattavuus uudelle tekstille arvioimatta/)
+  const done = await approve('Asiakas sopi 200 rivin rajasta', { ids: ['R-17'] })
+  assert.deepEqual(codes(done, 'block'), ['EVIDENCE-UNASSESSED R-17/C-1'])
+  assert.match(done.findings[0].message, /Läpäisty tulos ei osoita uutta tekstiä/)
+  // Running the same tests again changes nothing: the result was never the problem.
+  await run('verify')
+  assert.deepEqual(codes(await run('req'), 'block'), ['EVIDENCE-UNASSESSED R-17/C-1'])
+  // A task cannot be closed on it.
+  let chat = await run('new')
+  chat = await run('scope', { id: chat.id, rev: chat.rev, refs: ['R-17/C-1'] })
+  await assert.rejects(run('done', { id: chat.id, rev: chat.rev }), /EVIDENCE-UNASSESSED/)
+  // A statement of coverage needs a reason, names a person and holds for this text and this test only.
+  await assert.rejects(run('covers', { ref: 'R-17/C-1' }), /perustelu/)
+  await assert.rejects(run('covers', { ref: 'R-17/C-2', reason: 'x' }), /ei ole testiä, jonka kattavuus odottaa/)
+  d = await run('covers', { ref: 'R-17/C-1', check: t101, reason: '101 rivin hylkäys kuuluu yhä sopimukseen' })
+  assert.deepEqual(crit(d, 'R-17/C-1').accepted.checks.map((k) => [k.ref, k.state, k.coverage, k.attested]), [[t100, 'unassessed', 'unassessed', undefined], [t101, 'passed', 'attested', 'tarkastaja']])
+  assert.deepEqual(codes(d, 'block'), ['EVIDENCE-UNASSESSED R-17/C-1'])
+  // A later change of the text ends the statement: it was given for the earlier text.
+  d = await run('draft', { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 250 riviä.' })
+  assert.deepEqual(crit(d, 'R-17/C-1').proposed.checks.map((k) => k.coverage), ['unassessed', 'unassessed'])
+  await run('draft', { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 200 riviä.' })
+  // The other test is rewritten for the new text instead. A changed test is no longer a carried one.
+  put('src/limits.mjs', 'export const limit = 200\n')
+  put(accept, head + "test('T100 accepts exactly 100 rows',()=>assert.equal(importRows(Array(200).fill(0)),200))\n")
+  put(reject, head + "test('T101 rejects 101 rows',()=>assert.throws(()=>importRows(Array(201).fill(0)),RangeError))\n")
+  await approve('Testit kirjoitettu 200 rivin rajalle')
+  assert.equal((await run('verify')).ok, true)
+  d = await run('req')
+  assert.deepEqual(crit(d, 'R-17/C-1').accepted.checks.map((k) => [k.state, k.coverage]), [['passed', 'unknown'], ['passed', 'unknown']])
+  // The statement given for the old test does not follow the new one, and a model cannot make one.
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home, '.fxtive/trust', fs.readdirSync(path.join(home, '.fxtive/trust'))[0]), 'utf8')).covers.length, 1)
+  const { run: reader } = setup(t, { options: { edit: false } })
+  await assert.rejects(reader('covers', { ref: 'R-17/C-1', reason: 'x' }), /Tuntematon tai estetty komento/)
+  void dir
+})
+
+test('two windows cannot drop each other\'s decision, and an interrupted approval leaves one consistent accepted state', async (t) => {
+  const { run, confirm, approve, put, p, trust, crit, home, text } = setup(t, both)
+  await confirm()
+  // Two processes read the same trusted state. The second writer is refused instead of overwriting.
+  const first = trust.load(p),
+    second = trust.load(p)
+  first.approvals.push({ key: 'a', from: null, to: '1', reason: 'ensimmäinen' })
+  trust.save(p, first)
+  second.approvals.push({ key: 'b', from: null, to: '2', reason: 'toinen' })
+  assert.throws(() => trust.save(p, second), /muuttui toisessa ikkunassa/)
+  assert.deepEqual(trust.load(p).approvals.map((a) => a.reason), ['ensimmäinen'])
+  // Evidence is stored without touching what another window approved meanwhile.
+  const stale = trust.load(p)
+  await run('verify')
+  assert.throws(() => trust.save(p, { ...stale, baseline: null }), /muuttui toisessa ikkunassa/)
+  assert.deepEqual([trust.load(p).approvals.length, Boolean(trust.load(p).baseline), Boolean(trust.load(p).run)], [1, true, true])
+  // A lock left behind by a dead process does not block for ever, and a live one is waited for.
+  const lock = path.join(home, '.fxtive/trust', p.id + '.json.lock')
+  fs.writeFileSync(lock, '')
+  fs.utimesSync(lock, new Date(Date.now() - 60000), new Date(Date.now() - 60000))
+  trust.update(p, (now) => (now.approvals = []))
+  assert.equal(fs.existsSync(lock), false)
+  // The same through the engine: a second engine approves while the first still shows an older state.
+  const other = createEngine({ projects: [p], db: store(':memory:'), edit: true, allowNode: true, trust, operator: 'toinen' })
+  await run('draft', { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 150 riviä.' })
+  const seen = await run('approve')
+  await other.execute({ v: 1, project: p.id, op: 'draft', ref: 'R-17/C-2', text: 'Tuonti hylkää 151 riviä.' })
+  // What the first window was shown is no longer the whole change, so its confirmation is refused.
+  await assert.rejects(run('approve', { confirm: seen.token, reason: 'Vanha näkymä' }), /Hyväksyttävä muutos vaihtui/)
+  assert.equal(crit(await run('req'), 'R-17/C-1').accepted.text, 'Tuonti hyväksyy täsmälleen 100 riviä.')
+  await approve('Molemmat rajat sovittu')
+  await other.close()
+  // An approval of a proposal is stored, the files are written, and the program stops before the
+  // baseline is moved. Nothing is half accepted: the old version is in force and the next approval
+  // step takes in exactly the approved change.
+  const copy = path.join(home, 'copy')
+  fs.cpSync(p.root, copy, { recursive: true })
+  put(reject, head + "test('T101 rejects 101 rows',()=>assert.throws(()=>importRows(Array(151).fill(0)),RangeError))\n", copy)
+  let chat = await run('new')
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy, changes: ['R-17'] })
+  const index = chat.body.findIndex((m) => m.batch)
+  await approve('Testi kirjoitettu uudelle rajalle', { id: chat.id, index })
+  put(reject, fs.readFileSync(path.join(copy, reject), 'utf8'))
+  let d = await run('req')
+  assert.deepEqual([d.decision === 'review', d.findings.filter((f) => f.code === 'TEST-CHANGED')], [false, []])
+  const before = trust.load(p).baseline.items['test:' + t101].digest
+  const again = await run('approve')
+  assert.deepEqual(again.pending, [])
+  assert.notEqual(trust.load(p).baseline.items['test:' + t101].digest, before)
+  assert.equal(trust.load(p).approvals.length, 0)
+  assert.match(text(reject), /151/)
 })

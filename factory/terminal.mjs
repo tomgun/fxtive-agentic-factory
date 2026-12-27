@@ -26,7 +26,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /list · /open TUNNUS · /new · /log · /pin N · /note TEKSTI
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
-/verify [N] · /repair N · /apply N · /undo N · /quit
+/verify [N | stale] · /repair N · /apply N · /undo N · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req why VIITE avaa jäljitysketjun · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
@@ -300,7 +300,7 @@ async function main() {
           else if (sub === 'why') show(await api('req', { all: true }), rest[0])
           else if (sub === 'help')
             say(
-              '/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req probe VIITE TIEDOSTO · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
+              '/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req probe VIITE TIEDOSTO · /req covers VIITE PERUSTELU · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
             )
           else if (sub === 'add' || sub === 'change' || sub === 'retire') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
@@ -361,6 +361,11 @@ async function main() {
           } else if (sub === 'manual') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
             show(await api('manual', { ref: rest[0], result: rest[1], note: tail(2) || undefined }), rest[0])
+          } else if (sub === 'covers') {
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            const made = await api('covers', { ref: rest[0], reason: tail(1) })
+            say('Kattavuus vahvistettu:', made.attested.join(', '))
+            show(made, rest[0])
           } else if (sub === 'probe') {
             ensure(edit && allowNode, 'Käynnistä valinnoilla --edit ja --node-tests.')
             say('Rikotaan yksi kohta yksityisessä kopiossa. Projektia ei muuteta.')
@@ -441,10 +446,16 @@ async function main() {
           continue
         }
         if (op === '/verify') {
-          const index = arg ? idOf(arg) : null
+          const stale = arg === 'stale'
+          const index = arg && !stale ? idOf(arg) : null
           if (allowNode && (await ask('Suorita luotetun projektin koodia? kyllä > ')) !== 'kyllä')
             continue
-          if (index == null) report(await api('verify', { id: null }))
+          if (stale) {
+            // Only the test files whose earlier result no longer holds.
+            const x = await api('verify', { id: null, only: 'stale' })
+            if (x.ran.length) report(x)
+            say(x.ran.length ? 'Ajettu uudelleen: ' + x.ran.join(', ') : 'Mikään näyttö ei ole vanhentunut.', '· voimassa edelleen:', x.reused.join(', ') || '–')
+          } else if (index == null) report(await api('verify', { id: null }))
           else {
             chat = await api('verify', { index })
             report(chat.body[index].report)

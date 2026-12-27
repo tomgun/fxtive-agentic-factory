@@ -288,20 +288,33 @@ export function createEngine({
     if (a.op === 'verify' && !a.id) {
       // A selective run repeats only the test files whose earlier result no longer holds.
       let only
-      if (a.only === 'stale') {
-        const { evidence } = judge(p).decision
-        if (!evidence.rerun.length) return { ok: true, selective: true, stages: [], reused: evidence.current, ran: [], at: Date.now() }
-        only = evidence.rerun
-      } else ensure(a.only === undefined, 'Tuntematon valinta.')
-      const result = await verify(p, null, allowNode, undefined, only, tolerated(p), allowPython)
-      if (!result.missing) {
-        if (!only) lastRun.set(p.id, result)
-        // Evidence outlives the process and stays outside the content it describes.
-        if (trust) {
-          const t = trust.update(p, (now) => (now.run = evidenceOf(result, now.run)))
-          if (only) Object.assign(result, { ran: only, reused: Object.keys(t.run.tests).filter((f) => !only.includes(f)).sort() })
-        }
-      }
+      if (a.only === 'stale') only = judge(p).decision.evidence.rerun
+      else ensure(a.only === undefined, 'Tuntematon valinta.')
+      const result = only && !only.length ? { stages: [], selective: true, at: Date.now() } : await verify(p, null, allowNode, undefined, only, tolerated(p), allowPython)
+      if (result.missing) return result
+      if (!only) lastRun.set(p.id, result)
+      // Evidence outlives the process and stays outside the content it describes.
+      if (trust && result.stages.length) trust.update(p, (now) => (now.run = evidenceOf(result, now.run)))
+      // One answer for a complete and a selective run, kept apart: what this command ran and how it
+      // went, what was reused, whether every selected test now has a current passing result, and
+      // what the requirement decision is. A current failed result is a failed result, repeated or not.
+      const ranOk = result.stages.every((s) => s.ok)
+      const { t, decision } = judge(p)
+      const excused = tolerated(p)
+      const entries = Object.entries(t.run?.tests || {}).filter(([file]) => decision.evidence.current.includes(file))
+      const failed = entries.flatMap(([, e]) => e.results.filter((x) => x.state !== 'pass' && !excused.includes(x.ref)).map((x) => x.ref)).sort()
+      const invalid = entries.filter(([, e]) => !e.valid).map(([file]) => file)
+      const complete = decision.evidence.rerun.length === 0
+      Object.assign(result, {
+        ran: only || result.tests ? Object.keys(result.tests || {}).sort() : [],
+        reused: only ? decision.evidence.current.filter((f) => !only.includes(f)) : [],
+        ranOk,
+        failed,
+        complete,
+        passed: complete && !failed.length && !invalid.length && entries.length > 0,
+        decision: decision.decision,
+      })
+      if (only) result.ok = ranOk && result.passed
       return result
     }
     if (a.op === 'req') return report(p, a.id && !a.all ? scopeOf(db.get(p, a.id)) : undefined, typeof a.ref === 'string' ? a.ref : undefined)

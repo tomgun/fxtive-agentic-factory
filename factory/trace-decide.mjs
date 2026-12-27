@@ -130,6 +130,7 @@ export function decide(input) {
     else if (!e) out = { state: 'missing', because: run?.tests ? 'Testitiedostoa ei ole ajettu.' : 'Testejä ei ole ajettu.' }
     else if (run.checker !== String(candidate.checker)) out = { state: 'stale', because: 'Tarkistin vaihtui: ' + run.checker + ' → ' + candidate.checker + '.' }
     else if (run.settings !== candidate.settings) out = { state: 'stale', because: 'Ajoympäristö tai tarkistustaso vaihtui.' }
+    else if ((run.platform ?? null) !== (candidate.platform ?? null)) out = { state: 'stale', because: 'Käyttöjärjestelmä, suoritin tai Node-versio vaihtui: ' + (run.platform || 'tuntematon') + ' → ' + candidate.platform + '.' }
     else if (e.deps && !e.open && now && !now.open) {
       const moved = differing(e.deps, now.deps)
       out = moved.length ? { state: 'stale', because: 'Testi tai sen tuoma koodi muuttui: ' + named(moved) + '.' } : { state: 'current' }
@@ -416,9 +417,10 @@ export function decide(input) {
 }
 // Evidence from a flat list of results of a caller that ran the tests itself. Dependencies were
 // not recorded, so every result is bound to the whole content.
-export const evidenceFrom = ({ checker, settings, exec, results, valid = true, files = [] }) => ({
+export const evidenceFrom = ({ checker, settings, exec, results, valid = true, files = [], platform }) => ({
   checker,
   settings,
+  platform,
   exec,
   files: {},
   tests: Object.fromEntries(

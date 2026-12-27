@@ -1046,17 +1046,52 @@ test('a test that can read other files or load code by name is bound to the whol
   assert.deepEqual(Object.keys(of("import './lib/e.js'\n").deps).sort(), ['a.test.mjs', 'lib/e.js', 'lib/package.json', 'package.json'])
   assert.deepEqual(Object.keys(of("import data from './d.json' with {type:'json'}\n").deps).sort(), ['a.test.mjs', 'd.json', 'package.json'])
   assert.equal(of("import data from './d.json' with {type:'json'}\n").open, null)
-  // A cycle ends, and text inside a string or a comment is not code.
-  assert.equal(of("import './b.mjs'\nconst s = 'process.env and import(x)' // require('fs')\n", { 'c.mjs': "import './b.mjs'\n" }).open, null)
+  // A cycle ends. Every usual way of writing a static import is read: a comment inside it, several lines, a re-export, a literal dynamic import.
+  assert.equal(of("import './b.mjs'\n", { 'c.mjs': "import './b.mjs'\n" }).open, null)
+  for (const src of [
+    "import {c} from /* why */ './c.mjs'\n",
+    "import {\n  c, // first\n  c as d,\n} from\n  './c.mjs'\n",
+    "import/* a */{c}from'./c.mjs'\n",
+    'import * as all from "./c.mjs"\n',
+    "import c, {c as d} from './c.mjs'\n",
+    "export * from './c.mjs'\n",
+    "export * as ns from './c.mjs'\n",
+    "export {c} from /* x */ './c.mjs'\nexport const own = 1\nexport {own as other}\n",
+    "const m = await import('./c.mjs')\n",
+    "const r = 4 / 2; const re = /a\\/b/g\nimport './c.mjs'\nArray.from('ab')\n",
+    "import {test, describe, it as check} from 'node:test'\nimport './c.mjs'\nclass A { constructor() {} }\n",
+  ])
+    assert.deepEqual([Object.keys(of(src).deps).sort(), of(src).open], [['a.test.mjs', 'c.mjs', 'package.json'], null], src)
+  // The rule is positive: a set is closed only when every `import` and `from` in the raw text is
+  // explained. A word that could reach further opens the set also inside a comment or a string,
+  // because the answer must not depend on this reader having understood the file.
   for (const [src, why] of [
     ["import fs from 'node:fs'\n", /tuo moduulin node:fs/],
     ["import x from 'left-pad'\n", /tuo moduulin left-pad/],
+    ["import x from '#alias'\n", /tuo moduulin #alias/],
+    ["import {createHash} from 'node:crypto'\n", /tuo moduulin node:crypto/],
     ['const m = await import(name)\n', /lasketulla nimellä/],
     ['const m = await import(`./${name}.mjs`)\n', /lasketulla nimellä/],
-    ['const home = process.env.HOME\n', /käyttää ympäristöä \(process\)/],
-    ["const fs = require('fs')\n", /käyttää ympäristöä \(require\)/],
-    ["import './missing.mjs'\n", /tuontia ei löydy: \.\/missing\.mjs/],
+    ["const m = await import('./c' + '.mjs')\n", /lasketulla nimellä/],
+    ['const home = process.env.HOME\n', /ympäristöä tai ladata koodia \(process\)/],
+    ["const fs = require('fs')\n", /\(require\)/],
+    ["import './b.mjs'\nconst s = 'process.env' // text only\n", /\(process\)/],
+    ["import './b.mjs'\n// we do not import anything else\n", /sana import on kohdassa, jota ei voi tulkita/],
+    ["import './b.mjs'\nconst s = 'bytes from disk'\n", /sana from on kohdassa, jota ei voi tulkita/],
+    ["import './b.mjs'\nconst F = (() => {}).constructor\n", /constructor/],
+    ["import './b.mjs'\nconst F = f['constructor']\n", /constructor/],
+    ["import {run} from 'node:test'\n", /node:test-ajuria/],
+    ["import * as nt from 'node:test'\n", /node:test-ajuria/],
+    ["import {test} from 'node:test'\ntest('x', (t) => t.assert.snapshot(1))\n", /\(snapshot\)/],
+    ["import './missing.mjs'\n", /tuontia ei löydy täsmälleen tällä nimellä: \.\/missing\.mjs/],
+    // Resolution is not guessed: no added extension, no directory index, no query.
+    ["import './c'\n", /tuontia ei löydy täsmälleen tällä nimellä: \.\/c /],
+    ["import './lib'\n", /tuontia ei löydy täsmälleen tällä nimellä: \.\/lib /],
+    ["import './c.mjs?v=2'\n", /tuontia ei löydy täsmälleen/],
+    ["import '../outside.mjs'\n", /projektin ulkopuolelle|täsmälleen/],
+    ["import './c\\x2emjs'\n", /pelkkä merkkijono/],
     ["import './b.mjs'\nconst s = 'unclosed\n", /rakennetta ei voi seurata/],
+    ["import './b.mjs'\nconst x = { import: 1 }\n", /tuontia ei voi tulkita|sana import/],
   ])
     assert.match(of(src).open, why, src)
   // An unclear module deeper in the chain opens the whole set.
@@ -1817,4 +1852,46 @@ test('a Python unittest file is discovered, run, guarded and judged by the same 
   await fresh.run('adopt', { write: true })
   assert.deepEqual(JSON.parse(fresh.text('fxtive.tests.json')), { schema: 1, node: [], python: ['tests/test_grip.py'], minTests: 1 })
   assert.equal((await fresh.run('verify')).ok, true)
+})
+
+// External review of 5e4d91a: a selective run may never be stronger than a complete one.
+test('review 5e4d91a: an import the reader does not recognise is an unknown dependency, never a missing one', async (t) => {
+  const commented = sources['src/importer.mjs'].replace("import {limit} from './limits.mjs'", "import {limit} from /* limits */ './limits.mjs'")
+  const { run, confirm, put, now, home, dir } = setup(t, { ...both, files: { ...quiet, 'src/importer.mjs': commented } })
+  await confirm()
+  assert.equal((await run('verify')).ok, true)
+  let chat = await run('new')
+  chat = await run('scope', { id: chat.id, rev: chat.rev, refs: ['R-17/C-1'] })
+  put('src/limits.mjs', 'export const limit = 99\n')
+  // The selective run repeats both test files, fails, and the task cannot be closed.
+  const partial = await run('verify', { only: 'stale' })
+  assert.deepEqual([partial.ok, partial.ran], [false, [accept, reject]])
+  const selective = await run('req')
+  assert.deepEqual([now(selective, 'R-17/C-1').verification, selective.decision], ['failed', 'block'])
+  await assert.rejects(run('done', { id: chat.id, rev: chat.rev }), /EVIDENCE-FAILED/)
+  // Every way of asking gives the answer a complete run gives.
+  const cli = (...args) => spawnSync(process.execPath, [path.join(here, '../verify-cli.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, HOME: home } })
+  const seen = { req: selective.criteria, findings: selective.findings, exit: cli('req', '--json', dir).status, status: (await run('status')).trace.decision, view: (await run('export')).items.filter((i) => i.type === 'criterion').map((i) => i.axes.verification) }
+  assert.equal((await run('verify')).ok, false)
+  const full = await run('req')
+  assert.deepEqual(seen, { req: full.criteria, findings: full.findings, exit: cli('req', '--json', dir).status, status: (await run('status')).trace.decision, view: (await run('export')).items.filter((i) => i.type === 'criterion').map((i) => i.axes.verification) })
+  assert.equal(seen.exit, 2)
+})
+
+test('review 5e4d91a: a selective run that repeats nothing still reports a current failed result as failed', async (t) => {
+  const { run, confirm, put } = setup(t, both)
+  await confirm()
+  put('src/limits.mjs', 'export const limit = 99\n')
+  assert.equal((await run('verify')).ok, false)
+  // Nothing changed since the failed run: nothing to repeat, and the result is still a failure.
+  let r = await run('verify', { only: 'stale' })
+  assert.deepEqual([r.ok, r.ran, r.reused, r.passed, r.failed, r.complete, r.decision], [false, [], [accept, reject], false, [t100], true, 'block'])
+  // One file is repeated and passes, the failure of the other is reused: still not ok.
+  put(reject, sources[reject] + '\n')
+  r = await run('verify', { only: 'stale' })
+  assert.deepEqual([r.ok, r.ran, r.reused, r.stages.map((s) => s.ok), r.passed, r.failed], [false, [reject], [accept], [true], false, [t100]])
+  // After the fix a selective run of the one stale file makes the whole selection pass.
+  put('src/limits.mjs', sources['src/limits.mjs'])
+  r = await run('verify', { only: 'stale' })
+  assert.deepEqual([r.ok, r.passed, r.failed, r.complete, r.decision], [true, true, [], true, 'warn'])
 })

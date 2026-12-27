@@ -11,6 +11,8 @@ export const configName = 'fxtive.tests.json'
 export const checker = '0.12.0'
 // The environment of a run. Which tests are selected is not part of it: a result belongs to its
 // own test file, and a test outside the selection has no evidence at all.
+// Where a run happened. A result of another operating system, processor or Node version is not reused.
+export const platformOf = () => [process.platform, process.arch, process.version].join(' ')
 export const settingsOf = (cfg) => hash(JSON.stringify([cfg.audit, process.version.split('.')[0]]))
 export function profile(p) {
   let conf = {},
@@ -416,6 +418,7 @@ export async function verify(p, batch, allowNode, signal, only, tolerate = [], a
       exec: execOf(data),
       files: hashes,
       settings: settingsOf(next),
+      platform: platformOf(),
       results,
       tests,
       selective: only ? true : undefined,

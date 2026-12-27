@@ -5,16 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { stateOf } from '../ledger.mjs'
 import { decide, fold, exportView, introduced } from '../trace.mjs'
+import { rng } from './lib/rng.mjs'
 
-// Small deterministic generator (mulberry32).
-export function rng(seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 const head = "import {test} from 'node:test';import assert from 'node:assert/strict';import {a} from '../src/a.mjs'\n"
 const rank = { pass: 0, warn: 1, review: 2, block: 3 }
 // A small world: two sources, two test files, a register. Everything a step changes is plain data.
@@ -113,6 +105,7 @@ export function fullRun(w, candidate) {
   return {
     checker: String(candidate.checker),
     settings: candidate.settings,
+    platform: candidate.platform,
     exec: candidate.exec,
     files: candidate.files,
     tests: Object.fromEntries(
@@ -220,6 +213,8 @@ test('missing, unknown or stale evidence is never shown as passed', () => {
       assert.ok(!passed(judge(w, { ...trust, run: each((e) => ({ ...e, results: [...e.results, ...e.results] })) }).d), at)
       assert.ok(!passed(judge(w, { ...trust, run: { ...run, checker: 'toinen' } }).d), at)
       assert.ok(!passed(judge(w, { ...trust, run: { ...run, settings: 'toinen' } }).d), at)
+      assert.ok(!passed(judge(w, { ...trust, run: { ...run, platform: 'linux x64 v24.0.0' } }).d), at)
+      assert.ok(!passed(judge(w, { ...trust, run: { ...run, platform: undefined } }).d), at)
       // An entry that does not say what it depended on holds only for exactly the same content.
       const blind = each((e) => ({ ...e, deps: undefined, open: undefined, exec: 'muu' }))
       assert.ok(!passed(judge(w, { ...trust, run: blind }).d), at)

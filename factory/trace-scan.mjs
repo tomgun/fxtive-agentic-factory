@@ -6,7 +6,8 @@ import { digest, cmp } from './trace-model.mjs'
 function lex(src) {
   const code = new Uint8Array(src.length),
     pair = new Map(),
-    stack = []
+    stack = [],
+    strings = new Map()
   let prev = ''
   const template = (i) => {
     for (; i < src.length; i++) {
@@ -40,6 +41,7 @@ function lex(src) {
         if (src[j] === '\\') j++
       }
       if (j >= src.length) return null
+      strings.set(i, { end: j + 1, text: src.slice(i + 1, j) })
       i = j + 1
       prev = ch
       continue
@@ -88,7 +90,7 @@ function lex(src) {
     if (!/\s/.test(ch)) prev = ch
     i++
   }
-  return stack.length ? null : { code, pair }
+  return stack.length ? null : { code, pair, strings }
 }
 // Structural picture of a node:test file: literal test names, what each test asserts and whether it
 // is skipped. Content is compared exactly as written, so a reformatted test counts as changed.
@@ -149,17 +151,99 @@ export function edgesOf(sources) {
   const known = new Set(Object.keys(sources)),
     edges = {}
   for (const name of [...known].sort(cmp)) {
-    const deps = [...new Set(imports(name, sources[name]).filter((n) => known.has(n) && n !== name))]
+    // Both readers: the guessing one finds extensionless imports, the exact one finds forms the pattern misses.
+    const exact = loads(sources[name]).specs.filter((x) => /^\.\.?\//.test(x)).flatMap((x) => imports(name, "from '" + x + "'"))
+    const deps = [...new Set([...imports(name, sources[name]), ...exact].filter((n) => known.has(n) && n !== name))]
     if (deps.length) edges[name] = deps.sort(cmp)
   }
   return edges
 }
 // Modules whose use cannot make a test depend on anything outside its own imports.
-const inert = new Set(['node:test', 'node:assert', 'node:assert/strict', 'node:util', 'node:path', 'node:url', 'node:events', 'node:buffer', 'node:crypto', 'node:timers', 'node:timers/promises'])
-// Everything a file can be shown to depend on: itself and its static relative imports, transitively,
-// each with its content hash. `open` names the first reason the set cannot be closed: a file that
-// may read other files, load code by a computed name or reach the process. An open set is never
-// used to keep evidence: the caller then binds the result to the whole content.
+const inert = new Set(['node:test', 'node:assert', 'node:assert/strict', 'node:util', 'node:path', 'node:url', 'node:events', 'node:buffer', 'node:timers', 'node:timers/promises'])
+// From node:test only what defines and arranges tests. Its runner and its snapshots read other files.
+const testNames = new Set(['test', 'it', 'describe', 'suite', 'before', 'after', 'beforeEach', 'afterEach', 'mock'])
+// Words that give code a way to reach files, the process or other code without an import.
+// They are looked for in the raw text, comments and strings included, so the answer does not
+// depend on this reader having understood the file.
+const reach = /\b(?:process|require|module|globalThis|eval|Function|fetch|WebAssembly|navigator|WebSocket|__dirname|__filename|snapshot|fileSnapshot|Deno|Bun)\b/
+const count = (text, re) => (text.match(re) || []).length
+// The modules one source file loads. The rule is positive: the set is known only when every
+// occurrence of the words `import` and `from` in the raw text is explained as a static import or
+// re-export of a plain string, and nothing in the text can reach further. Anything else, also a
+// form this reader simply does not know, leaves the set open. An unknown dependency is never
+// treated as no dependency.
+export function loads(src) {
+  const seen = lex(src)
+  if (!seen) return { specs: [], open: 'rakennetta ei voi seurata' }
+  const word = reach.exec(src)
+  if (word) return { specs: [], open: 'voi käyttää ympäristöä tai ladata koodia (' + word[0] + ')' }
+  // A method definition is the only accepted use of the word: any other reaches the Function constructor.
+  if (count(src, /\bconstructor\b/g) !== count(src, /(?<![.\[\w$'"`])constructor\s*\(/g)) return { specs: [], open: 'voi ladata koodia (constructor)' }
+  const tokens = []
+  for (let i = 0; i < src.length; ) {
+    const str = seen.strings.get(i)
+    if (str) {
+      tokens.push({ str: str.text })
+      i = str.end
+    } else if (!seen.code[i] || /\s/.test(src[i])) i++
+    else if (/[\w$]/.test(src[i])) {
+      let j = i
+      while (j < src.length && seen.code[j] && /[\w$]/.test(src[j])) j++
+      tokens.push({ id: src.slice(i, j) })
+      i = j
+    } else tokens.push({ p: src[i++] })
+  }
+  const specs = []
+  let open = null,
+    imports = 0,
+    froms = 0
+  const stop = (why) => (open ??= why)
+  const plain = (t) => t && t.str !== undefined && !t.str.includes('\\')
+  const take = (t) => (plain(t) ? specs.push(t.str) : stop('tuonnin kohde ei ole pelkkä merkkijono'))
+  for (const [i, t] of tokens.entries()) {
+    if (tokens[i - 1]?.p === '.') continue
+    if (t.id === 'import') {
+      imports++
+      const next = tokens[i + 1]
+      if (next?.p === '.') continue
+      if (next?.p === '(') {
+        if (plain(tokens[i + 2]) && [')', ','].includes(tokens[i + 3]?.p)) specs.push(tokens[i + 2].str)
+        else stop('lataa koodia lasketulla nimellä')
+      } else if (next?.str !== undefined) take(next)
+      else {
+        // import … from 'x'. What is imported matters for node:test only.
+        let j = i + 1
+        while (j < tokens.length && j < i + 400 && tokens[j].id !== 'from' && tokens[j].p !== ';' && !['import', 'export'].includes(tokens[j].id)) j++
+        if (tokens[j]?.id !== 'from') stop('tuontia ei voi tulkita')
+        else {
+          froms++
+          take(tokens[j + 1])
+          const names = tokens.slice(i + 1, j)
+          const braces = names.findIndex((x) => x.p === '{')
+          const picked = braces < 0 ? [] : names.slice(braces + 1).filter((x, k, all) => x.id && (k === 0 || all[k - 1].p === ','))
+          if (tokens[j + 1]?.str === 'node:test' && (names.some((x) => x.p === '*') || picked.some((x) => !testNames.has(x.id)))) stop('käyttää node:test-ajuria')
+        }
+      }
+    } else if (t.id === 'export' && ['*', '{'].includes(tokens[i + 1]?.p)) {
+      let j = i + 2
+      if (tokens[i + 1].p === '{') while (j < tokens.length && tokens[j - 1].p !== '}') j++
+      else if (tokens[j]?.id === 'as') j += 2
+      if (tokens[j]?.id === 'from') {
+        froms++
+        take(tokens[j + 1])
+      } else if (tokens[i + 1].p === '*') stop('vientiä ei voi tulkita')
+    }
+  }
+  // The cross-check against the raw text: a keyword hidden from the tokens above, whatever the reason, opens the set.
+  if (imports !== count(src, /\bimport\b/g)) stop('sana import on kohdassa, jota ei voi tulkita tuonniksi')
+  if (froms !== count(src, /(?<![.\w$])from\b/g)) stop('sana from on kohdassa, jota ei voi tulkita tuonniksi')
+  return { specs, open }
+}
+// Everything a file can be shown to depend on: itself and what it loads, transitively, each with
+// its content hash, and the package files that decide how Node reads them. `open` names the first
+// reason the set cannot be closed. An open set is never used to keep evidence: the caller then
+// binds the result to the whole content. A relative specifier counts only when it names an existing
+// file exactly. Resolution by guessed extension, by directory or by package settings is not modelled.
 export function closure(file, sources, files) {
   const deps = {},
     queue = [file]
@@ -180,30 +264,27 @@ export function closure(file, sources, files) {
     }
     if (files['package.json']) deps['package.json'] = files['package.json']
     const src = sources[name]
-    // Data such as an imported JSON file has content but no imports of its own.
+    // Data such as an imported JSON file has content but loads nothing.
     if (src === undefined) {
       if (/\.(?:[cm]?jsx?|tsx?)$/.test(name)) stop('tiedostoa ei voi lukea kokonaan: ' + name)
+      else if (!name.endsWith('.json')) stop('tuntematon tiedostolaji: ' + name)
       continue
     }
-    const seen = lex(src)
-    if (!seen) {
-      stop('rakennetta ei voi seurata: ' + name)
-      continue
-    }
-    const code = (m) => seen.code[m.index]
-    for (const m of src.matchAll(/\b(?:process|globalThis|eval|require|Function|fetch|WebAssembly)\b/g))
-      if (code(m) && src[m.index - 1] !== '.') stop('käyttää ympäristöä (' + m[0] + '): ' + name)
-    for (const m of src.matchAll(/\bimport\s*\(\s*(?!['"])/g)) if (code(m)) stop('lataa koodia lasketulla nimellä: ' + name)
-    for (const m of src.matchAll(/\b(?:from|import)\s*\(?\s*(['"])([^'"\n]+)\1/g)) {
-      if (!code(m) || src[m.index - 1] === '.') continue
-      const spec = m[2]
-      if (!spec.startsWith('.')) {
+    const found = loads(src)
+    if (found.open) stop(found.open + ': ' + name)
+    for (const spec of found.specs) {
+      if (!/^\.\.?\//.test(spec)) {
         if (!inert.has(spec)) stop('tuo moduulin ' + spec + ': ' + name)
         continue
       }
-      const hits = [...new Set(imports(name, "from '" + spec + "'"))].filter((n) => files[n])
-      if (!hits.length) stop('tuontia ei löydy: ' + spec + ' (' + name + ')')
-      queue.push(...hits.sort(cmp))
+      const parts = name.split('/').slice(0, -1)
+      for (const part of spec.split('/')) {
+        if (part === '..') parts.length ? parts.pop() : stop('tuonti osoittaa projektin ulkopuolelle: ' + spec + ' (' + name + ')')
+        else if (part !== '.' && part !== '') parts.push(part)
+      }
+      const target = parts.join('/')
+      if (files[target] && !/[?#]/.test(spec)) queue.push(target)
+      else stop('tuontia ei löydy täsmälleen tällä nimellä: ' + spec + ' (' + name + ')')
     }
   }
   return { deps, open }

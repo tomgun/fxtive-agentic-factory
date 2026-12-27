@@ -1617,6 +1617,34 @@
           "before": "tests: { ...keep, ...report.tests } }",
           "after": "tests: report.tests }",
           "test": "factory/tests/trace.mjs#a draft, a guide or an unrelated file keeps earlier evidence, and a selective run agrees with a complete one"
+        },
+        {
+          "id": "M-RAWIMPORT",
+          "file": "factory/trace-scan.mjs",
+          "before": "if (imports !== count(src, /\\bimport\\b/g)) stop(",
+          "after": "if (false) stop(",
+          "test": "factory/tests/trace.mjs#a test that can read other files or load code by name is bound to the whole content"
+        },
+        {
+          "id": "M-EXACTFILE",
+          "file": "factory/trace-scan.mjs",
+          "before": "if (files[target] && !/[?#]/.test(spec)) queue.push(target)\n      else stop(",
+          "after": "if (files[target] && !/[?#]/.test(spec)) queue.push(target)\n      else if (false) stop(",
+          "test": "factory/tests/trace.mjs#a test that can read other files or load code by name is bound to the whole content"
+        },
+        {
+          "id": "M-PLATFORM",
+          "file": "factory/trace-decide.mjs",
+          "before": "else if ((run.platform ?? null) !== (candidate.platform ?? null)) out =",
+          "after": "else if (false) out =",
+          "test": "factory/tests/invariants.mjs#missing, unknown or stale evidence is never shown as passed"
+        },
+        {
+          "id": "M-REACH",
+          "file": "factory/trace-scan.mjs",
+          "before": "if (word) return { specs: [], open:",
+          "after": "if (false) return { specs: [], open:",
+          "test": "factory/tests/trace.mjs#a test that can read other files or load code by name is bound to the whole content"
         }
       ]
     },
@@ -2100,6 +2128,45 @@
           "before": "['assertRaises', 'throws']",
           "after": "['assertRaises', 'thrown']",
           "test": "factory/tests/trace.mjs#a Python unittest file is discovered, run, guarded and judged by the same rules as a node:test file"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-24",
+      "must": "Valikoiva tarkistus ei anna vahvempaa päätöstä kuin täysi. Testin riippuvuusjoukko on tunnettu vain, kun jokainen sanan import ja from esiintymä raakatekstissä on selitetty pelkän merkkijonon staattiseksi tuonniksi tai uudelleenvienniksi, kohde on olemassa täsmälleen sillä nimellä eikä tekstissä ole sanaa, jolla koodi voi tavoittaa tiedostoja, prosessin tai muuta koodia. Kaikki muu, myös lukijalle tuntematon muoto, jättää joukon avoimeksi ja sitoo tuloksen koko sisältöön. Tulos ei siirry toiselle käyttöjärjestelmälle, suorittimelle tai Node-versiolle. Valikoivan ajon vastaus erottaa ajetut ja uudelleenkäytetyt tulokset, ja ajantasainen epäonnistunut tulos on epäonnistunut myös uudelleenkäytettynä. Tila, tehtävän sulkeminen, komentorivin paluukoodi ja vienti antavat valikoivan ajon jälkeen saman vastauksen kuin täyden. Generoiduilla projekteilla ja oikeilla testiajoilla todennetaan, että valikoiva ajo päätyy täyden ajon tulokseen eikä säilytä muuttuneesta tiedostosta riippuvan testin tulosta.",
+      "files": [
+        "factory/trace-scan.mjs",
+        "factory/trace-decide.mjs",
+        "factory/commands.mjs",
+        "factory/verify.mjs",
+        "factory/ledger.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#review 5e4d91a: an import the reader does not recognise is an unknown dependency, never a missing one",
+        "factory/tests/trace.mjs#review 5e4d91a: a selective run that repeats nothing still reports a current failed result as failed",
+        "factory/tests/oracle.mjs#selective verification agrees with a complete run and with what really fails, over generated projects and dependency forms"
+      ],
+      "mutations": [
+        {
+          "id": "M-FROMSPEC",
+          "file": "factory/trace-scan.mjs",
+          "before": "froms++\n          take(tokens[j + 1])\n          const names",
+          "after": "froms++\n          const names",
+          "test": "factory/tests/oracle.mjs#selective verification agrees with a complete run and with what really fails, over generated projects and dependency forms"
+        },
+        {
+          "id": "M-REUSEDFAIL",
+          "file": "factory/commands.mjs",
+          "before": "if (only) result.ok = ranOk && result.passed",
+          "after": "if (only) result.ok = ranOk",
+          "test": "factory/tests/trace.mjs#review 5e4d91a: a selective run that repeats nothing still reports a current failed result as failed"
+        },
+        {
+          "id": "M-NOSPECS",
+          "file": "factory/trace-scan.mjs",
+          "before": "for (const spec of found.specs) {",
+          "after": "for (const spec of []) {",
+          "test": "factory/tests/trace.mjs#review 5e4d91a: an import the reader does not recognise is an unknown dependency, never a missing one"
         }
       ]
     }

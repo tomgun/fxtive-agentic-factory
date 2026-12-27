@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ensure, hash } from './project.mjs'
-import { snapshot, contentOf, execOf, checker, settingsOf, configName } from './verify.mjs'
+import { snapshot, contentOf, execOf, checker, settingsOf, platformOf, configName } from './verify.mjs'
 import { materialize } from './batch.mjs'
 import { register, registerName, casesFor, edgesOf } from './trace.mjs'
 import { adapterFor } from './adapters.mjs'
@@ -72,6 +72,7 @@ export function stateOf(data, watch = [], carried = false) {
     exec: execOf(data),
     closures,
     settings: settingsOf(profile),
+    platform: platformOf(),
     edges: edgesOf(sources),
     claims,
   }
@@ -81,8 +82,8 @@ export function stateOf(data, watch = [], carried = false) {
 // the same checker and settings. A complete run replaces it.
 export function evidenceOf(report, earlier) {
   if (!report || report.missing || report.red || !report.tests) return null
-  const keep = report.selective && earlier?.tests && earlier.checker === report.version && earlier.settings === report.settings ? earlier.tests : {}
-  return { checker: report.version, settings: report.settings, exec: report.exec, files: report.files, tests: { ...keep, ...report.tests } }
+  const keep = report.selective && earlier?.tests && earlier.checker === report.version && earlier.settings === report.settings && earlier.platform === report.platform ? earlier.tests : {}
+  return { checker: report.version, settings: report.settings, platform: report.platform, exec: report.exec, files: report.files, tests: { ...keep, ...report.tests } }
 }
 export function rawRegister(p) {
   const file = path.join(p.root, registerName)

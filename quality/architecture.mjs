@@ -24,7 +24,12 @@ const allowed = {
   'project.mjs': ['node:crypto', 'node:fs', 'node:path', 'node:os'],
   'batch.mjs': ['./project.mjs'],
   'chat.mjs': ['./project.mjs'],
-  'trace.mjs': ['node:crypto'],
+  'trace-model.mjs': ['node:crypto'],
+  'trace-scan.mjs': ['./trace-model.mjs'],
+  'trace-decide.mjs': ['./trace-model.mjs'],
+  'trace-impact.mjs': ['./trace-model.mjs', './trace-decide.mjs'],
+  'trace-view.mjs': ['./trace-model.mjs', './trace-decide.mjs'],
+  'trace.mjs': ['./trace-model.mjs', './trace-scan.mjs', './trace-decide.mjs', './trace-impact.mjs', './trace-view.mjs'],
   'ledger.mjs': ['node:fs', 'node:path', 'node:crypto', './project.mjs', './verify.mjs', './batch.mjs', './trace.mjs'],
   'verify.mjs': [
     'node:child_process',
@@ -101,9 +106,8 @@ export function checkModule(name, source) {
       throw Error('Indirect loading: ' + name + ' ' + n.text)
     if (
       ts.isIdentifier(n) &&
-      ['commands.mjs', 'context.mjs', 'workflow.mjs', 'chat.mjs', 'batch.mjs', 'trace.mjs', 'web/app.js'].includes(
-        name,
-      ) &&
+      (['commands.mjs', 'context.mjs', 'workflow.mjs', 'chat.mjs', 'batch.mjs', 'web/app.js'].includes(name) ||
+        name.startsWith('trace')) &&
       ['process', 'globalThis', 'fetch', 'window', 'document'].includes(n.text) &&
       name !== 'web/app.js'
     )

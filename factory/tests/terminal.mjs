@@ -110,3 +110,86 @@ test('terminal approval is explicit and undo restores original content', (t) => 
   assert.equal(approved.match(/Tallennettu\./g)?.length, 2)
   assert.equal(fs.readFileSync(file, 'utf8'), 'export const score = 2')
 })
+test('terminal /req subcommands draft, link, approve, vouch, propose and close a task, and every write is confirmed first', (t) => {
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-req-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const root = path.join(home, 'laskutus')
+  const put = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
+    fs.writeFileSync(path.join(root, name), text)
+  }
+  put('src/importer.mjs', 'export const importRows = (rows) => {\n  if (rows.length > 100) throw new RangeError("too many")\n  return rows.length\n}\n')
+  put('tests/accept.test.mjs', "import {test} from 'node:test';import assert from 'node:assert/strict';import {importRows} from '../src/importer.mjs'\ntest('T100 accepts exactly 100 rows',()=>assert.equal(importRows(Array(100).fill(0)),100))\n")
+  put('fxtive.tests.json', JSON.stringify({ schema: 1, node: ['tests/accept.test.mjs'], minTests: 1 }))
+  const proposal = { format: 'fxtive-proposal', version: 1, request: 'Lisää CSV-tuki', understood: 'Tuonti lukee myös CSV:tä.', items: [{ key: 'a', by: 'user', op: 'add', text: 'Tuonti hyväksyy CSV-tiedoston.' }, { key: 'b', by: 'agent', op: 'add', text: 'Tuonti kirjaa keston lokiin.' }] }
+  put('ehdotus.json', JSON.stringify({ ...proposal, items: [{ key: 'z', by: 'agent', op: 'add', text: 'Tuonti näyttää edistymisen.' }] }))
+  const session = (input) => {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../terminal.mjs', import.meta.url)), '--edit', '--node-tests', root], { env: { HOME: home, PATH: home }, encoding: 'utf8', input: input + '\n/quit\n', timeout: 30000 })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  }
+  const register = () => JSON.parse(fs.readFileSync(path.join(root, 'fxtive.requirements.json'), 'utf8'))
+  let out = session(
+    [
+      '/req add Tuonti hyväksyy täsmälleen 100 riviä.',
+      '/req link R-1 tests/accept.test.mjs#T100 accepts exactly 100 rows',
+      '/req link R-1 tests/accept.test.mjs#T999 missing',
+      '/req protect R-1',
+      '/req baseline',
+      'kyllä',
+      '/verify',
+      'kyllä',
+      '/req',
+      '/req why R-1/C-1',
+    ].join('\n'),
+  )
+  assert.match(out, /Kirjattu R-1\n/)
+  assert.match(out, /Testiä ei löydy tiedostosta tests\/accept\.test\.mjs\. Löytyvät testit: T100 accepts exactly 100 rows/)
+  assert.match(out, /Lähtötasoksi vahvistetaan projektin nykyinen tila: 1 vaatimusta, 1 kriteeriä, joista suojattuja 1\./)
+  assert.match(out, /Päätös: KUNNOSSA · lähtötaso vahvistettu\nEi poikkeamia\.\nR-1\/C-1 \[suojattu\] · hyväksytty v1 · näyttö läpäisty/)
+  assert.match(out, /testi tests\/accept\.test\.mjs#T100 accepts exactly 100 rows · löytyy · läpäisty · riittävyys tuntematon\n/)
+  // A change is shown as it is and needs a reason. An empty reason cancels and nothing is approved.
+  out = session(['/req change R-1/C-1 Tuonti hyväksyy täsmälleen 200 riviä.', '/req accept R-1', '', '/req'].join('\n'))
+  assert.match(out, /CRITERION-CHANGED R-1\/C-1 · [^\n]*\n  − Tuonti hyväksyy täsmälleen 100 riviä\.\n  \+ Tuonti hyväksyy täsmälleen 200 riviä\.\nREQUIREMENT-CHANGED R-1 · [^\n]*\nHyväksy kirjoittamalla perustelu, tyhjä peruu > Peruttu\./)
+  assert.match(out, /R-1\/C-1 \[suojattu\] · muutosehdotus, vanha voimassa v1 · näyttö läpäisty · Tuonti hyväksyy täsmälleen 100 riviä\.\n {4}ehdotettu, ei voimassa: Tuonti hyväksyy täsmälleen 200 riviä\. · suojattu · näyttö läpäisty, kattavuus uudelle tekstille arvioimatta/)
+  out = session(
+    [
+      '/req accept R-1',
+      'Asiakas sopi 200 rivin rajasta',
+      '/req covers R-1/C-1',
+      '/req covers R-1/C-1 Sama testi kelpaa, kunnes raja toteutetaan',
+      '/req add R-1 Tuonti hylkää 201 riviä.',
+      '/req accept R-1',
+      'Uusi kriteeri sovittu',
+      '/req debt R-1/C-2 Testi puuttuu vielä',
+      'Velka kirjattu',
+      '/req impact',
+      '/req brief R-1',
+      '/req scope R-1/C-1',
+      '/req done',
+      '/verify stale',
+      'kyllä',
+      '/req nonsense',
+      '/req export',
+    ].join('\n'),
+  )
+  assert.match(out, /Hyväksytty 2 muutosta\.\n[\s\S]*✖ EVIDENCE-UNASSESSED R-1\/C-1/)
+  assert.match(out, /Kirjoita perustelu: miksi sama testi osoittaa uuden tekstin\./)
+  assert.match(out, /Kattavuus vahvistettu: tests\/accept\.test\.mjs#T100 accepts exactly 100 rows/)
+  assert.match(out, /Kirjattu R-1\/C-2/)
+  assert.match(out, /! KNOWN-DEBT R-1\/C-2 · Tunnettu puute: Testi puuttuu vielä/)
+  assert.match(out, /Ei muutoksia luotettuun lähtötasoon verrattuna\./)
+  assert.match(out, /R-1\/C-1 \[protected\] · Tuonti hyväksyy täsmälleen 200 riviä\./)
+  assert.match(out, /Tehtävän kriteerit: R-1\/C-1\n\[manual\] > Tehtävä suljettu · R-1\/C-1 · näyttö [0-9a-f]{12}/)
+  assert.match(out, /Mikään näyttö ei ole vanhentunut\. · voimassa edelleen: tests\/accept\.test\.mjs/)
+  assert.match(out, /Tuntematon alikomento\. \/req help/)
+  assert.match(out, /"contract": "fxtive-trace",\n  "schema": "2\.\d+"/)
+  // A model drafts in the same session: the reply is pasted by hand here. The person rewords one entry,
+  // sees the proposal again and accepts only what was asked for. A file works the same way and can be declined.
+  out = session(['/req ask Lisää CSV-tuki', 'Ehdotan tätä.', '~~~fxtive-proposal', JSON.stringify(proposal), '~~~', '.', 'muokkaa a Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.', 'kyllä', '/req propose ehdotus.json', 'kaikki', '', '/log'].join('\n'))
+  assert.match(out, /Pyyntö: Lisää CSV-tuki\nYmmärretty: Tuonti lukee myös CSV:tä\.\nPyysit:\n  ✔ \[a\] uusi vaatimus R-2 · Tuonti hyväksyy CSV-tiedoston\.\nLisäehdotukset, joita et pyytänyt \(tuntematon\)\. Mukaan vain valitsemalla:\n  · \[b\] uusi vaatimus R-3 · Tuonti kirjaa keston lokiin\./)
+  assert.match(out, /✔ \[a\] uusi vaatimus R-2 · Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston\.[\s\S]*Kirjattu: R-2\nHyväksytty yhdellä päätöksellä: 1 muutosta\./)
+  assert.match(out, /✔ \[z\] uusi vaatimus R-3 · Tuonti näyttää edistymisen\.[\s\S]*Peruttu\. Mitään ei kirjattu\./)
+  assert.match(out, /Vaatimusehdotus, kirjattu: R-2/)
+  assert.deepEqual(register().requirements.map((r) => [r.id, r.text]), [['R-1', 'Tuonti hyväksyy täsmälleen 200 riviä.'], ['R-2', 'Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.']])
+})

@@ -28,7 +28,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N | stale] · /repair N · /apply N · /undo N · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
-/req näyttää poikkeamat, syyn ja seuraavan toimen · /req why VIITE avaa jäljitysketjun · /req help
+/req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
 /delegate [VAATIMUS…] TEHTÄVÄ antaa työn agentille virtuaalikoneessa (--vm) ja tuo tuloksen ehdotuksiksi.
 /worktree KANSIO [HAARA] tekee Git-työpuun omalle haaralleen luotettua paikallista työtä varten.
@@ -97,6 +97,7 @@ async function main() {
   const show = (m, i) => {
     say(i + 1 + '.', m.pinned ? '★' : '', m.role, m.model || '', m.text)
     if (m.rejected) say(m.rejected)
+    if (m.proposal) say(m.taken?.length ? 'Vaatimusehdotus, kirjattu: ' + m.taken.map((x) => x.ref).join(', ') : 'Vaatimusehdotus · /req review ' + (i + 1))
     if (m.batch)
       say(
         m.batch.applied ? 'Tallennettu' : m.superseded ? 'Korvattu' : 'Ehdotus',
@@ -285,9 +286,13 @@ async function main() {
           const approve = async (extra = {}) => {
             const seen = await api('approve', extra)
             if (!seen.pending.length) return say('Ei hyväksyttävää.')
+            let shown = ''
             for (const f of seen.pending) {
               say(f.code, f.target, '·', f.message)
-              if (f.before !== f.after) say('  −', f.before ?? '(ei ollut)', '\n  +', f.after ?? '(poistuu)')
+              // A requirement written as one sentence is also its own criterion: the same difference is shown once.
+              const diff = f.before !== f.after ? '  − ' + (f.before ?? '(ei ollut)') + '\n  + ' + (f.after ?? '(poistuu)') : ''
+              if (diff && diff !== shown) say(diff)
+              shown = diff || shown
             }
             const reason = await ask('Hyväksy kirjoittamalla perustelu, tyhjä peruu > ')
             if (!reason.trim()) return say('Peruttu.')
@@ -295,12 +300,49 @@ async function main() {
             say('Hyväksytty', done.approved, 'muutosta.')
             if (done.decision) show(done)
           }
-          if (!sub || sub === 'status') show(await api('req'))
+          // A proposal is shown exactly as it would be accepted. Changing the choice shows it again.
+          const consider = async (source) => {
+            let select,
+              edits = {}
+            while (!ended) {
+              const x = await api('propose', { ...source, select, edits })
+              x.lines.forEach((l) => say(l))
+              if (!x.items.some((i) => !i.problems.length)) return say('Ehdotuksessa ei ole hyväksyttäviä kohtia.')
+              if (!edit) return say('Hyväksyntä vaatii valinnan --edit.')
+              const answer = (await ask('kyllä = hyväksy ✔-merkityt · kaikki · avaimet (esim. a c) · muokkaa AVAIN TEKSTI · tyhjä peruu > ')).trim()
+              if (!answer) return say('Peruttu. Mitään ei kirjattu.')
+              if (answer === 'kyllä') {
+                const done = await api('propose', { ...source, select: x.selected, edits, confirm: x.token })
+                say('Kirjattu:', done.made.map((m) => m.ref).join(', '))
+                say(done.trust === 'baseline' ? 'Hyväksytty yhdellä päätöksellä: ' + done.approved + ' muutosta.' : 'Kirjattu luonnoksina. Lähtötasoa ei ole vahvistettu, joten mitään ei ole hyväksytty: /req baseline')
+                if (source.index !== undefined) chat = await api('get')
+                return show(done)
+              }
+              if (answer === 'kaikki') select = 'all'
+              else if (answer.startsWith('muokkaa ')) {
+                const [, key, ...words] = answer.split(/\s+/)
+                edits = { ...edits, [key]: words.join(' ') }
+              } else select = answer.split(/\s+/)
+            }
+          }
+          if (sub === 'ask') {
+            // The model drafts, the person decides. The reply cannot write or approve anything.
+            await send(tail(), 'req')
+            const last = chat?.body.at(-1)
+            if (last?.proposal) await consider({ index: chat.body.length - 1 })
+          } else if (sub === 'propose') {
+            // The same proposal format written by hand or by another tool, with no model involved.
+            const file = path.resolve(p.root, tail())
+            const s = fs.lstatSync(file, { throwIfNoEntry: false })
+            ensure(s?.isFile() && s.size <= 512000, 'Anna ehdotustiedosto (JSON, enintään 500 kt).')
+            await consider({ proposal: JSON.parse(fs.readFileSync(file, 'utf8')) })
+          } else if (sub === 'review') await consider({ index: idOf(rest[0]) })
+          else if (!sub || sub === 'status') show(await api('req'))
           else if (sub === 'all') show(await api('req', { all: true }))
           else if (sub === 'why') show(await api('req', { all: true }), rest[0])
           else if (sub === 'help')
             say(
-              '/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req probe VIITE TIEDOSTO · /req covers VIITE PERUSTELU · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
+              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req probe VIITE TIEDOSTO · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
             )
           else if (sub === 'add' || sub === 'change' || sub === 'retire') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
@@ -318,6 +360,11 @@ async function main() {
             )
             say('Kirjattu', made.ref)
             show(made, made.ref)
+          } else if (sub === 'debt') {
+            ensure(edit, 'Käynnistä valinnalla --edit.')
+            const made = await api('link', { ref: rest[0], debt: tail(1) })
+            show(made, made.ref)
+            if (made.findings.some((f) => f.key && f.level === 'review')) await approve()
           } else if (['link', 'unlink', 'protect', 'unprotect', 'lock', 'unlock'].includes(sub)) {
             ensure(edit, 'Käynnistä valinnalla --edit.')
             const remove = sub.startsWith('un')

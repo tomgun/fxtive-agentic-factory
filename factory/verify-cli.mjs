@@ -17,7 +17,7 @@ import { trustStore } from './ledger.mjs'
 import { render } from './trace.mjs'
 const args = process.argv.slice(2)
 const usage = `fxtive verify [--node-tests] KANSIO
-fxtive req [status | why VIITE | impact | brief VIITE… | export] [--json] KANSIO
+fxtive req [status | why VIITE | impact | brief VIITE… | export | propose TIEDOSTO] [--json] KANSIO
 Paluukoodit: 0 kunnossa tai vain varoituksia · 1 käyttövirhe tai epäonnistunut testiajo · 2 estävä poikkeama · 3 tarvitaan ihmisen tarkastus`
 try {
   const trust = trustStore(path.join(homedir(), '.fxtive', 'trust'))
@@ -46,6 +46,12 @@ try {
       const x = await run('brief', { refs: rest })
       console.log(json ? JSON.stringify(x, null, 2) : x.text)
     } else if (sub === 'export') console.log(JSON.stringify(await run('export'), null, 2))
+    else if (sub === 'propose' && rest.length === 1) {
+      // Checks a proposal file against the project without accepting anything.
+      const x = await run('propose', { proposal: JSON.parse(fs.readFileSync(rest[0], 'utf8')) })
+      console.log(json ? JSON.stringify(x, null, 2) : x.lines.join('\n'))
+      process.exitCode = x.items.some((i) => i.problems.length) || x.problems.length ? 2 : x.conflicts.length || x.questions.length ? 3 : 0
+    }
     else throw Error(usage)
     await engine.close()
   } else {

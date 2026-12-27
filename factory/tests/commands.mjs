@@ -41,10 +41,11 @@ test('commands default to local project reads without storage', async (t) => {
     'brief',
     'export',
     'adopt',
+    'propose',
   ])
   assert.deepEqual((await run('list')).files, ['example.js'])
   assert.equal((await run('context', { text: 'example.js' })).picks[0].name, 'example.js')
-  for (const op of ['auth', 'apply', 'new', 'shell', 'send', 'draft', 'link', 'approve', 'baseline', 'manual', 'scope', 'done'])
+  for (const op of ['auth', 'apply', 'new', 'shell', 'send', 'draft', 'link', 'approve', 'baseline', 'manual', 'probe', 'covers', 'scope', 'done'])
     await assert.rejects(run(op, { edit: true, history: true }), /estetty/)
   await assert.rejects(run('init', { v: 2 }), /versio/)
   await assert.rejects(run('list', { project: 'elsewhere' }))

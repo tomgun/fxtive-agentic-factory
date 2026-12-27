@@ -447,7 +447,7 @@ function message(m, index) {
   a.append(h)
   if (m.files?.length) a.append(el('small', m.files.join(' · ')))
   const content = el('div', null, 'bubble')
-  let text = m.batch ? m.text.split('~~~fxtive')[0] : m.text
+  let text = m.batch || m.proposal ? m.text.split('~~~fxtive')[0] : m.text
   if (m.role === 'pending' && c.busy) text = 'Vastaus on tekeillä…'
   for (const [j, chunk] of text.split('```').entries()) {
     if (j % 2) content.append(el('pre', chunk.replace(/^\w*\n/, '')))
@@ -474,6 +474,11 @@ function message(m, index) {
 
   if (m.rejected)
     a.append(el('p', typeof m.rejected === 'string' ? m.rejected : 'Tarkista muutos.', 'warning'))
+  if (m.proposal)
+    a.append(
+      m.taken?.length ? el('small', 'Vaatimusehdotus, kirjattu: ' + m.taken.map((x) => x.ref).join(', ')) : el('span'),
+      btn('Tarkista vaatimusehdotus', () => proposalDialog({ index })),
+    )
   if (m.batch) {
     const d = m.batch,
       r = m.report
@@ -1024,6 +1029,17 @@ async function requirementPanel() {
       trace()
     }),
   )
+  rows.push(
+    btn('Tuo ehdotus', () => {
+      // The same format a model answers in, written by hand or by another tool.
+      const area = el('textarea')
+      area.id = 'proposal'
+      area.rows = 10
+      area.placeholder = '{"format":"fxtive-proposal","version":1,"items":[…]}'
+      dialog('Tuo vaatimusehdotus', el('p', 'Liitä fxtive-proposal-muotoinen JSON. Mitään ei kirjata ennen kuin hyväksyt näkemäsi kohdat.'), area)
+      action('Tarkista', () => proposalDialog({ proposal: JSON.parse(area.value) }), true)
+    }),
+  )
   if (d.trust !== 'baseline')
     rows.push(
       btn('Vahvista lähtötaso', async () => {
@@ -1074,6 +1090,74 @@ async function requirementPanel() {
       }),
     )
   return rows
+}
+// A requirement proposal from a model reply or a pasted file. Every change of a choice or of a
+// wording asks the engine again and draws its answer, and the button confirms that drawn answer by
+// its token. What is accepted is therefore exactly what is on the screen.
+async function proposalDialog(source, select, edits = {}) {
+  const x = await api('propose', { ...source, select, edits })
+  const again = (nextSelect, nextEdits = edits) => proposalDialog(source, nextSelect, nextEdits)
+  const names = { add: 'Uusi vaatimus', criterion: 'Uusi kriteeri', change: 'Muutos', retire: 'Poisto', link: 'Linkki', protect: 'Suojaus' }
+  const row = (i) => {
+    const box = el('input')
+    box.type = 'checkbox'
+    box.checked = x.selected.includes(i.key)
+    box.disabled = i.problems.length > 0
+    box.dataset.key = i.key
+    box.onchange = () => again(box.checked ? [...x.selected, i.key] : x.selected.filter((k) => k !== i.key))
+    const head = el('label')
+    head.append(box, el('b', ' ' + names[i.op] + ' ' + (i.target || '?') + (i.protected ? ' [suojattu]' : '') + (i.kind ? ' (' + i.kind + ')' : '')))
+    const rows = [head]
+    if (i.before !== undefined) rows.push(el('p', (i.op === 'retire' ? 'Poistuu: ' : '− ') + i.before))
+    if (i.text !== undefined) {
+      // The person's own wording. The proposal is asked again with it before it can be accepted.
+      const field = el('input')
+      field.value = i.text
+      field.maxLength = 2000
+      field.dataset.edit = i.key
+      field.disabled = box.disabled
+      field.onchange = () => field.value.trim() && again(x.selected, { ...edits, [i.key]: field.value.trim() })
+      rows.push(field)
+    } else rows.push(el('p', i.check || i.component || i.why || ''))
+    for (const c of i.criteria || []) rows.push(el('p', c.ref + ' · ' + c.text))
+    if (i.why && i.op !== 'retire') rows.push(el('small', 'Perustelu: ' + i.why))
+    if (i.affects?.criteria.length && !['link', 'protect'].includes(i.op))
+      rows.push(el('small', 'Vaikuttaa: ' + i.affects.criteria.join(', ') + ' · testit: ' + (i.affects.tests.join(', ') || 'ei testejä') + (i.affects.components.length ? ' · komponentit: ' + i.affects.components.join(', ') : '')))
+    if (i.renew?.length) rows.push(el('small', 'Näyttö uusittava: nykyiset testit on kirjoitettu nykyiselle tekstille.'))
+    for (const p of i.problems) rows.push(el('p', 'Ei voi hyväksyä: ' + p, 'warning'))
+    return rows
+  }
+  const mine = x.items.filter((i) => i.by === 'user'),
+    extra = x.items.filter((i) => i.by !== 'user')
+  dialog(
+    'Vaatimusehdotus',
+    ...(x.request ? [el('p', 'Pyyntö: ' + x.request)] : []),
+    ...(x.understood ? [el('p', 'Ymmärretty: ' + x.understood)] : []),
+    ...(mine.length ? [el('h3', 'Pyysit')] : []),
+    ...mine.flatMap(row),
+    ...(extra.length ? [el('h3', 'Lisäehdotukset, joita et pyytänyt (' + x.origin + ')')] : []),
+    ...extra.flatMap(row),
+    ...(x.constraints.length ? [el('h3', 'Noudatettavat nykyiset rajoitteet')] : []),
+    ...x.constraints.map((c) => el('p', c.found ? c.ref + (c.protected ? ' [suojattu]' : '') + ' · ' + c.text : c.ref + ' · ei löydy rekisteristä')),
+    ...(x.conflicts.length ? [el('h3', 'Mahdolliset ristiriidat')] : []),
+    ...x.conflicts.map((c) => el('p', c.text + (c.declared ? ' (ehdottajan havainto)' : ''), 'warning')),
+    ...(x.questions.length ? [el('h3', 'Päätettävä ennen toteutusta')] : []),
+    ...x.questions.map((q) => el('p', q.text + (q.options.length ? ' · ' + q.options.join(' | ') : ''))),
+    ...x.problems.map((p) => el('small', 'Ohitettu ' + p.target + ': ' + p.message)),
+    ...(x.trust === 'baseline' ? [] : [el('p', 'Lähtötasoa ei ole vahvistettu: kohdat kirjataan luonnoksina eikä mitään hyväksytä.', 'warning')]),
+  )
+  if (conf.edit && conf.operations.includes('draft') && x.selected.length)
+    action(
+      (x.trust === 'baseline' ? 'Hyväksy valitut' : 'Kirjaa valitut luonnoksina') + ' (' + x.selected.length + ')',
+      async () => {
+        const done = await api('propose', { ...source, select: x.selected, edits, confirm: x.token })
+        close()
+        toast('Kirjattu: ' + done.made.map((m) => m.ref).join(', '))
+        if (source.index !== undefined) show(await api('get'))
+        trace()
+      },
+      true,
+    )
 }
 // A worker edits a separate copy. Its changes come back as ordinary proposals to verify and approve.
 $('work').onclick = () => {

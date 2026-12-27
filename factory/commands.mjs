@@ -28,12 +28,19 @@ import {
   digest as sum,
   registerName,
   render,
+  amend,
+  findProposal,
+  readProposal,
+  reviewProposal,
+  applyProposal,
+  proposalToken,
+  proposalLines,
 } from './trace.mjs'
 
 export const protocol = 1
 const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status']
 // Requirement tracing. Reading needs no permission. Writing needs --edit and the trusted store.
-const tracing = ['req', 'impact', 'brief', 'export', 'adopt']
+const tracing = ['req', 'impact', 'brief', 'export', 'adopt', 'propose']
 const accepting = ['draft', 'link', 'approve', 'baseline', 'manual', 'probe', 'covers']
 const history = [
   'get',
@@ -213,6 +220,26 @@ export function createEngine({
     t.approvals = t.approvals.filter((x) => !next.used.includes(x))
     t.baseline = { items: next.items, tombstones: next.tombstones, log: next.log.slice(-400), files: candidate.files, edges: candidate.edges }
   }
+  // Identifiers that are spoken for: removed, retired, accepted and not yet adopted ones.
+  const takenOf = (p, t) => [
+    ...(t.baseline?.tombstones || []),
+    ...Object.keys(t.baseline?.items || {}).filter((k) => /^(?:requirement|criterion):/.test(k)).map((k) => k.slice(k.indexOf(':') + 1)),
+    ...overview(p).requirements.map((r) => r.id),
+  ]
+  // What is in force, as short rows for a model that drafts a proposal. Bounded, never the whole register.
+  const knownOf = (p) => {
+    const rows = []
+    let bytes = 0
+    const all = judge(p).decision.criteria.filter((c) => c.intent !== 'retired')
+    for (const c of all) {
+      const v = inForce(c)
+      const row = { ref: c.ref, text: v.text, ...(v.protected ? { protected: true } : {}), ...(c.accepted ? {} : { draft: true }) }
+      bytes += Buffer.byteLength(JSON.stringify(row))
+      if (bytes > 6000) break
+      rows.push(row)
+    }
+    return { requirements: rows, more: all.length - rows.length }
+  }
   const scopeOf = (c) => c.body.findLast((m) => m.scope)?.scope
   const short = (v, max, msg) => {
     ensure(typeof v === 'string' && v.trim() && v.length <= max, msg)
@@ -308,101 +335,115 @@ export function createEngine({
     if (a.op === 'draft') {
       const raw = rawRegister(p),
         t = trust.load(p)
-      const find = (id) => {
-        const r = raw.requirements.find((x) => x.id === id)
-        ensure(r, 'Tuntematon vaatimus: ' + id)
-        return r
-      }
-      let ref = a.ref
+      let ref
       if (a.ref) {
-        const [rid, cid] = short(a.ref, 80).split('/'),
-          r = find(rid)
-        const own = Array.isArray(r.criteria) && r.criteria.length > 0
-        if (a.retire !== undefined) r.retired = short(a.retire, 500, 'Kirjoita poiston peruste.')
-        else if (own && cid) {
-          const c = r.criteria.find((x) => x.id === cid)
-          ensure(c, 'Tuntematon kriteeri: ' + a.ref)
-          c.text = short(a.text, 2000, 'Kirjoita teksti.')
-        } else {
-          ensure(!cid || cid === 'C-1', 'Tuntematon kriteeri: ' + a.ref)
-          r.text = short(a.text, 2000, 'Kirjoita teksti.')
-        }
-      } else if (a.to) {
-        const r = find(a.to)
-        if (!Array.isArray(r.criteria) || !r.criteria.length) {
-          // The sentence that served as the only criterion becomes C-1 without a change of meaning.
-          const { checks, components, protected: locked } = r
-          r.criteria = [{ id: 'C-1', text: r.text, ...(checks && { checks }), ...(components && { components }), ...(locked && { protected: true }) }]
-          delete r.checks
-          delete r.components
-          delete r.protected
-        }
-        const taken = [
-          ...r.criteria.map((c) => c.id),
-          ...Object.keys(t.baseline?.items || {}).filter((k) => k.startsWith('criterion:' + a.to + '/')).map((k) => k.split('/')[1]),
-        ]
-        const n = Math.max(0, ...taken.map((id) => Number(String(id).slice(2)) || 0)) + 1
-        r.criteria.push({ id: 'C-' + n, text: short(a.text, 2000, 'Kirjoita teksti.') })
-        ref = a.to + '/C-' + n
-      } else {
-        // Identifiers of removed, retired and not yet adopted requirements stay taken.
-        ref = nextId([
-          ...raw.requirements.map((r) => r.id),
-          ...(t.baseline?.tombstones || []),
-          ...Object.keys(t.baseline?.items || {}).filter((k) => k.startsWith('requirement:')).map((k) => k.slice(12)),
-          ...overview(p).requirements.map((r) => r.id),
-        ])
+        short(a.ref, 80)
+        amend(raw, a.retire !== undefined ? { op: 'retire', ref: a.ref, why: short(a.retire, 500, 'Kirjoita poiston peruste.') } : { op: 'change', ref: a.ref, text: short(a.text, 2000, 'Kirjoita teksti.') })
+        ref = a.ref
+      } else if (a.to) ref = amend(raw, { op: 'criterion', to: a.to, text: short(a.text, 2000, 'Kirjoita teksti.') }, takenOf(p, t))
+      else {
         const supersedes = a.supersedes || []
         ensure(Array.isArray(supersedes) && supersedes.length <= 8 && supersedes.every((id) => typeof id === 'string'))
-        raw.requirements.push({
-          id: ref,
-          text: short(a.text, 2000, 'Kirjoita vaatimus yhdellä lauseella.'),
-          ...(a.source ? { source: short(a.source, 300) } : {}),
-          ...(supersedes.length ? { supersedes } : {}),
-        })
+        ref = amend(
+          raw,
+          {
+            op: 'add',
+            text: short(a.text, 2000, 'Kirjoita vaatimus yhdellä lauseella.'),
+            ...(a.source ? { source: short(a.source, 300) } : {}),
+            ...(a.why ? { why: short(a.why, 1000) } : {}),
+            ...(a.kind ? { kind: short(a.kind, 40) } : {}),
+            supersedes,
+          },
+          takenOf(p, t),
+        )
       }
       saveRegister(p, raw)
       return { ref, ...report(p) }
     }
     if (a.op === 'link') {
       const raw = rawRegister(p)
-      const toggle = (list = [], v) => (a.remove ? list.filter((x) => x !== v) : [...new Set([...list, v])])
       if (a.lock !== undefined) {
         if (!a.remove) read(p, a.lock)
-        raw.locked = toggle(raw.locked, short(a.lock, 300))
+        amend(raw, { op: 'lock', file: short(a.lock, 300), remove: a.remove })
         saveRegister(p, raw)
         return report(p)
       }
-      const [rid, cid = 'C-1'] = short(a.ref, 80, 'Anna kriteerin viite, esimerkiksi R-1/C-1.').split('/')
-      const r = raw.requirements.find((x) => x.id === rid)
-      ensure(r, 'Tuntematon vaatimus: ' + rid)
-      const own = Array.isArray(r.criteria) && r.criteria.length > 0
-      const target = own ? r.criteria.find((c) => c.id === cid) : cid === 'C-1' ? r : undefined
-      ensure(target, 'Tuntematon kriteeri: ' + a.ref)
+      // The reference is checked before anything else, also when nothing is linked.
+      let ref = amend(raw, { op: 'link', ref: short(a.ref, 80, 'Anna kriteerin viite, esimerkiksi R-1/C-1.') })
       if (a.check !== undefined) {
-        const ref = short(a.check, 400)
-        if (!a.remove && !ref.startsWith('manual:')) {
+        const name = short(a.check, 400)
+        if (!a.remove && !name.startsWith('manual:')) {
           // A name is only a hint until the test is found in the file. Whether it ran is shown by status.
-          const at = ref.indexOf('#'),
-            file = at < 0 ? ref : ref.slice(0, at)
+          const at = name.indexOf('#'),
+            file = at < 0 ? name : name.slice(0, at)
           const names = cases(read(p, file).text).cases.map((x) => x.name)
           ensure(
-            at > 0 && names.includes(ref.slice(at + 1)),
+            at > 0 && names.includes(name.slice(at + 1)),
             'Testiä ei löydy tiedostosta ' + file + '. Löytyvät testit: ' + (names.slice(0, 12).join(' | ') || '(ei nimettyjä testejä)'),
           )
         }
-        target.checks = toggle(target.checks, ref)
+        ref = amend(raw, { op: 'link', ref, check: name, remove: a.remove })
       }
       if (a.component !== undefined) {
         if (!a.remove) read(p, a.component)
-        target.components = toggle(target.components, short(a.component, 300))
+        ref = amend(raw, { op: 'link', ref, component: short(a.component, 300), remove: a.remove })
       }
-      if (typeof a.protect === 'boolean') {
-        if (a.protect) target.protected = true
-        else delete target.protected
-      }
+      if (typeof a.protect === 'boolean') ref = amend(raw, { op: 'protect', ref, remove: !a.protect })
+      // A known shortfall is recorded with its description. Without one the mark is removed.
+      if (a.debt !== undefined) ref = amend(raw, a.debt ? { op: 'debt', ref, why: short(a.debt, 500) } : { op: 'debt', ref, remove: true })
       saveRegister(p, raw)
-      return { ref: rid + '/' + cid, ...report(p) }
+      return { ref, ...report(p) }
+    }
+    if (a.op === 'propose') {
+      // A structured proposal from a model reply, a file or another tool. Seeing it needs no
+      // permission and changes nothing. Accepting it is one decision about exactly what was shown.
+      const chat = a.index !== undefined ? db.get(p, a.id) : undefined
+      const m = chat?.body[a.index]
+      ensure(a.index === undefined || m?.proposal, 'Viestissä ei ole vaatimusehdotusta.')
+      const edits = a.edits || {}
+      ensure(edits && typeof edits === 'object' && !Array.isArray(edits) && Object.values(edits).every((v) => typeof v === 'string' && v.trim() && v.length <= 2000), 'Muokattu teksti puuttuu tai on liian pitkä.')
+      const read = readProposal(m ? m.proposal : a.proposal)
+      // The person's own wording replaces the proposed one before anything is checked or shown.
+      const proposal = { ...read, items: read.items.map((i) => (Object.hasOwn(edits, i.key) && i.text ? { ...i, text: edits[i.key].trim() } : i)) }
+      const { t, candidate, decision } = judge(p)
+      const raw = rawRegister(p),
+        taken = takenOf(p, t)
+      const review = reviewProposal(proposal, { raw, decision, taken, tests: candidate.tests, files: candidate.files })
+      // A target that already has an unapproved change is settled first. Otherwise this decision would carry that change along unseen.
+      for (const i of review.items)
+        if (['change', 'retire', 'link', 'protect'].includes(i.op) && decision.criteria.some((c) => c.accepted && c.change && (c.ref === i.target || c.requirement === i.target)))
+          i.problems.push('Kohteella on jo hyväksymätön muutos. Käsittele se ensin: /req approve tai palauta rekisteri.')
+      const usable = review.items.filter((i) => !i.problems.length).map((i) => i.key)
+      review.defaults = review.defaults.filter((k) => usable.includes(k))
+      const keys = a.select === undefined ? review.defaults : a.select === 'all' ? usable : a.select
+      ensure(Array.isArray(keys) && keys.length <= 40 && keys.every((k) => typeof k === 'string'), 'Valinta on luettelo avaimia tai "all".')
+      const bad = keys.filter((k) => !usable.includes(k))
+      ensure(!bad.length, 'Kohtaa ei voi hyväksyä: ' + bad.join(', '))
+      const token = proposalToken(proposal, keys, {}, [candidate.content, t.rev || 0])
+      const seen = { ...review, selected: keys, token, trust: decision.trust, lines: proposalLines(review, keys) }
+      if (a.confirm === undefined) return seen
+      ensure(edit && trust, 'Hyväksyntä vaatii valinnan --edit.')
+      ensure(keys.length, 'Valitse vähintään yksi kohta.')
+      ensure(a.confirm === token, 'Ehdotus tai projekti muuttui. Katso se uudelleen.')
+      const pending = new Set(decision.findings.filter((f) => f.key).map((f) => [f.key, f.from, f.to].join('|')))
+      const { raw: next, made } = applyProposal(raw, proposal, keys, {}, taken)
+      saveRegister(p, next)
+      const after = judge(p)
+      let approved = 0
+      if (after.t.baseline) {
+        // Exactly the differences these entries made. What was waiting before stays waiting.
+        const reason = a.reason ? short(a.reason, 500) : ('Hyväksytty ehdotuksesta' + (proposal.request ? ': ' + proposal.request : '')).slice(0, 500)
+        const mine = after.decision.findings.filter((f) => f.key && !pending.has([f.key, f.from, f.to].join('|')))
+        for (const f of mine) after.t.approvals.push({ key: f.key, from: f.from, to: f.to, reason })
+        approved = mine.length
+        advance(after.t, after.candidate)
+        trust.save(p, after.t)
+      }
+      if (m) {
+        m.taken = [...(m.taken || []), ...made]
+        db.save(chat)
+      }
+      return { made, approved, ...report(p) }
     }
     if (a.op === 'approve') {
       // Two steps: see the exact differences, then confirm that same set with a reason.
@@ -739,7 +780,8 @@ export function createEngine({
       }
     } else if (a.op === 'preview' || a.op === 'send') {
       ensure(models.includes(a.model) && !c.archived)
-      const work = workFor(p, c, a)
+      // A drafting request carries what is in force, computed here and never taken from the caller.
+      const work = workFor(p, c, a.mode === 'req' ? { ...a, known: knownOf(p) } : { ...a, known: undefined })
       if (a.op === 'preview')
         return {
           ...work,
@@ -813,8 +855,20 @@ export function createEngine({
                 problem = e instanceof SyntaxError ? 'Muutoksen JSON ei kelpaa.' : e.message
               }
             }
+            let drafted
+            if (work.mode === 'req') {
+              // The reply is a proposal and nothing more. It is checked again when it is shown and when it is accepted.
+              try {
+                drafted = findProposal(text)
+                readProposal(drafted)
+              } catch (e) {
+                drafted = undefined
+                problem = e instanceof SyntaxError ? 'Ehdotuksen JSON ei kelpaa.' : e.message
+              }
+            }
             message = {
               role: 'assistant',
+              proposal: drafted,
               text,
               at: Date.now(),
               model: work.model,

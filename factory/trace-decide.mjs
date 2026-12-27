@@ -21,9 +21,13 @@ export function items(state, also = []) {
   }
   for (const r of reg.requirements) {
     out['requirement:' + r.id] = {
-      digest: digest([r.text, r.source, r.supersedes, r.retired, r.refs]),
+      // Fields added later join the digest only when used, so an earlier baseline stays equal.
+      digest: digest([r.text, r.source, r.supersedes, r.retired, r.refs, ...(r.why || r.kind || r.depends.length ? [r.why, r.kind, r.depends] : [])]),
       text: r.text,
       source: r.source,
+      why: r.why,
+      kind: r.kind,
+      depends: r.depends,
       supersedes: r.supersedes,
       refs: r.refs,
       retired: r.retired,
@@ -42,9 +46,10 @@ export function items(state, also = []) {
         }
       }
       out['criterion:' + c.ref] = {
-        digest: digest([c.text, c.protected, c.checks.map((x) => x.ref), c.components]),
+        digest: digest([c.text, c.protected, c.checks.map((x) => x.ref), c.components, ...(c.debt ? [c.debt] : [])]),
         text: c.text,
         protected: c.protected,
+        debt: c.debt,
         checks: c.checks.map((x) => x.ref),
         components: c.components,
         guards: [...new Set(guards)].sort(cmp),
@@ -192,6 +197,7 @@ export function decide(input) {
       digest: v.digest,
       ...(accepted ? { version: v.version || 1 } : {}),
       protected: Boolean(v.protected),
+      ...(v.debt ? { debt: v.debt } : {}),
       checks,
       components: v.components,
       verification: retired ? 'retired' : !checks.length ? 'unlinked' : worst.find((s) => checks.some((k) => k.state === s)),
@@ -205,7 +211,7 @@ export function decide(input) {
       b = base?.[key],
       c = known.has(id) ? cand[key] : undefined
     // A field that an older baseline did not record is unknown, not empty.
-    const view = (x, accepted) => ({ text: x.text, source: x.source ?? null, supersedes: x.supersedes ?? null, refs: x.refs ?? null, retired: x.retired || '', digest: x.digest, ...(accepted ? { version: x.version || 1 } : {}) })
+    const view = (x, accepted) => ({ text: x.text, source: x.source ?? null, why: x.why || '', kind: x.kind || '', depends: x.depends || [], supersedes: x.supersedes ?? null, refs: x.refs ?? null, retired: x.retired || '', digest: x.digest, ...(accepted ? { version: x.version || 1 } : {}) })
     const change = !b || b.retired ? null : !c ? 'remove' : b.digest === c.digest ? null : c.retired ? 'retire' : 'edit'
     requirements.push({
       id,
@@ -222,6 +228,7 @@ export function decide(input) {
     for (const id of r.supersedes)
       if (!known.has(id) && !tomb.has(id))
         say('block', 'BROKEN-REF', r.id, 'Korvattavaa vaatimusta ei löydy: ' + id, 'Korjaa viite.')
+    for (const id of r.depends) if (!known.has(id)) say('block', 'BROKEN-REF', r.id, 'Vaatimusta, josta tämä riippuu, ei löydy: ' + id, 'Korjaa viite.')
   }
   const declared = new Map(reg.requirements.flatMap((r) => r.criteria.map((c) => [c.ref, { r, c }])))
   const criteria = []
@@ -232,7 +239,7 @@ export function decide(input) {
       { r, c } = declared.get(ref) || {}
     const breq = base?.['requirement:' + rid],
       creq = r && cand['requirement:' + rid]
-    const mine = c && { text: c.text, digest: cand[key].digest, protected: c.protected, checks: c.checks.map((k) => k.ref), components: c.components }
+    const mine = c && { text: c.text, digest: cand[key].digest, protected: c.protected, debt: c.debt, checks: c.checks.map((k) => k.ref), components: c.components }
     // Retirement is in force only once the baseline says so. Until then it is a proposal.
     const retired = was ? Boolean(breq?.retired) : Boolean(r.retired)
     const change = !was || retired ? null : !c ? 'remove' : was.digest !== mine.digest ? 'edit' : r.retired && breq && breq.digest !== creq.digest ? 'retire' : null
@@ -271,8 +278,11 @@ export function decide(input) {
     if (retired || (scope && !scope.includes(ref))) continue
     // Only accepted behaviour can block, and it is judged by its own accepted checks.
     // A draft is shown but does not stop unrelated work.
-    const level = was ? 'block' : 'warn'
+    // A shortfall that was accepted as known does not stop other work. It is still said every time.
+    const level = was && !force.debt ? 'block' : 'warn'
     const state = force.verification
+    if (force.debt && was)
+      say('warn', state === 'passed' ? 'DEBT-CLEARED' : 'KNOWN-DEBT', ref, state === 'passed' ? 'Tunnetuksi kirjattu puute näyttää korjatulta: ' + force.debt : 'Tunnettu puute: ' + force.debt, state === 'passed' ? '/req debt ' + ref + ' (ilman tekstiä poistaa merkinnän)' : 'Korjaa puute, kun se on vuorossa.')
     const first = force.checks.find((k) => k.state === state)
     const why = {
       unlinked: ['NO-CHECK', 'Kriteerillä ei ole testiä eikä käsin tehtävää tarkistusta.', '/req link ' + ref + ' TIEDOSTO#TESTI'],

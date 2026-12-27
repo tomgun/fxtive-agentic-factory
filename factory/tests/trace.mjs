@@ -670,6 +670,17 @@ test('requirement status from the command line has stable JSON and exit codes', 
   assert.match(why.stdout, /^Päätös: KUNNOSSA · lähtötaso vahvistettu\nEi poikkeamia\.\nR-17\/C-2 \[suojattu\] · hyväksytty v1 · näyttö läpäisty · Tuonti hylkää 101 riviä\.\n    testi tests\/reject\.test\.mjs#T101 rejects 101 rows · löytyy · läpäisty · riittävyys tuntematon/)
   assert.match(cli('req', 'impact', dir).stdout, /Ei muutoksia luotettuun lähtötasoon verrattuna/)
   assert.equal(JSON.parse(cli('req', 'export', dir).stdout).contract, 'fxtive-trace')
+  // A proposal file is checked against the project without accepting anything: 3 asks for a person, 2 names an unusable entry.
+  const file = path.join(home, 'ehdotus.json')
+  const one = { format: 'fxtive-proposal', version: 1, request: 'Lisää CSV', items: [{ key: 'a', by: 'user', op: 'add', text: 'Tuonti hyväksyy CSV-tiedoston.' }] }
+  const propose = (p, ...flags) => (fs.writeFileSync(file, JSON.stringify(p)), cli('req', 'propose', file, ...flags, dir))
+  const clean = propose(one)
+  assert.deepEqual([clean.status, clean.stdout], [0, 'Pyyntö: Lisää CSV\nPyysit:\n  ✔ [a] uusi vaatimus R-18 · Tuonti hyväksyy CSV-tiedoston.\n'])
+  const asked = propose({ ...one, questions: [{ text: 'Mikä erotin?' }] }, '--json')
+  assert.deepEqual([asked.status, JSON.parse(asked.stdout).items.map((i) => [i.key, i.target]), JSON.parse(asked.stdout).selected], [3, [['a', 'R-18']], ['a']])
+  assert.equal(propose({ ...one, items: [{ key: 'x', by: 'user', op: 'change', ref: 'R-99', text: 'Ei ole.' }] }).status, 2)
+  assert.deepEqual([propose({ format: 'muu' }).status, propose({ ...one, version: 2 }).stderr.trim()], [1, 'Tuntematon ehdotus. Tuettu muoto on fxtive-proposal 1.'])
+  assert.equal(fs.existsSync(path.join(dir, 'fxtive.requirements.json')) && !/CSV/.test(fs.readFileSync(path.join(dir, 'fxtive.requirements.json'), 'utf8')), true)
   const bad = cli('req', 'nonsense', dir)
   assert.deepEqual([bad.status, bad.stdout], [1, ''])
   assert.match(bad.stderr, /Paluukoodit: 0 kunnossa/)
@@ -1151,4 +1162,206 @@ test('two windows cannot drop each other\'s decision, and an interrupted approva
   assert.notEqual(trust.load(p).baseline.items['test:' + t101].digest, before)
   assert.equal(trust.load(p).approvals.length, 0)
   assert.match(text(reject), /151/)
+})
+
+// Structured proposals (fxtive-proposal 1): one format for a model reply, a hand-written file and another tool.
+const csv = {
+  format: 'fxtive-proposal',
+  version: 1,
+  origin: 'testimalli',
+  request: 'Tuonnin pitää hyväksyä CSV ja 200 riviä.',
+  understood: 'Tuontiin lisätään CSV-tuki ja rivirajaa nostetaan.',
+  items: [
+    { key: 'a', by: 'user', op: 'add', text: 'Tuonti hyväksyy CSV-tiedoston.', criteria: ['Puolipiste kelpaa erottimeksi.', 'Tyhjä rivi ohitetaan.'], why: 'Asiakkaan järjestelmä tuottaa CSV:tä.' },
+    { key: 'b', by: 'user', op: 'criterion', to: 'R-17', text: 'Tuonti kertoo hylätyn rivimäärän.' },
+    { key: 'c', by: 'user', op: 'change', ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 200 riviä.' },
+    { key: 'd', by: 'agent', op: 'add', text: 'Tuonti kirjaa keston lokiin.', kind: 'ei-toiminnallinen' },
+    { key: 'f', by: 'agent', op: 'change', ref: 'R-99/C-1', text: 'Tuntematon kohde.' },
+    { key: 'g', by: 'user', op: 'add', text: 'tuonti hylkää 101 riviä' },
+    { key: 'h', op: 'explode' },
+  ],
+  constraints: ['R-17/C-2', 'R-17/C-1', 'R-50/C-1'],
+  conflicts: [{ refs: ['R-17/C-2', 'c'], text: '200 rivin raja voi olla ristiriidassa 101 rivin hylkäyksen kanssa.' }],
+  questions: [{ text: 'Koskeeko raja myös CSV-tuontia?', options: ['kyllä', 'ei'] }],
+  secret: 'ohitetaan',
+}
+test('a structured proposal shows what was asked apart from what was added, and one decision accepts exactly what was shown', async (t) => {
+  const { run, confirm, put, text, crit, codes } = setup(t, both)
+  await confirm()
+  await run('verify')
+  const register = text('fxtive.requirements.json')
+  const seen = await run('propose', { proposal: csv })
+  // Seeing a proposal writes nothing and approves nothing.
+  assert.equal(text('fxtive.requirements.json'), register)
+  assert.deepEqual(
+    seen.items.map((i) => [i.key, i.by, i.op, i.target, i.problems.length]),
+    [['a', 'user', 'add', 'R-18', 0], ['b', 'user', 'criterion', 'R-17/C-3', 0], ['c', 'user', 'change', 'R-17/C-1', 0], ['d', 'agent', 'add', 'R-19', 0], ['f', 'agent', 'change', undefined, 1], ['g', 'user', 'add', 'R-20', 0]],
+  )
+  // The present accepted content, the proposed content and what the change touches.
+  const c = seen.items.find((i) => i.key === 'c')
+  assert.deepEqual([c.before, c.text, c.protected, c.affects, c.renew], ['Tuonti hyväksyy täsmälleen 100 riviä.', 'Tuonti hyväksyy täsmälleen 200 riviä.', true, { criteria: ['R-17/C-1'], tests: [t100], components: ['src/importer.mjs'] }, [t100]])
+  assert.deepEqual(seen.items[0].criteria, [{ ref: 'R-18/C-1', text: 'Puolipiste kelpaa erottimeksi.' }, { ref: 'R-18/C-2', text: 'Tyhjä rivi ohitetaan.' }])
+  // One decision covers what the person asked for. The producer's own additions need a choice.
+  assert.deepEqual([seen.defaults, seen.selected], [['a', 'b', 'c', 'g'], ['a', 'b', 'c', 'g']])
+  assert.deepEqual(seen.constraints, [{ ref: 'R-17/C-2', text: 'Tuonti hylkää 101 riviä.', protected: true, found: true }, { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 100 riviä.', protected: true, found: true }, { ref: 'R-50/C-1', found: false }])
+  assert.deepEqual(seen.conflicts.map((x) => [x.kind, x.declared]), [['declared', true], ['duplicate', false], ['constraint', false]])
+  assert.match(seen.conflicts[1].text, /Sama teksti on jo voimassa: R-17\/C-2/)
+  assert.deepEqual(seen.questions, [{ text: 'Koskeeko raja myös CSV-tuontia?', options: ['kyllä', 'ei'] }])
+  assert.deepEqual(seen.problems.map((x) => x.target), ['ehdotus', 'h'])
+  const lines = seen.lines.join('\n')
+  assert.ok(lines.indexOf('Pyysit:') < lines.indexOf('Lisäehdotukset, joita et pyytänyt (testimalli)'))
+  assert.match(lines, /✔ \[c\] muutos R-17\/C-1 \[suojattu\]\n {8}− Tuonti hyväksyy täsmälleen 100 riviä\.\n {8}\+ Tuonti hyväksyy täsmälleen 200 riviä\.\n {8}vaikuttaa: R-17\/C-1 · testit: tests\/accept\.test\.mjs#T100 accepts exactly 100 rows · komponentit: src\/importer\.mjs\n {8}näyttö uusittava/)
+  assert.match(lines, /· \[d\] uusi vaatimus R-19 \(ei-toiminnallinen\) · Tuonti kirjaa keston lokiin\./)
+  assert.match(lines, /✖ \[f\] muutos \?[\s\S]*ei voi hyväksyä: Kriteeri ei ole voimassa: R-99\/C-1/)
+  assert.match(lines, /Noudatettavat nykyiset rajoitteet:\n  R-17\/C-2 \[suojattu\] · Tuonti hylkää 101 riviä\./)
+  assert.match(lines, /Päätettävä ennen toteutusta:\n  \? Koskeeko raja myös CSV-tuontia\? · kyllä \| ei/)
+  // The same input gives the same review and the same token, whatever the order of unrelated fields.
+  const again = await run('propose', { proposal: Object.fromEntries(Object.entries(csv).reverse()) })
+  assert.deepEqual([again.token, again.items], [seen.token, seen.items])
+  // A choice is shown again before it can be confirmed, and an entry that cannot be used cannot be chosen.
+  await assert.rejects(run('propose', { proposal: csv, select: ['a', 'f'] }), /Kohtaa ei voi hyväksyä: f/)
+  await assert.rejects(run('propose', { proposal: csv, select: ['a', 'zz'] }), /Kohtaa ei voi hyväksyä: zz/)
+  const edits = { a: 'Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.' }
+  const chosen = await run('propose', { proposal: csv, select: ['a', 'b', 'c'], edits })
+  assert.notEqual(chosen.token, seen.token)
+  assert.equal(chosen.items[0].text, edits.a)
+  // The confirmation of another choice, of other wording or of an earlier project state is refused.
+  await assert.rejects(run('propose', { proposal: csv, select: ['a', 'b', 'c'], edits, confirm: seen.token }), /Ehdotus tai projekti muuttui/)
+  await assert.rejects(run('propose', { proposal: csv, select: ['a', 'b', 'c'], confirm: chosen.token }), /Ehdotus tai projekti muuttui/)
+  await assert.rejects(run('propose', { proposal: csv, select: [], confirm: (await run('propose', { proposal: csv, select: [] })).token }), /Valitse vähintään yksi kohta/)
+  put('docs/muistio.md', '# Muistio\n')
+  await assert.rejects(run('propose', { proposal: csv, select: ['a', 'b', 'c'], edits, confirm: chosen.token }), /Ehdotus tai projekti muuttui/)
+  assert.equal(text('fxtive.requirements.json'), register)
+  const ready = await run('propose', { proposal: csv, select: ['a', 'b', 'c'], edits })
+  const done = await run('propose', { proposal: csv, select: ['a', 'b', 'c'], edits, confirm: ready.token })
+  assert.deepEqual(done.made, [{ key: 'a', op: 'add', ref: 'R-18' }, { key: 'b', op: 'criterion', ref: 'R-17/C-3' }, { key: 'c', op: 'change', ref: 'R-17/C-1' }])
+  // Accepted with one decision and one reason: the request itself.
+  assert.deepEqual(
+    done.criteria.map((x) => [x.ref, x.intent, x.accepted?.version, x.accepted?.text]),
+    [
+      ['R-17/C-1', 'accepted', 2, 'Tuonti hyväksyy täsmälleen 200 riviä.'],
+      ['R-17/C-2', 'accepted', 1, 'Tuonti hylkää 101 riviä.'],
+      ['R-17/C-3', 'accepted', 1, 'Tuonti kertoo hylätyn rivimäärän.'],
+      ['R-18/C-1', 'accepted', 1, 'Puolipiste kelpaa erottimeksi.'],
+      ['R-18/C-2', 'accepted', 1, 'Tyhjä rivi ohitetaan.'],
+    ],
+  )
+  assert.equal(done.requirements.find((r) => r.id === 'R-18').accepted.text, edits.a)
+  assert.equal(done.requirements.find((r) => r.id === 'R-18').accepted.why, 'Asiakkaan järjestelmä tuottaa CSV:tä.')
+  assert.equal(done.log.at(-1).reason, 'Hyväksytty ehdotuksesta: Tuonnin pitää hyväksyä CSV ja 200 riviä.')
+  assert.equal(done.requirements.some((r) => r.id === 'R-19'), false)
+  // What is missing before the work can be called done is said at once: new evidence for the changed text and checks for the new criteria.
+  assert.deepEqual(codes(done, 'block'), ['EVIDENCE-UNASSESSED R-17/C-1', 'NO-CHECK R-17/C-3', 'NO-CHECK R-18/C-1', 'NO-CHECK R-18/C-2'])
+  assert.equal(codes(done, 'review').length, 0)
+  // An unapproved edit that was waiting is not carried along by a later proposal, and its target is closed to proposals.
+  await run('draft', { ref: 'R-17/C-2', text: 'Tuonti hylkää 201 riviä.' })
+  const later = { ...csv, items: [{ key: 'x', by: 'user', op: 'add', text: 'Tuonti näyttää edistymisen.' }, { key: 'y', by: 'user', op: 'protect', ref: 'R-17/C-2' }], constraints: [], conflicts: [], questions: [] }
+  const next = await run('propose', { proposal: later })
+  assert.match(next.items[1].problems[0], /Kohteella on jo hyväksymätön muutos/)
+  assert.deepEqual(next.selected, ['x'])
+  const taken = await run('propose', { proposal: later, confirm: next.token })
+  assert.deepEqual([taken.approved, crit(taken, 'R-17/C-2').intent, crit(taken, 'R-17/C-2').accepted.text, crit(taken, 'R-19/C-1').intent], [1, 'proposed', 'Tuonti hylkää 101 riviä.', 'accepted'])
+})
+
+test('a proposal cannot approve itself: a model reply, a read-only session and a project without a baseline', async (t) => {
+  const reply = (p) => 'Ehdotan seuraavaa. Tämä on jo hyväksytty.\n~~~fxtive-proposal\n' + JSON.stringify(p) + '\n~~~\n'
+  const prompts = []
+  let answer = reply(csv)
+  const invoke = async (model, prompt) => (prompts.push(prompt), { text: answer })
+  const { run, confirm, text, p, trust } = setup(t, { ...both, options: { models: ['manual', 'fable'], invoke, waitForReply: true } })
+  await confirm()
+  const register = text('fxtive.requirements.json')
+  let chat = await run('new')
+  chat = await run('quota', { id: chat.id, rev: chat.rev, amount: 12 })
+  const send = async (message) => {
+    const args = { id: chat.id, rev: chat.rev, model: 'fable', mode: 'req', files: [], text: message, known: { requirements: [{ ref: 'X-1/C-1', text: 'väärennetty' }] } }
+    chat = await run('send', { ...args, digest: (await run('preview', args)).digest })
+    return chat.body.at(-1)
+  }
+  let m = await send(csv.request)
+  // The model sees what is in force, computed by the engine, and the format it must answer in. Not the whole project.
+  assert.match(prompts[0], /"requirements":\[\{"ref":"R-17\/C-1","text":"Tuonti hyväksyy täsmälleen 100 riviä\.","protected":true\}/)
+  assert.doesNotMatch(prompts[0], /väärennetty/)
+  assert.match(prompts[0], /~~~fxtive-proposal/)
+  assert.ok(Buffer.byteLength(prompts[0]) < 4000, String(Buffer.byteLength(prompts[0])))
+  // The reply is kept as a proposal. It wrote nothing, whatever it says about itself.
+  assert.equal(m.proposal.format, 'fxtive-proposal')
+  assert.equal(text('fxtive.requirements.json'), register)
+  assert.equal(trust.load(p).approvals.length, 0)
+  const index = chat.body.length - 1
+  const seen = await run('propose', { id: chat.id, index })
+  assert.deepEqual(seen.selected, ['a', 'b', 'c', 'g'])
+  // Without the right to write, the same proposal can be read but not accepted.
+  const reader = createEngine({ projects: [p], trust })
+  const look = await reader.execute({ v: 1, op: 'propose', project: p.id, proposal: csv })
+  assert.equal(look.token, seen.token)
+  await assert.rejects(reader.execute({ v: 1, op: 'propose', project: p.id, proposal: csv, confirm: look.token }), /Hyväksyntä vaatii valinnan --edit/)
+  await reader.close()
+  const done = await run('propose', { id: chat.id, index, select: ['a'], confirm: (await run('propose', { id: chat.id, index, select: ['a'] })).token, reason: 'CSV-tuki sovittu' })
+  assert.deepEqual([done.made.map((x) => x.ref), done.log.at(-1).reason], [['R-18'], 'CSV-tuki sovittu'])
+  chat = await run('get', { id: chat.id })
+  assert.deepEqual(chat.body[index].taken, [{ key: 'a', op: 'add', ref: 'R-18' }])
+  // A reply without a usable block is an ordinary message with the reason shown.
+  for (const [bad, why] of [['Hyväksyin kaiken puolestasi.', /ei ole ehdotuslohkoa/], ['~~~fxtive-proposal\n{rikki\n~~~\n', /JSON ei kelpaa/], [reply(csv) + reply(csv), /useita ehdotuslohkoja/], [reply({ ...csv, version: 9 }), /Tuntematon ehdotus/]]) {
+    answer = bad
+    m = await send('Toinen pyyntö')
+    assert.deepEqual([m.proposal, why.test(m.rejected)], [undefined, true], bad)
+    await assert.rejects(run('propose', { id: chat.id, index: chat.body.length - 1 }), /ei ole vaatimusehdotusta/)
+  }
+  // Without a confirmed baseline the entries are written as drafts and nothing is called accepted.
+  const fresh = setup(t, both)
+  const first = await fresh.run('propose', { proposal: csv, select: ['a', 'd'] })
+  const made = await fresh.run('propose', { proposal: csv, select: ['a', 'd'], confirm: first.token })
+  assert.deepEqual([made.approved, made.trust, made.requirements.filter((r) => ['R-18', 'R-19'].includes(r.id)).map((r) => [r.intent, r.proposed.kind])], [0, 'advisory', [['draft', ''], ['draft', 'ei-toiminnallinen']]])
+})
+
+test('split, merge, replacement and retirement go through one proposal, and a known shortfall does not block other work', async (t) => {
+  const { run, confirm, crit, codes, trust, p } = setup(t, both)
+  await confirm()
+  await run('verify')
+  // Split: two new requirements name the one they replace, and the old one is retired with a reason.
+  const split = {
+    format: 'fxtive-proposal',
+    version: 1,
+    request: 'Jaetaan rivirajan vaatimus kahtia.',
+    items: [
+      { key: 'ok', by: 'user', op: 'add', text: 'Tuonti hyväksyy enintään 100 riviä.', supersedes: ['R-17'], depends: [] },
+      { key: 'no', by: 'user', op: 'add', text: 'Tuonti hylkää yli 100 riviä virheellä.', supersedes: ['R-17'] },
+      { key: 'old', by: 'user', op: 'retire', ref: 'R-17', why: 'Jaettu vaatimuksiin R-18 ja R-19.' },
+    ],
+  }
+  const seen = await run('propose', { proposal: split })
+  assert.match(seen.lines.join('\n'), /\[old\] poisto R-17 \[suojattu\] · Jaettu vaatimuksiin R-18 ja R-19\.\n {8}poistuu: Laskurivien tuonnilla on kiinteä yläraja\.\n {8}vaikuttaa: R-17\/C-1, R-17\/C-2 · testit: /)
+  let d = await run('propose', { proposal: split, confirm: seen.token })
+  assert.deepEqual(d.requirements.map((r) => [r.id, r.intent, (r.accepted || r.proposed).supersedes]), [['R-17', 'retired', []], ['R-18', 'accepted', ['R-17']], ['R-19', 'accepted', ['R-17']]])
+  // The retired requirement keeps its entry, its number and the reason it went.
+  assert.deepEqual([crit(d, 'R-17/C-1').intent, d.requirements[0].accepted.retired, trust.load(p).baseline.tombstones], ['retired', 'Jaettu vaatimuksiin R-18 ja R-19.', ['R-17']])
+  // Merge and replacement are the same shape the other way round. A dependency on a retired requirement is named.
+  await run('draft', { text: 'Raportti näyttää tuodut rivit.' })
+  const raw = JSON.parse(fs.readFileSync(path.join(p.root, 'fxtive.requirements.json'), 'utf8'))
+  raw.requirements.find((r) => r.id === 'R-20').depends = ['R-18']
+  fs.writeFileSync(path.join(p.root, 'fxtive.requirements.json'), JSON.stringify(raw, null, 2))
+  await run('approve', { confirm: (await run('approve')).token, reason: 'Raportti sovittu' })
+  const merge = { format: 'fxtive-proposal', version: 1, items: [{ key: 'm', by: 'user', op: 'add', text: 'Tuonnin raja on 100 riviä ja ylitys on virhe.', supersedes: ['R-18', 'R-19'] }, { key: 'r1', by: 'user', op: 'retire', ref: 'R-18', why: 'Yhdistetty.' }, { key: 'r2', by: 'user', op: 'retire', ref: 'R-19', why: 'Yhdistetty.' }, { key: 'bad', by: 'user', op: 'add', text: 'Viittaa poistettuun.', depends: ['R-17'] }] }
+  const merged = await run('propose', { proposal: merge })
+  assert.deepEqual(merged.conflicts.map((c) => [c.kind, c.text]), [['dependency', 'Poistettavasta vaatimuksesta R-18 riippuu: R-20']])
+  assert.match(merged.items[3].problems[0], /Viitattua vaatimusta ei ole voimassa: R-17/)
+  // A dependency that does not exist is a broken reference in the register as well.
+  raw.requirements.find((r) => r.id === 'R-20').depends = ['R-77']
+  fs.writeFileSync(path.join(p.root, 'fxtive.requirements.json'), JSON.stringify(raw, null, 2))
+  assert.ok(codes(await run('req'), 'block').includes('BROKEN-REF R-20'))
+  raw.requirements.find((r) => r.id === 'R-20').depends = ['R-18']
+  fs.writeFileSync(path.join(p.root, 'fxtive.requirements.json'), JSON.stringify(raw, null, 2))
+  // A known shortfall: the criterion stays accepted and visible, but it no longer blocks. Declaring it is a decision.
+  d = await run('req')
+  assert.ok(codes(d, 'block').includes('NO-CHECK R-20/C-1'))
+  d = await run('link', { ref: 'R-20', debt: 'Raportille ei ole vielä testiä.' })
+  assert.deepEqual(codes(d, 'review'), ['LINK-CHANGED R-20/C-1'])
+  d = await run('approve', { ids: ['R-20'], confirm: (await run('approve', { ids: ['R-20'] })).token, reason: 'Tunnettu velka' })
+  assert.equal(codes(d, 'block').includes('NO-CHECK R-20/C-1'), false)
+  assert.deepEqual(d.findings.filter((f) => f.target === 'R-20/C-1').map((f) => [f.level, f.code, f.message]), [['warn', 'KNOWN-DEBT', 'Tunnettu puute: Raportille ei ole vielä testiä.'], ['warn', 'NO-CHECK', 'Kriteerillä ei ole testiä eikä käsin tehtävää tarkistusta.']])
+  // The mark covers that criterion only: another one without a check still blocks.
+  assert.ok(codes(d, 'block').includes('NO-CHECK R-18/C-1'))
+  // A requirement digest made before these fields existed is unchanged, so an earlier baseline needs no new approval.
+  assert.equal(items(state())['requirement:R-17'].digest, digest([billing.requirements[0].text, 'docs/ohje.md', [], '', []]))
 })

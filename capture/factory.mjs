@@ -186,8 +186,100 @@ try {
   await button('Kirjaa luonnos')
   await q('#body').getByText('R-1/C-1 · luonnos · näyttö ei tarkistusta · Tyyli pysyy luettavana.').waitFor()
   assert.match(readFileSync(join(other, 'fxtive.requirements.json'), 'utf8'), /"id": "R-1",\n\s+"text": "Tyyli pysyy luettavana\."/)
+  // A confirmed baseline, then a pasted proposal. The dialog is drawn again from the engine for every
+  // choice and every rewording, and the button accepts exactly the drawn proposal.
+  const regFile = join(other, 'fxtive.requirements.json')
+  const accepted = () => {
+    const dirTrust = join(home, '.fxtive', 'trust')
+    for (const name of readdirSync(dirTrust).filter((n) => n.endsWith('.json'))) {
+      const t = JSON.parse(readFileSync(join(dirTrust, name), 'utf8'))
+      if (t.baseline?.items?.['requirement:R-1']) return t.baseline.items
+    }
+  }
+  const notice = (text) => page.waitForFunction((want) => document.querySelector('#notice')?.textContent.includes(want), text)
+  await button('Vahvista lähtötaso')
+  await button('Vahvista')
+  await page.getByText('lähtötaso vahvistettu').first().waitFor()
+  assert.equal(accepted()['requirement:R-1'].text, 'Tyyli pysyy luettavana.')
+  await button('Tuo ehdotus')
+  await q('#proposal').fill(
+    JSON.stringify({
+      format: 'fxtive-proposal',
+      version: 1,
+      origin: 'selainkoe',
+      request: 'Lisää tumma tila',
+      understood: 'Sivulle lisätään tumma teema.',
+      items: [
+        { key: 'a', by: 'user', op: 'add', text: 'Sivulla on tumma tila.' },
+        { key: 'b', by: 'agent', op: 'add', text: 'Valittu teema muistetaan.' },
+        { key: 'c', by: 'user', op: 'change', ref: 'R-1', text: 'Tyyli pysyy luettavana myös tummana.' },
+      ],
+      questions: [{ text: 'Seuraako teema käyttöjärjestelmää?', options: ['kyllä', 'ei'] }],
+    }),
+  )
+  await button('Tarkista')
+  await page.getByText('Lisäehdotukset, joita et pyytänyt (selainkoe)').waitFor()
+  await page.getByText('− Tyyli pysyy luettavana.').waitFor()
+  await page.getByText('Seuraako teema käyttöjärjestelmää? · kyllä | ei').waitFor()
+  const boxes = () => q('#body input[type=checkbox]').evaluateAll((xs) => xs.map((x) => [x.dataset.key, x.checked]))
+  assert.deepEqual(await boxes(), [['a', true], ['c', true], ['b', false]])
+  await q('#body input[data-edit="a"]').fill('Sivulla on tumma tila, jonka käyttäjä valitsee.')
+  await q('#body input[data-edit="a"]').blur()
+  await page.waitForFunction(() => document.querySelector('#body input[data-edit="a"]')?.value.includes('käyttäjä valitsee') && document.activeElement?.dataset.edit !== 'a')
+  // The project changes after the proposal was drawn: the confirmation is refused and nothing is written.
+  const before = readFileSync(regFile, 'utf8')
+  appendFileSync(join(other, 'style.css'), '\n/* muutos dialogin aikana */\n')
+  await button('Hyväksy valitut (2)')
+  await notice('Ehdotus tai projekti muuttui')
+  assert.equal(readFileSync(regFile, 'utf8'), before)
+  // A changed choice draws the proposal again. Then the drawn proposal is accepted as it stands.
+  await q('#body input[data-key="b"]').check()
+  await page.getByRole('button', { name: 'Hyväksy valitut (3)', exact: true }).waitFor()
+  await q('#body input[data-key="b"]').uncheck()
+  await page.getByRole('button', { name: 'Hyväksy valitut (2)', exact: true }).waitFor()
+  assert.equal(await q('#body input[data-edit="a"]').inputValue(), 'Sivulla on tumma tila, jonka käyttäjä valitsee.')
+  await button('Hyväksy valitut (2)')
+  await q('#modal').waitFor({ state: 'hidden' })
+  assert.deepEqual(
+    JSON.parse(readFileSync(regFile, 'utf8')).requirements.map((r) => r.text),
+    ['Tyyli pysyy luettavana myös tummana.', 'Sivulla on tumma tila, jonka käyttäjä valitsee.'],
+  )
+  assert.deepEqual([accepted()['requirement:R-1'].text, accepted()['requirement:R-2'].text], ['Tyyli pysyy luettavana myös tummana.', 'Sivulla on tumma tila, jonka käyttäjä valitsee.'])
+  // The approval dialog approves the change it shows and no other. A dialog that is closed approves nothing.
+  const rewrite = (text) => {
+    const r = JSON.parse(readFileSync(regFile, 'utf8'))
+    r.requirements[0].text = text
+    writeFileSync(regFile, JSON.stringify(r, null, 2) + '\n')
+  }
+  rewrite('Tyyli pysyy luettavana kaikissa teemoissa.')
+  await q('#toast').waitFor({ state: 'hidden' })
+  await click('#overview')
+  await button('Hyväksy muutokset')
+  await page.getByText('+ Tyyli pysyy luettavana kaikissa teemoissa.').first().waitFor()
   await click('#close')
-  await page.getByText('Vaatimukset · TARKASTETTAVA').waitFor()
+  assert.equal(accepted()['requirement:R-1'].text, 'Tyyli pysyy luettavana myös tummana.')
+  await click('#overview')
+  await button('Hyväksy muutokset')
+  await page.getByText('+ Tyyli pysyy luettavana kaikissa teemoissa.').first().waitFor()
+  rewrite('Tyyli saa olla lukukelvoton.')
+  await q('#reason').fill('Teemat sovittu')
+  await button('Hyväksy')
+  await notice('Hyväksyttävä muutos vaihtui')
+  assert.equal(accepted()['requirement:R-1'].text, 'Tyyli pysyy luettavana myös tummana.')
+  await click('#close')
+  await click('#overview')
+  await button('Hyväksy muutokset')
+  await page.getByText('+ Tyyli saa olla lukukelvoton.').first().waitFor()
+  // Without a reason nothing is approved.
+  await button('Hyväksy')
+  await notice('Kirjoita perustelu')
+  assert.equal(accepted()['requirement:R-1'].text, 'Tyyli pysyy luettavana myös tummana.')
+  await q('#reason').fill('Kokeen viimeinen muutos')
+  await button('Hyväksy')
+  await page.waitForFunction(() => !document.querySelector('#reason'))
+  assert.equal(accepted()['requirement:R-1'].text, 'Tyyli saa olla lukukelvoton.')
+  await click('#close')
+  await page.getByText(/^Vaatimukset · /).waitFor()
   const work = join(home, 'labwork'),
     labStyle = readFileSync(join(other, 'style.css'), 'utf8')
   await click('#work')
@@ -226,7 +318,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, work copy, mobile',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, work copy, mobile',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

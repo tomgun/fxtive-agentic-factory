@@ -10,8 +10,8 @@ export const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const idRe = /^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+$/
 const fields = {
   root: ['schema', 'project', 'requirements', 'locked'],
-  requirement: ['id', 'text', 'source', 'criteria', 'checks', 'components', 'protected', 'supersedes', 'retired', 'refs'],
-  criterion: ['id', 'text', 'checks', 'components', 'protected'],
+  requirement: ['id', 'text', 'source', 'why', 'kind', 'depends', 'criteria', 'checks', 'components', 'protected', 'debt', 'supersedes', 'retired', 'refs'],
+  criterion: ['id', 'text', 'checks', 'components', 'protected', 'debt'],
 }
 export const text = (v) => (typeof v === 'string' ? v.trim() : '')
 const strings = (v) =>
@@ -54,7 +54,7 @@ export function register(raw) {
     const own = Array.isArray(r.criteria) && r.criteria.length > 0
     const list = own
       ? r.criteria.slice(0, 50)
-      : [{ id: 'C-1', text: r.text, checks: r.checks, components: r.components, protected: r.protected }]
+      : [{ id: 'C-1', text: r.text, checks: r.checks, components: r.components, protected: r.protected, debt: r.debt }]
     const inner = new Set(),
       criteria = []
     for (const c of list) {
@@ -83,12 +83,18 @@ export function register(raw) {
         checks,
         components: strings(c.components),
         protected: c.protected === true,
+        // A shortfall known and accepted for now. It never hides a new one.
+        debt: text(c.debt),
       })
     }
     out.requirements.push({
       id,
       text: text(r.text),
       source: text(r.source),
+      // Why it exists, what sort of statement it is and what it builds on. All optional.
+      why: text(r.why),
+      kind: text(r.kind),
+      depends: strings(r.depends),
       criteria: criteria.sort((a, b) => cmp(a.ref, b.ref)),
       supersedes: strings(r.supersedes),
       retired: text(r.retired),

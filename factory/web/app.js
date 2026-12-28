@@ -806,12 +806,25 @@ async function submit(repair = null) {
       c = fresh
       drafts.delete(p.id)
     }
+    // Without a selection of their own the user still expects the model to read the project:
+    // the local search picks the files and the preview shows them, each one removable.
+    const own = repair != null ? [] : [...selected].map((name) => ({ name, ...ranges.get(name) }))
+    let auto = []
+    if (repair == null && ['talk', 'req'].includes(mode) && !own.length) {
+      const found = await api('context', { text, files: [], model: $('model').value, history: historyMode, budget })
+      if (p.id !== project) return
+      auto = found.picks.map((f) => ({ ...f, on: true }))
+    }
+    const chosen = () => [
+      ...own,
+      ...auto.filter((f) => f.on).map(({ name, start, end }) => ({ name, ...(start ? { start, end } : {}) })),
+    ]
     const args = {
       mode,
       repair,
       model: $('model').value,
       text,
-      files: repair != null ? [] : [...selected].map((name) => ({ name, ...ranges.get(name) })),
+      files: chosen(),
       history: historyMode,
       budget,
       id: c.id,
@@ -840,6 +853,7 @@ async function submit(repair = null) {
     }
     const manual = args.model === 'manual'
     const info = el('p'),
+      picked = el('div'),
       included = el('p'),
       payload = el('pre'),
       details = el('details')
@@ -852,6 +866,7 @@ async function submit(repair = null) {
     dialog(
       manual ? 'Siirrä keskustelu käsin' : 'Lähetä · ' + names[args.model],
       info,
+      picked,
       included,
       repair == null
         ? label
@@ -891,7 +906,38 @@ async function submit(repair = null) {
       ok.disabled = true
       payload.textContent = ''
       args.history = check.checked ? (historyMode === 'none' ? 'recent' : historyMode) : 'none'
-      const x = await api('preview', args)
+      let x
+      for (;;) {
+        args.files = chosen()
+        try {
+          x = await api('preview', args)
+          break
+        } catch (e) {
+          // A pick that does not fit this mode's limit is dropped, never the user's own file.
+          const last = auto.findLast((f) => f.on)
+          if (!last) throw e
+          last.on = false
+        }
+      }
+      picked.replaceChildren()
+      if (auto.length) {
+        picked.append(
+          el('p', 'Fxtive valitsi viestisi perusteella nämä tiedostot mallin luettavaksi. Poista rasti, jos et halua lähettää tiedostoa.'),
+        )
+        for (const f of auto) {
+          const row = el('label', null, 'suggestion'),
+            box = el('input')
+          box.type = 'checkbox'
+          box.checked = f.on
+          box.onchange = async () => {
+            f.on = box.checked
+            await preview()
+          }
+          row.append(box, el('b', f.name + (f.start ? ' · ' + f.start + '–' + f.end : '')), el('small', f.reason))
+          picked.append(row)
+        }
+      } else if (repair == null && !own.length)
+        picked.append(el('p', 'Mallille lähtevät vain tiedostojen nimet, ei sisältöä. Valitse tiedostot paneelista, jos malli tarvitsee niitä.'))
       if (c?.id !== args.id || p.id !== args.project) {
         close()
         return

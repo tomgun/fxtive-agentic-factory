@@ -301,6 +301,18 @@ try {
   await click('#menu')
   await click('#new')
   await q('#model').selectOption('manual')
+  // Without a selection the preview offers the files the local search found; each can be left out.
+  await q('#mode').selectOption('talk')
+  await q('#text').fill('Mitä README.md kertoo projektista?')
+  await click('#send')
+  const pick = page.locator('#body .suggestion', { hasText: 'README.md' })
+  await pick.waitFor()
+  await page.waitForFunction(() => /README\.md/.test(document.querySelector('#body pre').textContent))
+  const withFile = (await q('#body pre').textContent()).length
+  await pick.locator('input').uncheck()
+  await page.waitForFunction((n) => document.querySelector('#body pre').textContent.length < n, withFile)
+  assert.equal(await q('#body .suggestion input:checked').count(), (await q('#body .suggestion').count()) - 1)
+  await click('#close')
   await q('#mode').selectOption('note')
   await q('#text').fill('Muista mobiilituki')
   await click('#send')

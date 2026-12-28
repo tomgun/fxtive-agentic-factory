@@ -245,6 +245,14 @@ async function viewFile(name, marks = [], applied = false) {
   if (ranges.has(name)) range.value = ranges.get(name).start + '-' + ranges.get(name).end
   dialog(name, ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), pre, range)
   first?.scrollIntoView({ block: 'center' })
+  // How well the tests guard this file: small deliberate breaks on a private copy, no model involved.
+  if (conf.edit && conf.allowNode && conf.operations.includes('probe') && /\.(?:[cm]?jsx?|tsx?)$/.test(name) && !/(^|\/)tests?\/|\.test\./.test(name))
+    action('Rikkomiskoe', async () => {
+      $('buttons').replaceChildren()
+      $('body').replaceChildren(el('p', 'Ajetaan enintään 12 pientä rikkomusta yksityisessä kopiossa ja koko testivalinta jokaiselle. Projektia ei muuteta. Tämä voi kestää hetken.'))
+      const x = await api('probe', { auto: true, file: name })
+      dialog('Rikkomiskoe · ' + name, ...x.lines.slice(0, 40).map((l) => el('p', l)), el('small', 'Huomaamatta jäänyt rikkomus tarkoittaa, ettei mikään testi vahdi sitä riviä. Kaikki rikkomukset eivät muuta käytöstä, joten katso rivi ennen kuin pyydät testiä.'))
+    })
   action('Liitä rivit', () => {
     const match = range.value.trim().match(/^(\d+)[-–](\d+)$/)
     if (!match || +match[1] < 1 || +match[1] > +match[2] || +match[2] > lines.length)
@@ -1388,8 +1396,9 @@ async function requirementPanel() {
 // A requirement proposal from a model reply or a pasted file. Every change of a choice or of a
 // wording asks the engine again and draws its answer, and the button confirms that drawn answer by
 // its token. What is accepted is therefore exactly what is on the screen.
-async function landDialog() {
-  const x = await api('land')
+async function landDialog(proof = false) {
+  const extra = proof ? { proof: true } : {}
+  const x = await api('land', extra)
   dialog(
     'Katselmoi ja tallenna',
     el(
@@ -1401,6 +1410,7 @@ async function landDialog() {
       el('p', b.files.join(', ')),
     ]),
     ...(x.links.length ? [el('b', 'Linkitettävät testit'), ...x.links.map((l) => el('p', l.ref + ' ← ' + l.check))] : []),
+    ...(proof ? [el('p', 'Nämä testit tallennetaan todistavina: ne osoittavat käytöstä, joka toimii jo, joten niiden ei tarvitse ensin epäonnistua. Niiden pitää mennä läpi nykyisellä koodilla.', 'warning')] : []),
     el(
       'p',
       x.scope
@@ -1411,7 +1421,7 @@ async function landDialog() {
   action(
     'Tallenna',
     async () => {
-      const done = await api('land', { confirm: x.token })
+      const done = await api('land', { ...extra, confirm: x.token })
       c = await api('get')
       render()
       await refresh()
@@ -1426,10 +1436,13 @@ async function landDialog() {
             ' muutosjoukkoa · linkitetty ' +
             done.linked +
             ' testiä · tehtävä ' +
-            (done.closed ? 'suljettu' : 'avoin'),
+            (done.closed ? 'suljettu' : 'avoin') +
+            (done.remaining ? ' · ' + done.remaining + ' kriteeriä vielä ilman läpäistyä näyttöä' : ''),
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
+        ...(done.project ? [el('small', done.project)] : []),
       )
+      if (done.stopped && /todistavina testeinä/.test(done.stopped)) action('Tallenna todistavina testeinä', () => landDialog(true))
     },
     true,
   )
@@ -1549,7 +1562,8 @@ async function adoptDialog() {
 // Agent work on accepted criteria, in the background. The person sees the task, the limits and what
 // it costs, and may allow one continuation after the five-hour limit resets. Nothing is allowed by default.
 function workDialog(criteria) {
-  const ids = [...new Set(criteria.map((ref) => ref.split('/')[0]))].slice(0, 8)
+  const every = [...new Set(criteria.map((ref) => ref.split('/')[0]))]
+  const ids = every.slice(0, 8)
   const model = conf.models.includes(conf.roles?.work) && conf.roles.work.startsWith('vm-') ? conf.roles.work : conf.models.find((x) => x.startsWith('vm-'))
   const task = el('textarea'),
     resume = el('input'),
@@ -1565,6 +1579,7 @@ function workDialog(criteria) {
     el('p', 'Agentti (' + (names[model] || model) + ') tekee työn virtuaalikoneessa erillisessä työkopiossa, enintään 20 vuoroa ja 15 minuuttia. Tulos palaa ehdotuksena, jonka testaat ja hyväksyt. Projektiin ei kirjoiteta mitään ennen sitä.'),
     el('p', 'Agenttityö kuluttaa tilauksen käyttörajaa selvästi enemmän kuin yksi kysymys.', 'warning'),
     el('small', 'Testit saavat muuttua vaatimuksille: ' + ids.join(', ')),
+    ...(every.length > ids.length ? [el('p', 'Yhteen agenttiajoon mahtuu 8 vaatimusta. Seuraaviin eriin jää ' + (every.length - ids.length) + ': aloitusnäkymä tarjoaa seuraavan erän, kun tämä on tallennettu.', 'warning')] : []),
     task,
     line,
   )

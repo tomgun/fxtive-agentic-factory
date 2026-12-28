@@ -38,7 +38,7 @@ Komennot ovat päätteen keskustelussa. Selaimen Tilanne-painike näyttää sama
 | Mitä muutos vaarantaa | `/req impact` (työpuu) tai `/req impact N` (ehdotus N) |
 | Tila ja syy | `/req` näyttää poikkeamat ensin · `/req why R-17/C-2` avaa jäljitysketjun ja hyväksyntöjen perustelut |
 | Näyttö | `/verify` (kaikki) · `/verify stale` (vain vanhentuneet) · `/req manual UI-1/C-1 pass HUOMIO` |
-| Testin riittävyys | `/req probe R-17/C-2 src/limits.mjs` (reagoiko testi rikottuun toteutukseen) · `/req covers R-17/C-1 PERUSTELU` (sama testi kattaa muuttuneen tekstin) |
+| Testin riittävyys | `/req probe R-17/C-2 src/limits.mjs` (reagoiko testi rikottuun toteutukseen) · `/req probe auto src/limits.mjs [MÄÄRÄ]` (automaattinen rikkomiskoe: enintään 30 pientä rikkomusta, montako testit huomasivat ja mitkä rivit jäivät vahtimatta; selaimessa tiedostonäkymän painike Rikkomiskoe) · `/req covers R-17/C-1 PERUSTELU` (sama testi kattaa muuttuneen tekstin) |
 | Lopputuloksen katselmointi | `/land`: testaa ja tallentaa avoimet muutosjoukot, linkittää testit, sulkee tehtävän |
 | Tehtävä käsin | `/req scope R-17/C-2` · `/req done` (hyväksytty ehdotus rajaa tehtävän itse) |
 | Tekijän konteksti ja vienti | `/req brief R-17` · `/req export` |
@@ -281,7 +281,7 @@ Kokeilun löytämät ja korjatut ongelmat: tunnettu epäonnistuva testi esti jok
 
 - Kirjaamattomia käyttötapauksia ei tunnisteta.
 - Kriteerin tekstin ja testin merkitysvastaavuutta ei todisteta. Kattavuuden vahvistus on ihmisen lausuma.
-- Testin riittävyys on tuntematon ilman rikkomiskoetta, ja yksi koe ei todista kattavuutta. Automaattisia mutaatioita kohdeprojekteille ei ajeta.
+- Testin riittävyys on tuntematon ilman rikkomiskoetta, ja yksi koe ei todista kattavuutta. Automaattinen rikkomiskoe (`/req probe auto`) ajetaan pyydettäessä yhdelle tiedostolle kerrallaan: se tekee vain yksinkertaisia tekstimuutoksia ilman jäsennintä, joten osa huomaamatta jääneistä ei muuta käytöstä, eikä huomattujen osuus ole kattavuusprosentti.
 - Riippuvuusjoukon sulkeminen nojaa sanalistaan ja Noden moduulisääntöjen tuntemukseen. Koodi, joka tavoittaa tiedostoja tai muuta koodia rakentamalla nimen merkkijonoista ilman yhtään listan sanaa (esimerkiksi laskettu ominaisuuden nimi funktio-olion kautta), voi säilyttää tuloksen aiheetta. Tavallisessa koodissa näin ei käy, mutta tahallista kiertoa vastaan sääntö ei ole todistus. Tulevat Node-versiot voivat tuoda uusia tapoja ladata koodia.
 - Testin tulos voi riippua asioista, joita mikään tiedosto ei kerro: kellonaika, satunnaisuus, verkko. Niitä ei tunnisteta.
 - Luotetun tilan väärennöstä samalla käyttäjätunnuksella ei havaita, eikä testiprosessin väärää raporttia.

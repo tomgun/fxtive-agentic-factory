@@ -498,6 +498,8 @@ test('worker context keeps every mandatory condition when the budget is too smal
   await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Nosta raja', dir: path.join(home, 'work'), changes: ['R-17'] })
   assert.match(task, /Requirements in force\. Treat as fixed limits, not as text to edit:\nR-17\/C-1 \[protected\] · Tuonti hyväksyy täsmälleen 100 riviä\./)
   assert.match(task, /Do not change fxtive\.tests\.json, fxtive\.requirements\.json/)
+  // Named requirements outside an open task become the task, so its closing looks at exactly them.
+  assert.deepEqual((await run('get', { id: chat.id })).body.find((m) => m.scope)?.scope, ['R-17/C-1', 'R-17/C-2'])
   // What an import refuses is said to the agent beforehand: tests of a named requirement go to a new file, and the register is never the agent's to edit.
   assert.match(task, /Put their tests in a new test file/)
   assert.match(task, /Never change fxtive\.requirements\.json/)
@@ -603,6 +605,37 @@ test('a broken implementation shows whether a linked test reacts', async (t) => 
   assert.ok(survived.findings.some((f) => f.code === 'TEST-INSENSITIVE' && f.level === 'warn' && f.target === 'R-17/C-1'))
   assert.match(text('src/limits.mjs'), /limit = 100\n/)
   assert.match((await run('req', { ref: 'R-17/C-2' })).lines.join('\n'), /riittävyys osoitettu rikotulla toteutuksella/)
+})
+
+test('an automatic break run tells how many small breaks of a source file the tests notice, lists the ones they miss and changes nothing', async (t) => {
+  const { run, confirm, now, text, put, trust, p } = setup(t, { ...both, files: quiet })
+  await confirm()
+  await run('verify')
+  const swept = await run('probe', { auto: true, file: 'src/limits.mjs' })
+  assert.deepEqual([swept.sweep.file, swept.sweep.total, swept.sweep.killed, swept.sweep.survived], ['src/limits.mjs', 1, 1, []])
+  assert.equal(text('src/limits.mjs'), sources['src/limits.mjs'])
+  // The test that failed on the break has shown that it reacts. The one that passed has shown nothing.
+  assert.deepEqual([now(swept, 'R-17/C-2').checks[0].adequacy, now(swept, 'R-17/C-1').checks[0].adequacy], ['killed', 'unknown'])
+  assert.equal(trust.load(p).sweeps['src/limits.mjs'].killed, 1)
+  assert.ok((await run('home')).facts.includes('Rikkomiskoe src/limits.mjs: testit huomasivat 1/1 rikkomusta.'))
+  // The result belongs to the file as it was. After a change it is said to be old.
+  put('src/limits.mjs', 'export const limit = 100\n\n')
+  assert.ok((await run('home')).facts.includes('Rikkomiskoe src/limits.mjs: testit huomasivat 1/1 rikkomusta (tiedosto on muuttunut kokeen jälkeen).'))
+  // Tests, the register and a file with nothing to break are not targets, and a failing selection proves nothing.
+  await assert.rejects(run('probe', { auto: true, file: accept }), /Rikkomiskoe tehdään toteutustiedostolle/)
+  await assert.rejects(run('probe', { auto: true, file: 'docs/ohje.md' }), /Rikkomiskoe tehdään toteutustiedostolle/)
+  await assert.rejects(run('probe', { auto: true, file: 'src/importer.mjs' }), /ei löytynyt rikottavaa kohtaa/)
+  await assert.rejects(run('probe', { auto: true, file: 'src/limits.mjs', max: 99 }), /1–30/)
+  put('src/limits.mjs', 'export const limit = 99\n')
+  await assert.rejects(run('probe', { auto: true, file: 'src/limits.mjs' }), /Testit eivät mene läpi ennen rikkomista/)
+})
+
+test('an automatic break that no selected test notices is listed with its line', async (t) => {
+  const { run, confirm } = setup(t, { files: quiet })
+  await confirm()
+  const swept = await run('probe', { auto: true, file: 'src/limits.mjs' })
+  assert.deepEqual([swept.sweep.total, swept.sweep.killed, swept.sweep.survived], [1, 0, [{ line: 1, kind: '100 → 101', after: 'export const limit = 101' }]])
+  assert.ok(swept.lines.includes('  rivi 1 · 100 → 101 · export const limit = 101'))
 })
 
 test('a locked file is read-only in a work copy, refused on import and blocked in the final difference', async (t) => {
@@ -2136,4 +2169,57 @@ test('a full subscription starts nothing new unless the person says so, and anot
   const before = log.length
   assert.equal((await send('fable', { over: true })).role, 'error')
   assert.equal(log.length, before)
+})
+
+test('a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof', async (t) => {
+  const { run, confirm, put, text, home, dir } = setup(t, both)
+  await confirm()
+  await run('verify')
+  let chat = await run('new')
+  const offer = (items) => ({ format: 'fxtive-proposal', version: 1, request: 'Tuonti kertoo rivimäärän', items })
+  const take = async (proposal) => run('propose', { id: chat.id, proposal, confirm: (await run('propose', { id: chat.id, proposal })).token })
+  let made = await take(offer([{ key: 'a', by: 'user', op: 'add', text: 'Tuonti palauttaa rivien määrän.', criteria: ['Kolmen rivin tuonti palauttaa 3.', 'Tyhjä tuonti palauttaa 0.'] }]))
+  assert.deepEqual(made.scoped, ['R-18/C-1', 'R-18/C-2'])
+  // A second accepted proposal in the same conversation adds to the task. It does not replace what is still open.
+  made = await take(offer([{ key: 'a', by: 'user', op: 'criterion', to: 'R-18', text: 'Sadan rivin tuonti palauttaa 100.' }]))
+  assert.deepEqual(made.scoped, ['R-18/C-1', 'R-18/C-2', 'R-18/C-3'])
+  const copy = (name, change) => {
+    const target = path.join(home, name)
+    fs.cpSync(dir, target, { recursive: true })
+    change((file, body) => put(file, body, target))
+    return target
+  }
+  const count = 'tests/count.test.mjs'
+  const proof = copy('proof', (w) => {
+    w(count, head + "test('R-18/C-1 three rows give 3',()=>assert.equal(importRows([1,2,3]),3))\n")
+    w('fxtive.tests.json', { schema: 1, node: [accept, reject, count], minTests: 1, requirements: { 'R-18': [count] } })
+  })
+  chat = await run('get', { id: chat.id })
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: proof, changes: ['R-18'] })
+  let seen = await run('land', { id: chat.id })
+  assert.deepEqual([seen.batches.map((b) => [b.accept, b.files]), seen.scope], [[[['R-18'], ['fxtive.tests.json', count]]], ['R-18/C-1', 'R-18/C-2', 'R-18/C-3']])
+  // The behaviour exists already, so the new test cannot fail first. The ordinary review stops and names the other way.
+  let done = await run('land', { id: chat.id, confirm: seen.token })
+  assert.deepEqual([done.applied, fs.existsSync(path.join(dir, count))], [[], false])
+  assert.match(done.stopped, /epäonnistuvat vanhalla koodilla.*todistavina testeinä/s)
+  // The person says it: these tests prove what already works. They must pass, and the choice is part of what is confirmed.
+  seen = await run('land', { id: chat.id, proof: true })
+  await assert.rejects(run('land', { id: chat.id, confirm: seen.token }), /Muutosjoukot tai projekti muuttuivat/)
+  done = await run('land', { id: chat.id, proof: true, confirm: seen.token })
+  assert.deepEqual([done.applied.length, done.linked, fs.existsSync(path.join(dir, count))], [1, 1, true])
+  assert.match(done.stopped, /^Tehtävää ei voi sulkea: NO-CHECK R-18\/C-2/)
+  chat = await run('get', { id: chat.id })
+  assert.equal(chat.body.find((m) => m.batch?.applied).proof, true)
+  // Two criteria of the task are still without proof: the task stays open, and the decision shown is not narrower than the truth.
+  assert.deepEqual([done.closed, done.remaining], [false, 2])
+  assert.equal(chat.body.some((m) => m.done), false)
+  assert.match(done.project, /^Koko projekti: Päätös: ESTETTY/)
+  // A change of the implementation never travels as proof.
+  const wrong = copy('wrong', (w) => {
+    w('tests/zero.test.mjs', head + "test('R-18/C-2 no rows give 0',()=>assert.equal(importRows([]),0))\n")
+    w('fxtive.tests.json', { schema: 1, node: [accept, reject, count, 'tests/zero.test.mjs'], minTests: 1, requirements: { 'R-18': [count, 'tests/zero.test.mjs'] } })
+    w('src/limits.mjs', 'export const limit = 100 \n')
+  })
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: wrong, changes: ['R-18'] })
+  await assert.rejects(run('land', { id: chat.id, proof: true }), /Todistavina tallennetaan vain testejä/)
 })

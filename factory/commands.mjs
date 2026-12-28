@@ -3,6 +3,7 @@ import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
 import { home } from './home.mjs'
+import { mutants } from './mutants.mjs'
 import {
   verify,
   profile,
@@ -12,6 +13,7 @@ import {
   workCopy,
   workTree,
   baseOf,
+  redStage,
 } from './verify.mjs'
 import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
 import { contents, stateOf, evidenceOf, rawRegister, saveRegister, writeProfile, hasFile } from './ledger.mjs'
@@ -300,6 +302,19 @@ export function createEngine({
     return items
   }
   const scopeOf = (c) => c.body.findLast((m) => m.scope)?.scope
+  // The latest automatic break runs, each with whether its file is still the one that was broken.
+  const sweepsOf = (p) => {
+    if (!trust) return []
+    return Object.values(trust.load(p).sweeps || {}).map((x) => {
+      let current = false
+      try {
+        current = read(p, x.file).digest === x.source
+      } catch {}
+      return { file: x.file, total: x.total, killed: x.killed, at: x.at, current }
+    })
+  }
+  // The criteria of a task that has not been closed since they were named.
+  const openScope = (c) => (c.body.findLastIndex((m) => m.scope) > c.body.findLastIndex((m) => m.done) ? scopeOf(c) : [])
   const short = (v, max, msg) => {
     ensure(typeof v === 'string' && v.trim() && v.length <= max, msg)
     return v.trim()
@@ -560,7 +575,9 @@ export function createEngine({
       const owner = chat || (db && a.id && a.scope !== false ? db.get(p, a.id) : undefined)
       const touched = new Set(made.filter((x) => x.op !== 'retire').map((x) => x.ref))
       const refs = after.decision.criteria.filter((c) => c.intent !== 'retired' && (touched.has(c.ref) || touched.has(c.requirement))).map((c) => c.ref)
-      if (owner && a.scope !== false && refs.length) owner.body.push({ role: 'note', model: 'manual', text: 'Tehtävän kriteerit: ' + refs.join(', '), at: Date.now(), scope: refs })
+      // A task that is still open keeps its criteria: a second accepted proposal adds to it.
+      const task = owner && a.scope !== false && refs.length ? [...new Set([...openScope(owner), ...refs])].filter((r) => after.decision.criteria.some((c) => c.ref === r && c.intent !== 'retired')) : []
+      if (task.length) owner.body.push({ role: 'note', model: 'manual', text: 'Tehtävän kriteerit: ' + task.join(', '), at: Date.now(), scope: task })
       if (owner && (m || refs.length)) db.save(owner)
       // With the same decision the person may hand the accepted change to a worker. The worker's
       // result comes back as proposals and is checked like any other.
@@ -572,7 +589,7 @@ export function createEngine({
         await action({ v: protocol, op: 'delegate', project: p.id, id: now.id, rev: now.rev, model: a.then.delegate.model, dir: a.then.delegate.dir, changes: ids, text: ('Toteuta hyväksytyt vaatimukset ' + ids.join(', ') + '.' + (proposal.request ? ' Pyyntö: ' + proposal.request : '')).slice(0, 8000) })
         delegated = true
       }
-      return { made, approved, scoped: owner && a.scope !== false ? refs : [], delegated, ...report(p) }
+      return { made, approved, scoped: task, delegated, ...report(p) }
     }
     if (a.op === 'carry') {
       // Accepted state moves between machines as a file the person carries or commits. Taking one in
@@ -617,7 +634,12 @@ export function createEngine({
           if (f.removed) data.delete(f.name)
           else data.set(f.name, Buffer.from(f.after))
       const links = linksByName(stateOf(data), decision).map(({ ref, check }) => ({ ref, check }))
-      const token = sum([open.map(({ m }) => m.batch.id), links, snapshot(p).digest, t.rev || 0])
+      // Tests for behaviour that already works cannot fail first. They are saved only when the person
+      // says that is what they are, and never together with a change of the implementation.
+      const proof = a.proof === true
+      ensure(a.proof === undefined || proof, 'Tuntematon valinta.')
+      ensure(!proof || open.every(({ m }) => m.batch.accept), 'Todistavina tallennetaan vain testejä. Tässä on myös toteutuksen muutos.')
+      const token = sum([open.map(({ m }) => m.batch.id), links, snapshot(p).digest, t.rev || 0, proof])
       const seen = { batches: open.map(({ m, index }) => ({ index, accept: m.batch.accept || null, files: m.batch.changes.map((f) => f.name) })), links, scope: scopeOf(start) || null, token }
       if (a.confirm === undefined) return seen
       ensure(a.confirm === token, 'Muutosjoukot tai projekti muuttuivat. Katso ne uudelleen.')
@@ -629,9 +651,10 @@ export function createEngine({
       }
       try {
         for (const { index } of open) {
-          c = await call('verify', { index })
+          c = await call('verify', { index, ...(proof ? { proof } : {}) })
           const r = c.body[index].report
-          ensure(r.ok, 'Testit eivät menneet läpi: ' + (r.stages.filter((x) => !x.ok).map((x) => x.name).join(', ') || 'ei tulosta'))
+          const failed = r.stages.filter((x) => !x.ok).map((x) => x.name)
+          ensure(r.ok, 'Testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + (failed.includes(redStage) && open.every(({ m }) => m.batch.accept) ? '. Jos testit osoittavat käytöstä, joka toimii jo, tallenna ne todistavina testeinä.' : ''))
           c = await call('apply', { index, digest: c.body[index].batch.id })
           out.applied.push(index)
         }
@@ -641,6 +664,9 @@ export function createEngine({
           ensure(JSON.stringify(offer.items.map((i) => ({ ref: i.target, check: i.check }))) === JSON.stringify(links) && offer.selected.length === links.length, 'Testien linkit poikkeavat näytetystä. Tarkista ne: /req autolink')
           out.linked = (await call('propose', { auto: 'links', scope: false, confirm: offer.token })).made.length
         }
+        // A task closes when every one of its criteria is proven. Until then it stays open, and how much is left is said as a number too.
+        const left = seen.scope ? judge(p, { scope: seen.scope }).decision.criteria.filter((x) => seen.scope.includes(x.ref) && !(x.intent === 'accepted' && x.accepted.verification === 'passed')).length : 0
+        if (left) out.remaining = left
         if (seen.scope) {
           c = await call('done')
           out.closed = true
@@ -648,7 +674,8 @@ export function createEngine({
       } catch (e) {
         out.stopped = e.message
       }
-      return { ...out, ...report(p, seen.scope || undefined) }
+      // The decision of the task is never shown without the decision of the whole project beside it.
+      return { ...out, ...report(p, seen.scope || undefined), project: 'Koko projekti: ' + report(p).lines[0] }
     }
     if (a.op === 'approve') {
       // Two steps: see the exact differences, then confirm that same set with a reason.
@@ -711,6 +738,37 @@ export function createEngine({
       advance(t, candidate, a.reason ? short(a.reason, 500) : '')
       trust.save(p, t)
       return report(p)
+    }
+    if (a.op === 'probe' && a.auto !== undefined) {
+      // Many small breaks of one source file, each on a private copy with the whole test selection.
+      // No model takes part and the project is not changed. The answer is how many the tests noticed.
+      const max = a.max ?? 12
+      ensure(a.auto === true && Number.isInteger(max) && max >= 1 && max <= 30, 'Rikkomuksia ajetaan 1–30 kerrallaan.')
+      ensure(typeof a.file === 'string' && /\.(?:[cm]?jsx?|tsx?)$/.test(a.file) && !profile(p).locked.includes(a.file), 'Rikkomiskoe tehdään toteutustiedostolle, ei testille, rekisterille eikä dokumentille.')
+      const src = read(p, a.file)
+      const breaks = mutants(src.text, max)
+      ensure(breaks.length, 'Tiedostosta ' + a.file + ' ei löytynyt rikottavaa kohtaa.')
+      const clean = await verify(p, null, allowNode, undefined, undefined, tolerated(p), allowPython)
+      ensure(!clean.missing && clean.stages.length && clean.stages.every((x) => x.ok), 'Testit eivät mene läpi ennen rikkomista, joten koe ei kertoisi mitään. Aja /verify.')
+      const survived = [],
+        reacted = new Set()
+      for (const m of breaks) {
+        const broken = batch('~~~fxtive\n' + JSON.stringify({ file: a.file, before: m.before, after: m.after }) + '\n~~~', [src], p, profile(p).locked)
+        const result = await verify(p, broken, allowNode, undefined, undefined, [], allowPython)
+        const failed = (result.results || []).filter((r) => r.state === 'fail').map((r) => r.ref)
+        failed.forEach((ref) => reacted.add(ref))
+        // A break that stops the tests from running at all was noticed too.
+        if (!failed.length && result.stages.every((x) => x.ok)) survived.push({ line: m.line, kind: m.kind, after: m.after.trim().slice(0, 200) })
+      }
+      const sweep = { file: a.file, source: src.digest, at: Date.now(), total: breaks.length, killed: breaks.length - survived.length, survived }
+      const now = items(judge(p).candidate)
+      const rows = [...reacted].filter((ref) => now['test:' + ref]).map((ref) => ({ check: ref, test: now['test:' + ref].digest, file: a.file, source: src.digest, state: 'killed' }))
+      trust.update(p, (t) => {
+        t.sweeps = Object.fromEntries([...Object.entries(t.sweeps || {}).filter(([name]) => name !== a.file), [a.file, sweep]].slice(-50))
+        t.probes = [...t.probes.filter((x) => !rows.some((r) => r.check === x.check)), ...rows].slice(-500)
+      })
+      const lines = ['Rikkomiskoe ' + a.file + ': testit huomasivat ' + sweep.killed + '/' + sweep.total + ' rikkomusta.', ...(survived.length ? ['Näitä mikään testi ei huomannut:'] : []), ...survived.map((x) => '  rivi ' + x.line + ' · ' + x.kind + ' · ' + x.after)]
+      return { sweep, ...report(p), lines }
     }
     if (a.op === 'probe') {
       // Negative control: break one place on a private copy and see whether the linked tests notice.
@@ -805,6 +863,7 @@ export function createEngine({
         can: { accept: operations.includes('baseline'), delegate: operations.includes('delegate') },
         // Test files by their names, for a project that has no requirements yet. Looking is cheap; /req adopt reads them.
         adoptable: seen.criteria?.length ? 0 : list(p).files.filter(likelyTest).length,
+        sweeps: sweepsOf(p),
       })
     }
     if (a.op === 'list') return { chats: db ? db.list(p) : [], ...list(p) }
@@ -888,7 +947,10 @@ export function createEngine({
       const controller = new AbortController()
       running.set(c.id, controller)
       try {
-        m.report = await verify(p, m.batch, allowNode, controller.signal, undefined, tolerated(p), allowPython)
+        ensure(a.proof === undefined || (a.proof === true && m.batch.accept), 'Tuntematon valinta.')
+        m.report = await verify(p, a.proof ? { ...m.batch, proof: true } : m.batch, allowNode, controller.signal, undefined, tolerated(p), allowPython)
+        if (a.proof) m.proof = true
+        else delete m.proof
         m.report.stop = stopReason(m.report, m.trail)
         return publicChat(db.save(c))
       } finally {
@@ -952,6 +1014,11 @@ export function createEngine({
       // Without a named folder the copy goes beside the project.
       const made = workCopy(p, a.dir ?? p.root.replace(/[\\/]+$/, '') + '-tyo-' + Date.now().toString(36))
       const frame = changes.length ? brief({ refs: changes, ...(({ t, candidate, decision }) => ({ decision, register: candidate.register, baseline: t.baseline }))(judge(p)) }) : null
+      // Work on named requirements outside an open task is a task of its own: its criteria are those requirements'.
+      if (changes.length && !openScope(c).length) {
+        const named = judge(p).decision.criteria.filter((x) => changes.includes(x.requirement) && x.intent !== 'retired').map((x) => x.ref)
+        if (named.length) c.body.push({ role: 'note', model: 'manual', text: 'Tehtävän kriteerit: ' + named.join(', '), at: Date.now(), scope: named })
+      }
       c.body.push({ role: 'user', text: a.text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true } })
       db.save(c)
       const controller = new AbortController()

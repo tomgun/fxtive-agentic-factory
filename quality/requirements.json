@@ -968,8 +968,8 @@
         {
           "id": "M-RED",
           "file": "factory/verify.mjs",
-          "before": "await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, true)",
-          "after": "await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, false)",
+          "before": "redStage, changed, !batch.proof)",
+          "after": "redStage, changed, false)",
           "test": "factory/tests/commands.mjs#an existing test changes only for a named requirement, is approved separately and must fail on the old code"
         },
         {
@@ -1332,7 +1332,7 @@
     },
     {
       "id": "FX-TRACE-05",
-      "must": "Vaikutus lasketaan luotetun ja ehdotetun version linkeistä ja tuonneista sykliturvallisesti, ja polku muutoksesta kriteeriin ja testeihin näytetään. Rajaamaton riippuvuus laajentaa testit kaikkiin, eikä tyhjä tulos todista turvallisuutta. Tekijän konteksti kootaan samasta päätöksestä, eikä budjetti piilota pakollista ehtoa.",
+      "must": "Vaikutus lasketaan luotetun ja ehdotetun version linkeistä ja tuonneista sykliturvallisesti, ja polku muutoksesta kriteeriin ja testeihin näytetään. Rajaamaton riippuvuus laajentaa testit kaikkiin, eikä tyhjä tulos todista turvallisuutta. Tekijän konteksti kootaan samasta päätöksestä, eikä budjetti piilota pakollista ehtoa. Kun agentille nimetään vaatimuksia keskustelussa, jolla ei ole avointa tehtävää, niiden kriteereistä tulee tehtävä.",
       "files": [
         "factory/trace.mjs",
         "factory/commands.mjs",
@@ -1355,6 +1355,13 @@
           "file": "factory/trace-impact.mjs",
           "before": "const rows = [...must]",
           "after": "const rows = []",
+          "test": "factory/tests/trace.mjs#worker context keeps every mandatory condition when the budget is too small"
+        },
+        {
+          "id": "M-DELEGATESCOPE",
+          "file": "factory/commands.mjs",
+          "before": "if (changes.length && !openScope(c).length) {",
+          "after": "if (false) {",
           "test": "factory/tests/trace.mjs#worker context keeps every mandatory condition when the budget is too small"
         }
       ]
@@ -2071,13 +2078,6 @@
           "file": "factory/commands.mjs",
           "before": ".filter(([key, v]) => key.startsWith('criterion:') && v.debt)",
           "after": ".filter(([key, v]) => key.startsWith('criterion:') && false)",
-          "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
-        },
-        {
-          "id": "M-AUTOSCOPE",
-          "file": "factory/commands.mjs",
-          "before": "if (owner && a.scope !== false && refs.length) owner.body.push(",
-          "after": "if (false) owner.body.push(",
           "test": "factory/tests/journey.mjs#trial: a racing game without written requirements goes from adoption to a second machine in 21 steps within stated limits of effort"
         }
       ]
@@ -2840,6 +2840,194 @@
           "before": "  readSettings(text, { home: homedir(), has })\n",
           "after": "",
           "test": "factory/tests/settings.mjs#settings by questions: only a typed yes allows anything, what was not asked is kept, and nothing is written unseen"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-27",
+      "must": "Kohdeprojektin testien herkkyyttä voi mitata automaattisella rikkomiskokeella ilman mallia: yhdestä toteutustiedostosta tehdään enintään 30 pientä, joka kerralla samaa rikkomusta (vertailu, raja, looginen operaattori, yhteen- ja vähennyslasku, totuusarvo, kokonaisluku), kukin yksityisessä kopiossa koko testivalinnalla. Kommentteja, tuonteja, merkkijonojen sisältöä ja tiedostossa toistuvia rivejä ei rikota. Tulos kertoo, montako rikkomusta testit huomasivat, ja luettelee huomaamatta jääneet riveittäin. Projektia ei muuteta. Testi, joka epäonnistui rikkomuksesta, saa riittävyysnäytön; läpi mennyt testi ei saa mitään. Koetta ei ajeta testille, rekisterille eikä dokumentille, eikä silloin kun testit eivät mene läpi ennen rikkomista. Tulos tallentuu luotettuun tilaan tiedoston sisältötunnisteella, ja aloitusnäkymä kertoo sen sekä sen, jos tiedosto on kokeen jälkeen muuttunut.",
+      "files": [
+        "factory/mutants.mjs",
+        "factory/commands.mjs",
+        "factory/home.mjs",
+        "factory/terminal.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#an automatic break run tells how many small breaks of a source file the tests notice, lists the ones they miss and changes nothing",
+        "factory/tests/trace.mjs#an automatic break that no selected test notices is listed with its line",
+        "factory/tests/mutants.mjs#automatic breaks change one operator, boundary or constant of real code, and are the same every time"
+      ],
+      "mutations": [
+        {
+          "id": "M-SWEEPCLEAN",
+          "file": "factory/commands.mjs",
+          "before": "ensure(!clean.missing && clean.stages.length && clean.stages.every((x) => x.ok), 'Testit eivät mene läpi ennen rikkomista",
+          "after": "ensure(true, 'Testit eivät mene läpi ennen rikkomista",
+          "test": "factory/tests/trace.mjs#an automatic break run tells how many small breaks of a source file the tests notice, lists the ones they miss and changes nothing"
+        },
+        {
+          "id": "M-SWEEPSURVIVE",
+          "file": "factory/commands.mjs",
+          "before": "if (!failed.length && result.stages.every((x) => x.ok)) survived.push",
+          "after": "if (false) survived.push",
+          "test": "factory/tests/trace.mjs#an automatic break that no selected test notices is listed with its line"
+        },
+        {
+          "id": "M-SWEEPTARGET",
+          "file": "factory/commands.mjs",
+          "before": " && !profile(p).locked.includes(a.file), 'Rikkomiskoe",
+          "after": ", 'Rikkomiskoe",
+          "test": "factory/tests/trace.mjs#an automatic break run tells how many small breaks of a source file the tests notice, lists the ones they miss and changes nothing"
+        },
+        {
+          "id": "M-SWEEPADEQUACY",
+          "file": "factory/commands.mjs",
+          "before": "const rows = [...reacted].filter(",
+          "after": "const rows = [].filter(",
+          "test": "factory/tests/trace.mjs#an automatic break run tells how many small breaks of a source file the tests notice, lists the ones they miss and changes nothing"
+        },
+        {
+          "id": "M-SWEEPSTALE",
+          "file": "factory/home.mjs",
+          "before": "(x.current ? '' : ' (tiedosto on muuttunut kokeen jälkeen)')",
+          "after": "''",
+          "test": "factory/tests/trace.mjs#an automatic break run tells how many small breaks of a source file the tests notice, lists the ones they miss and changes nothing"
+        },
+        {
+          "id": "M-MUTSTRING",
+          "file": "factory/mutants.mjs",
+          "before": "  return [\"'\", '\"', '`'].every((q) => (head.split(q).length - 1) % 2 === 0)",
+          "after": "  return true",
+          "test": "factory/tests/mutants.mjs#automatic breaks change one operator, boundary or constant of real code, and are the same every time"
+        },
+        {
+          "id": "M-MUTUNIQUE",
+          "file": "factory/mutants.mjs",
+          "before": "|| seen.get(line) !== 1 ||",
+          "after": "||",
+          "test": "factory/tests/mutants.mjs#automatic breaks change one operator, boundary or constant of real code, and are the same every time"
+        },
+        {
+          "id": "M-MUTSPREAD",
+          "file": "factory/mutants.mjs",
+          "before": "all[Math.floor((k * all.length) / max)]",
+          "after": "all[k]",
+          "test": "factory/tests/mutants.mjs#automatic breaks change one operator, boundary or constant of real code, and are the same every time"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-28",
+      "must": "Tehtävä pitää kaikki hyväksytyt kriteerinsä, kunnes jokainen on osoitettu. Samassa keskustelussa hyväksytty toinen ehdotus lisää avoimen tehtävän kriteereihin eikä korvaa niitä. Katselmointi ja tallennus kertoo, montako tehtävän kriteeriä on vielä ilman läpäistyä näyttöä, ja näyttää tehtävän päätöksen rinnalla aina koko projektin päätöksen. Yhteen agenttiajoon annetaan enintään kahdeksan vaatimusta: aloitusnäkymä tarjoaa suuremman tehtävän erissä ja vain vaatimukset, joilla on vielä osoittamaton kriteeri. Testit, jotka osoittavat jo toimivaa käytöstä, eivät voi ensin epäonnistua: ne tallennetaan vain käyttäjän nimenomaisella valinnalla todistavina testeinä, niiden pitää mennä läpi nykyisellä koodilla, valinta on osa vahvistettavaa kokonaisuutta ja jää viestiin näkyviin, eikä toteutuksen muutos kulje koskaan sen mukana. Oletus on ennallaan: hyväksymistestin pitää epäonnistua vanhalla koodilla.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/verify.mjs",
+        "factory/home.mjs",
+        "factory/terminal.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof",
+        "factory/tests/home.mjs#a task larger than one agent run is handed out in parts of at most eight requirements, and only what is still unproven"
+      ],
+      "mutations": [
+        {
+          "id": "M-SCOPEUNION",
+          "file": "factory/commands.mjs",
+          "before": "[...new Set([...openScope(owner), ...refs])]",
+          "after": "[...new Set(refs)]",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        },
+        {
+          "id": "M-PROOFONLYTESTS",
+          "file": "factory/commands.mjs",
+          "before": "ensure(!proof || open.every(({ m }) => m.batch.accept), 'Todistavina",
+          "after": "ensure(true, 'Todistavina",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        },
+        {
+          "id": "M-PROOFTOKEN",
+          "file": "factory/commands.mjs",
+          "before": "t.rev || 0, proof])",
+          "after": "t.rev || 0])",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        },
+        {
+          "id": "M-PROOFRED",
+          "file": "factory/verify.mjs",
+          "before": "await node(batch.proof ? 'Todistavat testit menevät läpi nykyisellä koodilla' : redStage, changed, !batch.proof)",
+          "after": "await node(batch.proof ? 'Todistavat testit menevät läpi nykyisellä koodilla' : redStage, changed, true)",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        },
+        {
+          "id": "M-PROOFEVIDENCE",
+          "file": "factory/verify.mjs",
+          "before": "red: batch?.accept && !batch.proof ? true : undefined,",
+          "after": "red: batch?.accept ? true : undefined,",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        },
+        {
+          "id": "M-PROOFMARK",
+          "file": "factory/commands.mjs",
+          "before": "if (a.proof) m.proof = true",
+          "after": "if (false) m.proof = true",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        },
+        {
+          "id": "M-REMAINING",
+          "file": "factory/commands.mjs",
+          "before": "if (left) out.remaining = left",
+          "after": "",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        },
+        {
+          "id": "M-WORKPART",
+          "file": "factory/home.mjs",
+          "before": "const now = left.slice(0, 8)",
+          "after": "const now = left",
+          "test": "factory/tests/home.mjs#a task larger than one agent run is handed out in parts of at most eight requirements, and only what is still unproven"
+        },
+        {
+          "id": "M-WORKUNPROVEN",
+          "file": "factory/home.mjs",
+          "before": "(open.length ? open : scope).map(of)",
+          "after": "scope.map(of)",
+          "test": "factory/tests/home.mjs#a task larger than one agent run is handed out in parts of at most eight requirements, and only what is still unproven"
+        },
+        {
+          "id": "M-AUTOSCOPE",
+          "file": "factory/commands.mjs",
+          "before": "if (task.length) owner.body.push(",
+          "after": "if (false) owner.body.push(",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        }
+      ]
+    },
+    {
+      "id": "FX-SETUP-03",
+      "must": "Uuden projektin voi aloittaa yhdellä komennolla: fxtive new KANSIO luo uuteen tai tyhjään kansioon pienimmän projektin, jonka moottori hyväksyy sellaisenaan (README, AGENTS.md, package.json ja tyhjä testiprofiili), ja kertoo seuraavat askeleet. Komento ei keksi vaatimuksia, testejä eikä koodia. Kansioon, jossa on sisältöä, ei kirjoiteta mitään eikä olemassa olevaa tiedostoa korvata: olemassa oleva projekti otetaan käyttöön sellaisenaan. Projekti ei jää riippuvaiseksi Fxtivestä (D20).",
+      "files": [
+        "factory/scaffold.mjs",
+        "main.go"
+      ],
+      "tests": [
+        "factory/tests/scaffold.mjs#fxtive new makes the smallest project the engine accepts, invents nothing and never writes into a folder that has content"
+      ],
+      "mutations": [
+        {
+          "id": "M-NEWOVERWRITE",
+          "file": "factory/scaffold.mjs",
+          "before": "if (there && (!there.isDirectory() || fs.readdirSync(dir).length)) throw",
+          "after": "if (there && !there.isDirectory()) throw",
+          "test": "factory/tests/scaffold.mjs#fxtive new makes the smallest project the engine accepts, invents nothing and never writes into a folder that has content"
+        },
+        {
+          "id": "M-NEWPROFILE",
+          "file": "factory/scaffold.mjs",
+          "before": "JSON.stringify({ schema: 1, node: [], minTests: 1 })",
+          "after": "JSON.stringify({ schema: 1, node: [], minTests: 0 })",
+          "test": "factory/tests/scaffold.mjs#fxtive new makes the smallest project the engine accepts, invents nothing and never writes into a folder that has content"
         }
       ]
     },

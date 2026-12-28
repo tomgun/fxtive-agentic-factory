@@ -17,6 +17,7 @@ Tarvitset Gitin, Go 1.24+ (testattu 1.26.6), Node.js 24:n, npm:n ja Python 3.11+
 ```
 
 - `fxtive configure` tekee asetustiedoston `~/.fxtive/config.json` kysymällä projektit, luvat ja mallit. Sen jälkeen `fxtive serve` ja `fxtive chat` käynnistyvät ilman valintoja.
+- `fxtive new KANSIO` luo uuden tyhjän projektin (README, AGENTS.md, package.json, tyhjä testiprofiili). Olemassa olevaa projektia ei tarvitse alustaa: lisää se asetuksiin ja valitse aloitusnäkymästä käyttöönotto.
 - doctor (myös `fxtive doctor`) kertoo ryhmittäin, mitä on asennettu, ovatko Claude Code ja Codex kirjautuneina tilauksella, löytyykö asetustiedosto ja mitä kukin puuttuva asia estää. Mallia ei kutsuta. Vain Node on välttämätön; Isolagent on vahva suositus agenttityöhön. Testiriippuvuuksien puuttuminen ennen setupia on normaalia. Jos jokin työkalu puuttuu, katso [Go](https://go.dev/doc/install), [Node.js](https://nodejs.org/), [Python](https://www.python.org/downloads/macos/) ja [Git](https://git-scm.com/downloads/mac).
 - init vertaa paketin lähteiden tiivisteitä tiedostoluetteloon, luo paikallisen main-haaran ja yhden lähtötilacommitin. Muut koneella olevat tiedostot jätetään pois. Ei verkkoyhteyttä eikä etärepoa. Tee tämä ennen ensimmäisiä omia muutoksia. Omassa valmiissa Git-kloonissa init on tarpeeton.
 - quick ajaa paikalliset Node-testit, Go-arkkitehtuuritarkistukset ja laadunvarmistuksen omat Python-testit. Se ei asenna riippuvuuksia, lähetä koodia tai kuluta mallikutsuja.

@@ -108,6 +108,7 @@ export function profile(p) {
 }
 // A work copy may only add to the profile, and only for requirements the operator named:
 // new tests for them, in files the project did not have. Returns the files those names open.
+export const redStage = 'Muutetut testit epäonnistuvat vanhalla koodilla'
 export function widened(old, next, ids, existing) {
   const same = (a, b) => a.length === b.length && a.every((n) => b.includes(n))
   ensure(
@@ -394,7 +395,8 @@ export async function verify(p, batch, allowNode, signal, only, tolerate = [], a
       ensure(changed.length, 'Nimettyyn vaatimukseen ei ole linkitetty ajettavaa testiä.')
       if (rest.length) await node('Muut testit', rest, false)
       if (next.python.length) await node('Python', next.python, false, adapters.python)
-      await node('Muutetut testit epäonnistuvat vanhalla koodilla', changed, true)
+      // Proof of behaviour that already works passes on the code as it is. Only the person can name a change set as such.
+      await node(batch.proof ? 'Todistavat testit menevät läpi nykyisellä koodilla' : redStage, changed, !batch.proof)
     } else if (only) {
       ensure(only.length && only.every((n) => cfg.node.includes(n) || cfg.python.includes(n)), 'Valikoiva ajo koskee vain testivalinnan tiedostoja.')
       const js = only.filter((n) => cfg.node.includes(n)),
@@ -426,7 +428,7 @@ export async function verify(p, batch, allowNode, signal, only, tolerate = [], a
       stages,
       version: checker,
       proposal: batch?.id,
-      red: batch?.accept ? true : undefined,
+      red: batch?.accept && !batch.proof ? true : undefined,
       open: batch?.accept ? [...open, configName] : undefined,
       signature: hash(JSON.stringify(failures)),
       errors: failures.reduce((n, x) => n + Math.max(1, x.errors), 0),

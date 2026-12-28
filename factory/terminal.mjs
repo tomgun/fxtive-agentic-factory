@@ -464,7 +464,7 @@ async function main() {
           else if (sub === 'why') show(await api('req', { all: true }), rest[0])
           else if (sub === 'help')
             say(
-              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N · /req autolink (linkitä testit nimen alun mukaan)\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req carry out|in [TIEDOSTO] (hyväksytty tila toiselle koneelle) · /req probe VIITE TIEDOSTO · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
+              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N · /req autolink (linkitä testit nimen alun mukaan)\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req carry out|in [TIEDOSTO] (hyväksytty tila toiselle koneelle) · /req probe VIITE TIEDOSTO · /req probe auto TIEDOSTO [MÄÄRÄ] (automaattinen rikkomiskoe) · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
             )
           else if (sub === 'add' || sub === 'change' || sub === 'retire') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
@@ -571,11 +571,19 @@ async function main() {
             show(made, rest[0])
           } else if (sub === 'probe') {
             ensure(edit && allowNode, 'Käynnistä valinnoilla --edit ja --node-tests.')
-            say('Rikotaan yksi kohta yksityisessä kopiossa. Projektia ei muuteta.')
-            const before = await ask('Korvattava kohta tiedostossa ' + rest[1] + ' > ')
-            const after = await ask('Rikottu versio > ')
-            const x = await api('probe', { ref: rest[0], file: rest[1], before, after })
-            for (const r of x.probes) say(r.check, r.state === 'killed' ? 'huomasi rikotun toteutuksen' : 'EI huomannut rikottua toteutusta')
+            if (rest[0] === 'auto') {
+              // Many small automatic breaks of one file, the whole test selection for each.
+              ensure(rest[1], 'Käyttö: /req probe auto TIEDOSTO [MÄÄRÄ 1–30]')
+              say('Rikotaan tiedostoa ' + rest[1] + ' pienin muutoksin yksityisessä kopiossa. Projektia ei muuteta. Tämä voi kestää hetken.')
+              const x = await api('probe', { auto: true, file: rest[1], ...(rest[2] ? { max: Number(rest[2]) } : {}) })
+              x.lines.slice(0, 40).forEach((l) => say(l))
+            } else {
+              say('Rikotaan yksi kohta yksityisessä kopiossa. Projektia ei muuteta.')
+              const before = await ask('Korvattava kohta tiedostossa ' + rest[1] + ' > ')
+              const after = await ask('Rikottu versio > ')
+              const x = await api('probe', { ref: rest[0], file: rest[1], before, after })
+              for (const r of x.probes) say(r.check, r.state === 'killed' ? 'huomasi rikotun toteutuksen' : 'EI huomannut rikottua toteutusta')
+            }
           } else if (sub === 'impact') {
             const x = await api('impact', rest[0] ? { index: idOf(rest[0]) } : {})
             for (const h of x.hits) say(h.file, '(' + h.how + ')', '→', h.path.slice(1).join(' → ') || 'suoraan', '→', h.criterion, '·', h.via)
@@ -672,7 +680,10 @@ async function main() {
         if (op === '/land') {
           // One review of the result: test and save every open change set, link the tests, close the task.
           ensure(edit, 'Käynnistä valinnalla --edit.')
-          const x = await api('land')
+          ensure(!arg || arg === 'proof', 'Käyttö: /land tai /land proof (testit, jotka todistavat jo toimivaa käytöstä)')
+          const extra = arg === 'proof' ? { proof: true } : {}
+          const x = await api('land', extra)
+          if (extra.proof) say('Testit tallennetaan todistavina: niiden ei tarvitse ensin epäonnistua, mutta niiden pitää mennä läpi nykyisellä koodilla.')
           for (const b of x.batches) say('Muutosjoukko', b.index + 1, b.accept ? '(testit vaatimuksille ' + b.accept.join(', ') + ')' : '', '·', b.files.join(', '))
           for (const l of x.links) say('Linkitetään', l.ref, '←', l.check)
           say(x.scope ? 'Tehtävä ' + x.scope.join(', ') + ' suljetaan, jos näyttö riittää.' : 'Keskustelulla ei ole nimettyjä kriteerejä, joten tehtävää ei suljeta.')
@@ -680,10 +691,12 @@ async function main() {
             say('Peruttu. Mitään ei tallennettu.')
             continue
           }
-          const done = await api('land', { confirm: x.token })
+          const done = await api('land', { ...extra, confirm: x.token })
           chat = await api('get')
           say('Tallennettu', done.applied.length + '/' + x.batches.length, 'muutosjoukkoa · linkitetty', done.linked, 'testiä ·', done.closed ? 'tehtävä suljettu' : 'tehtävä avoinna')
-          if (done.stopped) say('Pysähtyi:', done.stopped)
+          if (done.stopped) say('Pysähtyi:', done.stopped + (/todistavina testeinä/.test(done.stopped) ? ' Komento: /land proof' : ''))
+          if (done.remaining) say('Tehtävästä on vielä ' + done.remaining + ' kriteeriä ilman läpäistyä näyttöä.')
+          if (done.project) say(done.project)
           render(done).forEach((line) => say(line))
           continue
         }

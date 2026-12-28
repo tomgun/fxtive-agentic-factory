@@ -34,7 +34,7 @@ export function stageOf(body = []) {
   return { stage: 0, index: -1 }
 }
 const count = (n, one, many) => n + ' ' + (n === 1 ? one : many)
-export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {}, adoptable = 0 }) {
+export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {}, adoptable = 0, sweeps = [] }) {
   const live = criteria.filter((c) => c.intent !== 'retired')
   const proven = live.filter((c) => (c.accepted || c.proposed)?.verification === 'passed').length
   // A task is named by what was asked, when the conversation holds that. Otherwise by its title,
@@ -54,13 +54,28 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   // A changed requirement or test waits for the person's decision wherever it was made.
   const open = findings.filter((f) => f.key && ['block', 'review'].includes(f.level))
   if (open.length) waiting.push({ text: 'Päätä ' + open.length + ' muutoksesta vaatimuksiin tai suojattuihin testeihin', title: cut(open[0].message || '', 80), action: { do: 'approve' } })
+  // One agent run takes at most eight requirements. A larger task is handed out in parts, and only
+  // the requirements that still have an unproven criterion are offered.
+  const proved = (ref) => live.some((c) => c.ref === ref && (c.accepted || c.proposed)?.verification === 'passed')
+  const part = (scope = []) => {
+    const of = (ref) => ref.split('/')[0]
+    // With nothing left to prove the whole task is offered, as it always was.
+    const open = scope.filter((r) => !proved(r))
+    const left = [...new Set((open.length ? open : scope).map(of))]
+    const now = left.slice(0, 8)
+    return { ids: now, criteria: scope.filter((r) => now.includes(of(r))), later: left.length - now.length }
+  }
   for (const t of tasks)
-    if (t.stage === 2 && !t.busy)
+    if (t.stage === 2 && !t.busy) {
+      const x = part(t.criteria)
       waiting.push(
-        can.delegate
-          ? { text: 'Anna hyväksytty vaatimus toteutettavaksi', title: t.title, stage: 2, action: { do: 'work', chat: t.chat, criteria: t.criteria } }
-          : { text: 'Jatka toteutusta keskustelussa', title: t.title, stage: 2, action: { do: 'open', chat: t.chat } },
+        !can.delegate
+          ? { text: 'Jatka toteutusta keskustelussa', title: t.title, stage: 2, action: { do: 'open', chat: t.chat } }
+          : x.later
+              ? { text: 'Anna toteutettavaksi ' + x.ids.length + ' vaatimusta (' + x.ids[0] + '…' + x.ids.at(-1) + '). Seuraaviin eriin jää ' + x.later + '.', title: t.title, stage: 2, action: { do: 'work', chat: t.chat, criteria: x.criteria, later: x.later } }
+              : { text: 'Anna hyväksytty vaatimus toteutettavaksi', title: t.title, stage: 2, action: { do: 'work', chat: t.chat, criteria: x.criteria } },
       )
+    }
   // A criterion without a test is work that is not done yet, said as such. Any other block is named.
   const untested = findings.filter((f) => f.code === 'NO-CHECK').length
   const blocked = findings.find((f) => f.level === 'block' && !f.key && f.code !== 'NO-CHECK')
@@ -74,6 +89,8 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   const evident = live.length > 0 && proven === live.length
   facts.push(!last ? (evident ? 'Tallennetun näytön mukaan jokaisen kriteerin testit menevät läpi.' : 'Testejä ei ole ajettu tämän käynnistyksen aikana.') : (last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') + (last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'))
   if (untested) facts.push(count(untested, 'kriteeriltä', 'kriteeriltä') + ' puuttuu vielä testi. Se syntyy toteutuksen yhteydessä.')
+  // What the latest break runs said about the tests, newest first and at most three.
+  for (const x of [...sweeps].sort((a, b) => b.at - a.at).slice(0, 3)) facts.push('Rikkomiskoe ' + x.file + ': testit huomasivat ' + x.killed + '/' + x.total + ' rikkomusta' + (x.current ? '' : ' (tiedosto on muuttunut kokeen jälkeen)') + '.')
   if (blocked) facts.push('Este: ' + cut(blocked.message || blocked.code, 140))
   for (const u of usage) {
     if (u.state !== 'near' && u.state !== 'over') continue

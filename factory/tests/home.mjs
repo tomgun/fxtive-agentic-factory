@@ -130,3 +130,22 @@ test('an empty project asks what to build, a quiet one says so, and trouble is n
   assert.doesNotMatch(todo, /Este:/)
   assert.equal(about('# Otsikko\n\n| a | b |\n\n```sh\nnpm i\n```\n'), '')
 })
+
+test('a task larger than one agent run is handed out in parts of at most eight requirements, and only what is still unproven', () => {
+  const refs = Array.from({ length: 11 }, (_, i) => 'R-' + (i + 1) + '/C-1')
+  const big = { role: 'note', text: 'Tehtävän kriteerit', scope: [...refs, 'R-2/C-2'], at: 7 }
+  const view = home({
+    name: 'peli',
+    criteria: [...refs.map((r, i) => crit(r, i === 0 ? 'passed' : 'unlinked')), crit('R-2/C-2', 'passed')],
+    trust: 'baseline',
+    chats: [{ id: 'a', title: 'Peli', body: [big] }],
+    can: { accept: true, delegate: true },
+  })
+  const w = view.waiting[0]
+  // R-1 is proven and left out. R-2 goes whole, with its proven criterion, because the agent is given requirements.
+  assert.deepEqual(w.action, { do: 'work', chat: 'a', criteria: ['R-2/C-1', 'R-3/C-1', 'R-4/C-1', 'R-5/C-1', 'R-6/C-1', 'R-7/C-1', 'R-8/C-1', 'R-9/C-1', 'R-2/C-2'], later: 2 })
+  assert.equal(w.text, 'Anna toteutettavaksi 8 vaatimusta (R-2…R-9). Seuraaviin eriin jää 2.')
+  // A task that fits one run is said as before.
+  const small = home({ criteria: [crit('R-1/C-1', 'unlinked')], trust: 'baseline', chats: [{ id: 'a', title: 'Pieni', body: [scope] }], can: { delegate: true } }).waiting[0]
+  assert.deepEqual([small.text, small.action], ['Anna hyväksytty vaatimus toteutettavaksi', { do: 'work', chat: 'a', criteria: ['R-1/C-1'] }])
+})

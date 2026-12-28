@@ -184,6 +184,8 @@ Täysi ajo on vertailukohta kahdella tasolla. Satunnaiset tilasiirtymät tarkist
 
 ## Työnkulut ja käyttäjän toimet
 
+Selaimessa on oletuksena yksi kenttä: kysymys saa vastauksen ja muutospyyntö vaatimusehdotuksen, eikä työtapaa valita (D19). Kun projektilla on lähtötaso, koodimuutos tallennetaan vain tehtävässä, joka nimeää hyväksytyn kriteerin. Hyväksytty ehdotus nimeää sen itse; refaktoroinnille tai korjaukselle nimeä kriteeri komennolla `/req scope VIITE`.
+
 Tavallisessa työssä käyttäjä kuvaa, hyväksyy ja katselmoi. Muu on automaattista tai tekijän työtä. Jokainen koottu toiminto ajaa samat komennot samoin portein kuin yksittäiset vaiheet, joten valvonta ei kevene, ja vaiheet voi edelleen ajaa käsin.
 
 | Työnkulku | Käyttäjän toimet | Mikä pysäyttää |

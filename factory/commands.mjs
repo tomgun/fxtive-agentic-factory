@@ -948,6 +948,14 @@ export function createEngine({
       if (!undo && trust) {
         const before = judge(p)
         if (before.t.baseline) {
+          // Where requirements are kept, code changes for a requirement that a person has accepted.
+          // The task names its criteria, or an imported change set names the requirement it is for.
+          const scope = scopeOf(c) || [],
+            named = c.body.flatMap((x) => x.batch?.accept || [])
+          ensure(
+            before.decision.criteria.some((x) => (scope.includes(x.ref) || named.includes(x.requirement)) && x.accepted && x.intent !== 'retired'),
+            'Koodimuutos tarvitsee hyväksytyn vaatimuksen. Kuvaa muutos ja hyväksy vaatimusehdotus, tai nimeä tehtävän kriteerit: /req scope VIITE',
+          )
           const after = judge(p, { batch: d, run: evidenceOf(m.report) ?? null }).decision
           const bad = introduced(before.decision, after).filter((f) => !d.accept || !/^EVIDENCE|^NO-CHECK/.test(f.code))
           ensure(!bad.length, bad[0] && 'Vaatimusten tarkistus estää hyväksynnän: ' + bad[0].code + ' ' + bad[0].target + ' · ' + bad[0].message + ' → ' + bad[0].next)

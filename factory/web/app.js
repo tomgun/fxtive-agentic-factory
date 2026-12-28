@@ -527,6 +527,9 @@ function message(m, index) {
           }
         })
         a.append(test)
+        // One review of the whole result: the same gates as the single steps, in order.
+        if (conf.edit && conf.operations.includes('land'))
+          a.append(btn('Katselmoi ja tallenna kaikki', () => landDialog(), 'primary'))
         if (conf.allowNode)
           a.append(
             el('small', 'Testit voivat suorittaa ehdotettua koodia. Tarkista muutos ennen testiä.'),
@@ -1163,6 +1166,52 @@ async function requirementPanel() {
 // A requirement proposal from a model reply or a pasted file. Every change of a choice or of a
 // wording asks the engine again and draws its answer, and the button confirms that drawn answer by
 // its token. What is accepted is therefore exactly what is on the screen.
+async function landDialog() {
+  const x = await api('land')
+  dialog(
+    'Katselmoi ja tallenna',
+    el(
+      'p',
+      'Fxtive ajaa testit, tallentaa muutokset järjestyksessä, linkittää testit ja sulkee tehtävän. Ensimmäinen vaihe, joka ei mene läpi, pysäyttää loput.',
+    ),
+    ...x.batches.flatMap((b) => [
+      el('b', 'Muutosjoukko ' + (b.index + 1) + (b.accept ? ' · testimuutos vaatimukselle ' + b.accept.join(', ') : '')),
+      el('p', b.files.join(', ')),
+    ]),
+    ...(x.links.length ? [el('b', 'Linkitettävät testit'), ...x.links.map((l) => el('p', l.ref + ' ← ' + l.check))] : []),
+    el(
+      'p',
+      x.scope
+        ? 'Tehtävän kriteerit: ' + x.scope.join(', ')
+        : 'Tehtävällä ei ole nimettyjä kriteerejä, joten sitä ei suljeta.',
+    ),
+  )
+  action(
+    'Tallenna',
+    async () => {
+      const done = await api('land', { confirm: x.token })
+      c = await api('get')
+      render()
+      await refresh()
+      dialog(
+        done.stopped ? 'Pysähtyi' : 'Tallennettu',
+        el(
+          'p',
+          'Tallennettu ' +
+            done.applied.length +
+            ' / ' +
+            x.batches.length +
+            ' muutosjoukkoa · linkitetty ' +
+            done.linked +
+            ' testiä · tehtävä ' +
+            (done.closed ? 'suljettu' : 'avoin'),
+        ),
+        ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
+      )
+    },
+    true,
+  )
+}
 async function proposalDialog(source, select, edits = {}) {
   const x = await api('propose', { ...source, select, edits })
   const again = (nextSelect, nextEdits = edits) => proposalDialog(source, nextSelect, nextEdits)

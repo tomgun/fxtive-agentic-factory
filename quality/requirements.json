@@ -1209,7 +1209,7 @@
     },
     {
       "id": "FX-TRACE-03",
-      "must": "Suojatun kriteerin testin, apukoodin, testidatan, testivalinnan, linkin, suojauksen tai tarkistimen muutos vaatii erillisen hyväksynnän, joka sitoo lähtötilan, ehdotetun muutoksen ja perustelun. Vihreä ajo, vanha hyväksyntä, mallin vastaus tai puuttuva lähtötaso ei ohita sitä. Muutos ei saa tuoda uutta poikkeamaa valmistumisreitillä. Tavallinen refaktorointi ei vaadi hyväksyntää.",
+      "must": "Suojatun kriteerin testin, apukoodin, testidatan, testivalinnan, linkin, suojauksen tai tarkistimen muutos vaatii erillisen hyväksynnän, joka sitoo lähtötilan, ehdotetun muutoksen ja perustelun. Vihreä ajo, vanha hyväksyntä, mallin vastaus tai puuttuva lähtötaso ei ohita sitä. Muutos ei saa tuoda uutta poikkeamaa valmistumisreitillä. Tavallinen refaktorointi ei vaadi hyväksyntää. Kun projektilla on hyväksytty lähtötaso, koodimuutos tallennetaan vain tehtävässä, joka nimeää hyväksytyn ja voimassa olevan kriteerin tai jonka tuotu muutosjoukko nimeää vaatimuksensa: ilman sitä tallennus hylätään, eikä tiedosto muutu.",
       "files": [
         "factory/trace.mjs",
         "factory/commands.mjs",
@@ -1266,6 +1266,13 @@
           "before": "if (data.has(name)) fs.chmodSync(path.join(dir, name), 0o444)",
           "after": "",
           "test": "factory/tests/trace.mjs#a locked file is read-only in a work copy, refused on import and blocked in the final difference"
+        },
+        {
+          "id": "M-NOREQ",
+          "file": "factory/commands.mjs",
+          "before": "before.decision.criteria.some((x) => (scope.includes(x.ref) || named.includes(x.requirement)) && x.accepted && x.intent !== 'retired'),",
+          "after": "true,",
+          "test": "factory/tests/trace.mjs#ordinary refactoring and a new test beside a protected one need no approval"
         }
       ]
     },

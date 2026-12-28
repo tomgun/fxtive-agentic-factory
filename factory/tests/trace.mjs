@@ -350,6 +350,11 @@ test('ordinary refactoring and a new test beside a protected one need no approva
   let chat = await run('new')
   chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy })
   chat = await run('verify', { id: chat.id, rev: chat.rev, index: 0 })
+  // Where requirements are kept, even a refactoring is saved for a named, accepted criterion.
+  await assert.rejects(run('apply', { id: chat.id, rev: chat.rev, index: 0, digest: chat.body[0].batch.id }), /Koodimuutos tarvitsee hyväksytyn vaatimuksen/)
+  assert.doesNotMatch(text('src/importer.mjs'), /tooMany/)
+  await assert.rejects(run('scope', { id: chat.id, rev: chat.rev, refs: ['R-99'] }), /Tuntematon viite/)
+  chat = await run('scope', { id: chat.id, rev: chat.rev, refs: ['R-17'] })
   chat = await run('apply', { id: chat.id, rev: chat.rev, index: 0, digest: chat.body[0].batch.id })
   assert.match(text('src/importer.mjs'), /tooMany/)
   // The verified run of the proposal is the evidence of the applied content.

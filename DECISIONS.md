@@ -167,3 +167,17 @@ Tarkoituksellinen rajamuutos: aiempi testi odotti, että merkkijonossa tai komme
 **Riippumaton vertailu.** Aiempi ominaisuustesti käytti samaa lukijaa sekä tulokseen että odotukseen, joten se ei olisi voinut löytää tätä vikaa. Uusi vertailu (`factory/tests/oracle.mjs`) tietää totuuden projektin rakentamisesta ja oikeista testiajoista.
 
 **Kootut päätökset.** Kymmenestä toimesta kolme oli käyttäjän päätöksiä (kuvaus, vaatimusten hyväksyntä, lopputuloksen katselmointi), kuusi determinististä (tehtävän rajaus, kaksi testiajoa, kaksi tallennusta ehdolla että testit menivät läpi, sulkeminen) ja yksi tekijälle annettavaa työtä, jonka tehtävänannon voi johtaa hyväksytyistä vaatimuksista. Testien linkitys nimen mukaan on tekijän väite, joten se pysyy käyttäjän päätöksenä, mutta se näytetään samassa katselmoinnissa kuin muutosjoukot. Koottu toiminto kutsuu samoja komentoja kuin käyttäjä kutsuisi, joten yhtään porttia ei ole kahdessa paikassa eikä mikään kevene. Suojatun testin muutos jäi tarkoituksella erilliseksi hyväksynnäksi: se on riski, jota ei pidä kuitata muun ohessa. Selaimeen koottua katselmointia ei vielä tehty.
+
+## D19 · Yksi kenttä ja yksi polku: muutos alkaa vaatimuksesta — operaattorin linjaus 28.12.2026
+
+Operaattorin linjaus kännykkäkokeilun jälkeen: käyttäjän ei pidä joutua tuntemaan koodia, valitsemaan työtapaa tai muokattavia tiedostoja, ja kun speksit ovat tiukat, muutos alkaa vaatimuksesta ja testeistä. Perusta ensin, tokenien optimointi vasta sen jälkeen. Mallin valinta pysyy näkyvissä, koska käyttäjä haluaa tietää, mikä malli vastaa.
+
+**Yksi kenttä (FX-TRACE-26).** Selaimen oletus on yksi viestikenttä. Malli saa voimassa olevat vaatimukset ja ohjeen joko vastata kysymykseen tai tehdä muutospyynnöstä vaatimusehdotuksen. Koodi ratkaisee lohkosta, kumpi vastaus on. Malli voi siis tulkita viestin väärin, mutta seuraus on enintään turha ehdotus tai vastaus ilman ehdotusta: tästä tilasta ei ole polkua, joka muuttaisi tiedostoa. Hinta: jokainen viesti kantaa voimassa olevat vaatimukset, myös pelkkä kysymys. Työtavat Ehdota muutosta ja Muistiinpano ovat asetuksen takana.
+
+**Fxtive valitsee mallille luettavat tiedostot.** Lähetys ilman omaa valintaa käyttää samaa paikallista hakua kuin Kokoa konteksti ja näyttää tiedostot esikatselussa poistettavina. Turvallisuus ei nojannut siihen, että käyttäjä valitsee tiedostot, vaan siihen, että muutos näytetään, testataan ja hyväksytään.
+
+**Ei koodimuutosta ilman hyväksyttyä vaatimusta (FX-TRACE-03, M-NOREQ).** Kun projektilla on hyväksytty lähtötaso, muutosjoukon tallennus vaatii, että tehtävä nimeää hyväksytyn ja voimassa olevan kriteerin tai että tuotu muutosjoukko nimeää vaatimuksensa. Tämä muuttaa D04:n linjaa, jossa yksin työskentelevä sai tehdä suoran muutoksen: pienikin korjaus ja refaktorointi nimeää nyt kriteerin, jonka alla se tehdään. Ohitusta ei ole. Projekti ilman lähtötasoa toimii kuten ennen. Sääntö ei arvioi, liittyykö muutos nimettyyn kriteeriin: sen näkee ihminen katselmoinnissa.
+
+**Koottu katselmointi selaimessa.** Avoimen muutosjoukon vieressä on Katselmoi ja tallenna kaikki, joka kutsuu samaa `land`-toimintoa kuin pääte.
+
+Tekemättä: `toteuta` selaimessa (agenttiajo kestää jopa puoli tuntia eikä sovi yhteen HTTP-pyyntöön, joten se tarvitsee taustatyön ja tilan seurannan), yksi tilanäkymä, päätteen yhden kentän tila ja oletusmalli asetuksiin.

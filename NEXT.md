@@ -79,6 +79,14 @@ Commitit 3a999f0, 86e36e3 ja dokumentit 409ec1b, pushattu 28.12.2026. Perustelut
 - Ajettu: `./dev full` (70 vaatimusta, kaikki 176 mutaatiota kaadettu, selainkoe läpi), `./dev quick` (110 Node-testiä, tyyppitarkistus), `python3 -m unittest discover -s checks` (ok), `python3 checks/integration.py` (Docker läpi).
 - Operaattori kokeili 28.12.2026: `tailscale serve --bg 4173` Macilla ja Safari iPhonessa avasivat työtilan etäosoitteesta. Kännykän pitää olla samassa tailnetissä. Työnkulkua (ehdotus, hyväksyntä, `/land`) ei ole vielä käyty kännykällä läpi. ROADMAP C3 ja E2 sisältävät operaattorin linjaukset GitHub-hyväksyjistä ja etäkäytöstä.
 
+## Valmistunut 28.12.2026 · yksi kenttä ja yksi polku (Fable, macOS arm64) · D19
+
+- **FX-TRACE-26**: selaimen oletus on yksi kenttä (tila `auto`): kysymys saa vastauksen, muutospyyntö vaatimusehdotuksen, eikä tilasta ole polkua tiedoston muuttamiseen. Työtavat ovat asetuksessa Näytä työtavat (selaimen muisti, osoitekohtainen).
+- **M-NOREQ** (FX-TRACE-03): lähtötason omaavassa projektissa muutosjoukon tallennus vaatii nimetyn, hyväksytyn kriteerin. Tarkoituksellinen rajamuutos: testi "ordinary refactoring…" nimeää nyt kriteerin ja tarkistaa, että ilman sitä tallennus hylätään.
+- Selain: Katselmoi ja tallenna kaikki (`land`), esikatselun tekniset luvut koko syötteen alla.
+- Ajettu: `./dev full` (71 vaatimusta, kaikki 181 mutaatiota kaadettu, selainkoe läpi), `python3 -m unittest discover -s checks` (48 ok), `python3 checks/integration.py` (Docker läpi).
+- Kokeilematta oikealla mallilla: tulkitseeko malli kysymyksen ja muutospyynnön oikein yhden kentän ohjeella. Tekemättä: `toteuta` selaimessa, yksi tilanäkymä, päätteen yhden kentän tila.
+
 Viimeisin ajo 24.12.2026 (ennen vaatimustenhallintaa): `./dev quick` (57 Node-testiä), `python3 -m unittest discover -s checks` (45 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 
 Kokeiltu oikealla ohjelmalla pelin kopioilla ilman mallikutsuja: RETKI-2:n muutos ja uusi RETKI-3 omalla testitiedostollaan oikeassa järjestyksessä, väärä tai puuttuva vaatimuksen nimi hylättiin, kansiot päätyivät identtisiksi.

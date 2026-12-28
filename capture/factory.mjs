@@ -307,6 +307,16 @@ try {
   await page.getByText('Muutosjoukko työkopiosta labwork').waitFor()
   await page.getByText('.worker { color: teal }').first().waitFor()
   assert.equal(readFileSync(join(other, 'style.css'), 'utf8'), labStyle)
+  // The combined review shows what would be saved. The task names no accepted criterion and this
+  // server may not run tests, so the first gate stops it and nothing is written.
+  await button('Katselmoi ja tallenna kaikki')
+  await page.getByText('Tehtävällä ei ole nimettyjä kriteerejä').waitFor()
+  assert.match(await q('#body').textContent(), /style\.css/)
+  await button('Tallenna')
+  await page.getByRole('heading', { name: 'Pysähtyi' }).waitFor()
+  assert.match(await q('#body').textContent(), /Tallennettu 0 \/ 1 muutosjoukkoa/)
+  assert.equal(readFileSync(join(other, 'style.css'), 'utf8'), labStyle)
+  await click('#close')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(300)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)

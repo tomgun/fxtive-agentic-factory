@@ -44,6 +44,8 @@ import {
 } from './trace.mjs'
 
 export const protocol = 1
+// A file that is a test by its name and place. Whether it holds tests is read when it is taken into use.
+const likelyTest = (n) => (/\.(?:[cm]?js|ts)$/.test(n) && (/(?:^|\/)(?:tests?|__tests__)\//.test(n) || /\.(?:test|spec)\.[cm]?[jt]s$/.test(n))) || /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/.test(n)
 const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status', 'home']
 // Requirement tracing. Reading needs no permission. Writing needs --edit and the trusted store.
 const tracing = ['req', 'impact', 'brief', 'export', 'adopt', 'propose']
@@ -395,9 +397,7 @@ export function createEngine({
       // the program does now, not what it should do, and it is never accepted without a person.
       const rows = outside(p)
       const all = list(p).files
-      const likely = all.filter(
-        (n) => (/\.(?:[cm]?js|ts)$/.test(n) && (/(?:^|\/)(?:tests?|__tests__)\//.test(n) || /\.(?:test|spec)\.[cm]?[jt]s$/.test(n))) || /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/.test(n),
-      )
+      const likely = all.filter(likelyTest)
       const { t, candidate } = look(p, undefined, [...rows.flatMap((r) => r.tests), ...likely])
       const named = (file) => (candidate.tests[file]?.cases || []).map((x) => x.name)
       const found = likely.filter((n) => !candidate.profile.node.includes(n) && named(n).length)
@@ -801,6 +801,8 @@ export function createEngine({
         chats,
         usage: meter ? providers.map((x) => usageState(meter.read(), x, limits[x], Date.now())) : [],
         can: { accept: operations.includes('baseline'), delegate: operations.includes('delegate') },
+        // Test files by their names, for a project that has no requirements yet. Looking is cheap; /req adopt reads them.
+        adoptable: seen.criteria?.length ? 0 : list(p).files.filter(likelyTest).length,
       })
     }
     if (a.op === 'list') return { chats: db ? db.list(p) : [], ...list(p) }

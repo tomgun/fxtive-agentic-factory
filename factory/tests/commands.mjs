@@ -489,6 +489,19 @@ test('a second process cannot start another model call in a chat while a recent 
   await ask(second)
   assert.equal(calls, 2)
 })
+test('a project with tests and no requirements is led to adoption first, and looking writes nothing', async (t) => {
+  const { run, file } = setup(t, { history: true, edit: true })
+  const dir = path.dirname(file)
+  assert.deepEqual((await run('home')).next.action, { do: 'write' })
+  fs.mkdirSync(path.join(dir, 'tests'))
+  fs.writeFileSync(path.join(dir, 'tests', 'a.test.mjs'), "import { test } from 'node:test'\ntest('adds', () => {})\n")
+  fs.writeFileSync(path.join(dir, 'test_b.py'), 'import unittest\n')
+  const view = await run('home')
+  assert.deepEqual(view.next.action, { do: 'adopt' })
+  assert.match(view.next.text, /on jo 2 testitiedostoa/)
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['example.js', 'test_b.py', 'tests'])
+})
+
 test('agent work can run in the background: the start returns at once, a stop imports nothing and lost work is said once', async (t) => {
   let release, started
   const gate = () => new Promise((done) => (release = done))

@@ -34,7 +34,7 @@ export function stageOf(body = []) {
   return { stage: 0, index: -1 }
 }
 const count = (n, one, many) => n + ' ' + (n === 1 ? one : many)
-export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {} }) {
+export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {}, adoptable = 0 }) {
   const live = criteria.filter((c) => c.intent !== 'retired')
   const proven = live.filter((c) => (c.accepted || c.proposed)?.verification === 'passed').length
   // A task is named by what was asked, when the conversation holds that. Otherwise by its title,
@@ -82,7 +82,9 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
     ? { text: first.text + (first.title ? ' · ' + first.title : ''), action: first.action }
     : last && !last.ok && last.current
       ? { text: 'Testit eivät mene läpi. Kysy, mikä on rikki ja miten se korjataan.', action: { do: 'write', text: 'Testit eivät mene läpi. Mikä on rikki ja miten se korjataan?' } }
-      : !live.length
+      : !live.length && adoptable
+        ? { text: 'Projektissa on jo ' + count(adoptable, 'testitiedosto', 'testitiedostoa') + '. Ota projekti käyttöön: näet, mitä löytyi, ja mitään ei kirjata ilman lupaasi.', action: { do: 'adopt' } }
+        : !live.length
         ? { text: 'Kerro omin sanoin, mitä haluat rakentaa. Siitä tehdään ensimmäinen vaatimus.', action: { do: 'write' } }
         : live.length && trust !== 'baseline' && can.accept
           ? { text: 'Vahvista nykyiset vaatimukset lähtötasoksi, jotta niiden muutokset vaativat päätöksesi.', action: { do: 'baseline' } }

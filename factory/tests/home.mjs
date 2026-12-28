@@ -93,6 +93,11 @@ test('an empty project asks what to build, a quiet one says so, and trouble is n
   assert.match(empty.next.text, /mitä haluat rakentaa/)
   assert.equal(empty.lines[0], 'uusi')
   assert.deepEqual(empty.health, { criteria: 0, proven: 0, tests: 'none' })
+  // A project that already has tests is taken into use before anything new is asked for.
+  const old = home({ name: 'vanha', adoptable: 3 })
+  assert.deepEqual(old.next.action, { do: 'adopt' })
+  assert.match(old.next.text, /on jo 3 testitiedostoa/)
+  assert.deepEqual(home({ name: 'p', adoptable: 3, criteria: [crit('R-1/C-1')], trust: 'baseline' }).next.action, { do: 'write' })
   assert.doesNotMatch(empty.lines.join('\n'), /Mikään ei odota|0 hyväksymis/)
   const live = { name: 'p', criteria: [crit('R-1/C-1')], trust: 'baseline', last: { ok: true, current: true } }
   const quiet = home(live)

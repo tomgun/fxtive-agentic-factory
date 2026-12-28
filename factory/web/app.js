@@ -413,10 +413,11 @@ async function homeView() {
     if (a.do === 'land') return conf.operations.includes('land') ? landDialog() : undefined
     if (a.do === 'approve' || a.do === 'baseline') return $('overview').click()
     if (a.do === 'work') return workDialog(a.criteria)
+    if (a.do === 'adopt') return adoptDialog()
     if (a.do === 'write' && a.text) $('text').value = a.text
     $('text').focus()
   }
-  const label = { proposal: 'Lue ehdotus', land: 'Avaa muutos', approve: 'Avaa päätökset', baseline: 'Avaa vahvistus', work: 'Toteuta agentilla', open: 'Avaa tehtävä', write: 'Kirjoita' }
+  const label = { proposal: 'Lue ehdotus', land: 'Avaa muutos', approve: 'Avaa päätökset', baseline: 'Avaa vahvistus', work: 'Toteuta agentilla', adopt: 'Näytä löydetyt', open: 'Avaa tehtävä', write: 'Kirjoita' }
   const names = ['Pyyntö', 'Vaatimus', 'Toteutus', 'Katselmointi', 'Valmis']
   // Where a task is on its way from a request to finished work.
   const track = (stage) => {
@@ -425,7 +426,7 @@ async function homeView() {
     names.forEach((n, i) => t.append(el('li', n, i < stage ? 'done' : i === stage ? 'now' : '')))
     return t
   }
-  const glyph = { proposal: 'plan', land: 'check', approve: 'check', baseline: 'check', work: 'fork', open: 'chat', write: 'pen' }
+  const glyph = { adopt: 'folder', proposal: 'plan', land: 'check', approve: 'check', baseline: 'check', work: 'fork', open: 'chat', write: 'pen' }
   const icon = (name) => {
     const i = el('i')
     i.dataset.i = name
@@ -1510,6 +1511,40 @@ async function proposalDialog(source, select, edits = {}) {
     action('Jätä myöhemmäksi', close)
   }
   $('body').append(el('small', x.trust === 'baseline' ? 'Hyväksyminen kirjaa vaatimukset voimaan. Projektin koodi ei muutu vielä: toteutus on erillinen askel, ja sen tulos tulee sinulle tarkistettavaksi.' : 'Kirjaaminen ei muuta projektin koodia.'))
+}
+// Taking an existing project into use: what was found is shown first, and it is written only as
+// drafts and only when the person says so. Nothing is accepted here.
+async function adoptDialog() {
+  const x = await api('adopt')
+  const inv = x.inventory
+  dialog(
+    'Ota projekti käyttöön',
+    el('p', 'Fxtive luki projektin testit ja speksit. Alla on, mitä löytyi. Mitään ei ole vielä kirjattu.'),
+    el('b', 'Testit: ' + inv.tests.found.length + ' tiedostoa, ' + inv.tests.cases + ' nimettyä testiä'),
+    ...inv.tests.found.slice(0, 20).map((f) => el('small', f)),
+    ...(inv.specs.length ? [el('b', 'Speksit'), el('small', inv.specs.join(', '))] : []),
+    el('b', 'Toteutus'),
+    el('small', 'Testien kattamia tiedostoja ' + inv.code.known.length + ', kartoittamatta ' + inv.code.unmapped.length + ' (mikään testi ei tuo niitä).'),
+    el('b', 'Kirjattaisiin luonnoksiksi'),
+    ...(x.added.length + x.observed.length ? [] : [el('small', 'Ei kirjattavia vaatimuksia.')]),
+    ...x.added.map((r) => el('small', r.id + ' · ' + r.text + ' · ' + r.checks.length + ' testiä')),
+    ...x.observed.map((r) => el('small', r.id + ' · havaittu nykyinen käyttäytyminen, ei vielä vaatimus · ' + r.source + ' · ' + r.criteria.length + ' testiä')),
+    el('p', 'Havaittu käyttäytyminen kertoo, mitä ohjelma tekee nyt, ei mitä sen pitäisi tehdä. Luonnokset eivät ole voimassa ennen kuin vahvistat lähtötason.', 'warning'),
+  )
+  const writes = (!inv.profile && inv.tests.found.length) || x.added.length + x.observed.length
+  if (writes && conf.edit && conf.operations.includes('draft'))
+    action(
+      'Kirjaa luonnoksiksi',
+      async () => {
+        await api('adopt', { write: true })
+        close()
+        toast('Kirjattu luonnoksina. Mikään ei ole hyväksytty.')
+        refresh()
+        homeView()
+        trace()
+      },
+      true,
+    )
 }
 // Agent work on accepted criteria, in the background. The person sees the task, the limits and what
 // it costs, and may allow one continuation after the five-hour limit resets. Nothing is allowed by default.

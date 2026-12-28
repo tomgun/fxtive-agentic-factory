@@ -198,6 +198,7 @@ async function main() {
     if (a.do === 'land') return '/land'
     if (a.do === 'approve') return '/req approve'
     if (a.do === 'baseline') return '/req baseline'
+    if (a.do === 'adopt') return '/req adopt'
     if (a.do === 'work') {
       const ids = [...new Set(a.criteria.map((ref) => ref.split('/')[0]))].slice(0, 8)
       return '/delegate ' + ids.join(' ') + ' Toteuta hyväksytyt vaatimukset ' + ids.join(', ') + '.'

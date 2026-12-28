@@ -166,6 +166,12 @@ Operaattorin lupa: jatka suunniteltuja töitä itsenäisesti ja käytä Codexia 
 - Päätteessä `/web KYSYMYS` vie verkkotutkimuksen kolme askelta läpi, jokainen omalla vahvistuksellaan (FX-RESEARCH-01, M-NOSEARCHER).
 - ROADMAP A4 kohta 5: haku koodista ei löytänyt henkilökohtaisia polkuja, tilejä, organisaatioita tai projektinimiä (vain demosisältö ja testien esimerkkinimet). Jäljellä olevat yhden käyttäjän oletukset: suomenkielinen käyttöliittymä ainoana kielenä, vaatimustunnisteen muoto `ABC-1`, testiajurit node:test ja Python unittest, tarkistin TypeScriptille.
 
+## Valmistunut 28.12.2026 · olemassa olevan projektin käyttöönotto näkyviin (Fable, macOS arm64) · ROADMAP A4 kohta 3
+
+- Käyttöönotto oli jo olemassa (`/req adopt`: inventaario, testiprofiili ja luonnokset luvalla), mutta sitä ei löytänyt. Nyt aloitusnäkymä ohjaa siihen, kun projektilla ei ole vaatimuksia mutta on testitiedostoja (FX-HOME-01, M-NOADOPTSTEP, M-ADOPTBLIND). Päätteessä askel on `/req adopt`, selaimessa dialogi Ota projekti käyttöön, joka näyttää löydetyn ja kirjaa luonnokset vasta painikkeesta.
+- Selaimen käyttöönottodialogilla ei ole selainkoetta; moottorin `adopt` on aiemmissa testeissä.
+- A4:stä jäljellä: uusi projekti yhdellä komennolla (kohta 4).
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

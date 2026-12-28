@@ -43,7 +43,7 @@ ensure(
 const allowNode = options.includes('--node-tests')
 const edit = options.includes('--edit'),
   models = ['manual']
-if (options.includes('--claude')) models.push('fable', 'opus', 'claude')
+if (options.includes('--claude')) models.push('fable', 'opus', 'claude', 'web')
 const choice = codexChoice(options)
 if (options.some((x) => x === '--codex' || x.startsWith('--codex='))) models.push('codex')
 if (options.includes('--vm')) models.push('vm-fable', 'vm-claude', 'vm-codex')

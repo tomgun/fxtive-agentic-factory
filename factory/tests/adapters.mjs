@@ -531,3 +531,36 @@ test('Codex tells its limits without a model call, and silence is not a figure',
       else process.env[k] = v
   }
 })
+
+test('only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns', async (t) => {
+  const home = fixture(t)
+  const original = { HOME: process.env.HOME, PATH: process.env.PATH, FX_AUTH_OVERRIDE: process.env.FX_AUTH_OVERRIDE }
+  process.env.HOME = home
+  process.env.PATH = home
+  delete process.env.FX_AUTH_OVERRIDE
+  try {
+    fs.writeFileSync(
+      path.join(home, 'claude'),
+      '#!' + process.execPath + '\n' +
+        `const args=process.argv.slice(2),out=(o)=>console.log(JSON.stringify(o))
+ if(args[0]==='auth')out({authMethod:'claude.ai',loggedIn:true})
+ else out({type:'result',is_error:false,result:JSON.stringify({args,cwd:require('fs').readdirSync('.'),cap:process.env.CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION}),usage:{input_tokens:2,output_tokens:4}})`,
+      { mode: 0o700 },
+    )
+    const after = (args, flag) => args[args.indexOf(flag) + 1]
+    const web = JSON.parse((await invoke('web', 'toimeksianto')).text)
+    assert.deepEqual([after(web.args, '--tools'), after(web.args, '--allowedTools'), after(web.args, '--max-turns'), after(web.args, '--model')], ['WebSearch', 'WebSearch', '12', 'haiku'])
+    // It runs in an empty folder, without the user's settings, servers or a stored session.
+    assert.deepEqual([web.cwd, web.cap], [[], '12'])
+    assert.ok(web.args.includes('--strict-mcp-config') && web.args.includes('--no-session-persistence') && after(web.args, '--setting-sources') === '')
+    // Every other call stays as it was: no tool at all and a single turn.
+    for (const model of ['fable', 'opus', 'claude']) {
+      const reply = JSON.parse((await invoke(model, 'kysymys')).text),
+        plain = reply.args
+      assert.equal(reply.cap, undefined)
+      assert.deepEqual([after(plain, '--tools'), plain.includes('--allowedTools'), after(plain, '--max-turns')], ['', false, '1'])
+    }
+  } finally {
+    for (const [k, v] of Object.entries(original)) v === undefined ? delete process.env[k] : (process.env[k] = v)
+  }
+})

@@ -1081,7 +1081,7 @@ export function createEngine({
     } else if (a.op === 'preview' || a.op === 'send') {
       ensure(models.includes(a.model) && !c.archived)
       // A drafting request carries what is in force, computed here and never taken from the caller.
-      const work = workFor(p, c, ['req', 'auto'].includes(a.mode) ? { ...a, known: knownOf(p) } : { ...a, known: undefined })
+      const work = workFor(p, c, ['req', 'auto', 'brief'].includes(a.mode) ? { ...a, known: knownOf(p) } : { ...a, known: undefined })
       // What this subscription has spent lately, and a model of another subscription that has room.
       const spent = (model) => {
         const provider = providerOf(model)
@@ -1191,6 +1191,9 @@ export function createEngine({
             message = {
               role: 'assistant',
               proposal: drafted,
+              // A brief waits for the person before it leaves. A search result is untrusted: it is
+              // kept apart from the history and given only to the message that asks about it.
+              ...(work.mode === 'brief' ? { brief: true } : work.mode === 'search' ? { research: true } : {}),
               text,
               at: Date.now(),
               model: work.model,

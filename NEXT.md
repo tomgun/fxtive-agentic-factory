@@ -152,6 +152,14 @@ Operaattorin lupa: jatka suunniteltuja töitä itsenäisesti ja käytä Codexia 
 - `fxtive configure` (FX-SETUP-02, D20, ROADMAP A4 kohta 2): kysyy projektit, luvat ja mallit, näyttää tiedoston ja kirjoittaa sen vain k-vastauksella (0600, tmp + rename). Nimet `setup` ja `init` ovat vanhan GitHub-kulun käytössä, siksi `configure`.
 - ROADMAP A4:stä tekemättä: olemassa olevan projektin käyttöönotto (`fxtive init` on varattu, nimi päätettävä), uusi projekti pohjasta yhdellä komennolla, kovakoodattujen oletusten katselmus.
 
+## Valmistunut 28.12.2026 · verkkotutkimus kolmessa askeleessa (Fable, macOS arm64) · FX-RESEARCH-01, ROADMAP C0
+
+- Selaimen kentän vieressä on Tutki verkosta. (1) `brief`: valittu malli tuntee projektin ja vaatimukset, ei verkkoa, ja kirjoittaa toimeksiannon. (2) `search`: mallitunnus `web` = Claude Code Haiku-mallilla, ainoana työkaluna WebSearch, enintään 12 vuoroa ja 12 hakua, tyhjässä kansiossa; saa vain toimeksiannon. (3) Tulkitse projektin kannalta: tavallinen `auto`-viesti, jolle annetaan juuri se hakutulos merkittynä epäluotettavaksi (`research: N`).
+- Hakutulos ei kuulu keskustelun historiaan eikä näy myöhemmille viesteille. `web` ei vastaa muissa tiloissa, eikä mikään muu malli hae. Jokainen askel kulkee esikatselun kautta.
+- Codexin tietoturvakatselmoinnista korjattu: tulos ei enää jää kiinnitetyksi (pysyvä injektioriski), tulkinta nimeää tuloksen, hakujen määrälle oma katto (`CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION`), toimeksiantoa ei katkaista hiljaa, selaimen teksti ei lupaa liikoja. Ei muutettu: hakuvaiheen teksti voi olla myös käyttäjän oma (ei pakotettu tallennettuun toimeksiantoon), koska esikatselu näyttää täsmälleen lähtevän tekstin.
+- Kokeiltu yhdellä oikealla kutsulla Fxtiven kutsupolun läpi: Haiku vastasi lähteineen, rajatiedot luettiin (5 h 11 %, viikko 9 %).
+- Tekemättä: pääte ei tunne tutkimusaskelia; selainkoe ei kata niitä (moottori ja kutsun valinnat ovat yksikkötesteissä); `roles.research` asetuksiin; WebFetch ei ole käytössä (sivuja ei avata, vain hakutulosten tiivistelmät); Gemini.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

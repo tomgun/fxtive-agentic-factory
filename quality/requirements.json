@@ -650,8 +650,8 @@
         {
           "id": "M-TURNS",
           "file": "factory/provider.mjs",
-          "before": "'--max-turns',\n      '1'",
-          "after": "'--max-turns',\n      '2'",
+          "before": "'--max-turns',\n      '1',\n    ]",
+          "after": "'--max-turns',\n      '2',\n    ]",
           "test": "factory/tests/adapters.mjs#provider sets a single turn and disables tools and session persistence"
         }
       ]
@@ -1817,7 +1817,7 @@
         {
           "id": "M-KNOWN",
           "file": "factory/commands.mjs",
-          "before": "['req', 'auto'].includes(a.mode) ? { ...a, known: knownOf(p) } : { ...a, known: undefined }",
+          "before": "['req', 'auto', 'brief'].includes(a.mode) ? { ...a, known: knownOf(p) } : { ...a, known: undefined }",
           "after": "a",
           "test": "factory/tests/trace.mjs#a proposal cannot approve itself: a model reply, a read-only session and a project without a baseline"
         },
@@ -2296,8 +2296,8 @@
         {
           "id": "M-AUTOKNOWN",
           "file": "factory/commands.mjs",
-          "before": "['req', 'auto'].includes(a.mode) ? { ...a, known: knownOf(p) }",
-          "after": "a.mode === 'req' ? { ...a, known: knownOf(p) }",
+          "before": "['req', 'auto', 'brief'].includes(a.mode) ? { ...a, known: knownOf(p) }",
+          "after": "['req', 'brief'].includes(a.mode) ? { ...a, known: knownOf(p) }",
           "test": "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
         },
         {
@@ -2803,6 +2803,86 @@
           "before": "  readSettings(text, { home: homedir(), has })\n",
           "after": "",
           "test": "factory/tests/settings.mjs#settings by questions: only a typed yes allows anything, what was not asked is kept, and nothing is written unseen"
+        }
+      ]
+    },
+    {
+      "id": "FX-RESEARCH-01",
+      "must": "Verkkotutkimus etenee käyttäjän ottamin askelin. Toimeksiannon kirjoittaa malli, joka tuntee projektin ja voimassa olevat vaatimukset mutta ei pääse verkkoon, ja sille kerrotaan, ettei toimeksiantoon saa tulla tiedostojen sisältöä, salaisuuksia, henkilöiden nimiä eikä sisäisiä tunnisteita. Haun tekee erillinen hakija, joka saa vain käyttäjän näkemän toimeksiannon: ei tiedostoja, historiaa, vaatimuksia eikä projektin nimeä. Hakijalla on ainoana kutsuna työkalu, pelkkä verkkohaku, pienellä mallilla, rajatulla vuoromäärällä, tyhjässä kansiossa ilman käyttäjän asetuksia. Hakija ei vastaa mihinkään muuhun, eikä mikään muu malli hae. Hakujen määrällä on vuorokaton lisäksi oma kattonsa. Haun tulos tallennetaan merkittynä tutkimustulokseksi eikä se kuulu keskustelun tavalliseen historiaan: se annetaan mallille vain siinä viestissä, jossa käyttäjä pyytää juuri sen tulkintaa, kokonaisena ja merkittynä epäluotettavaksi tiedoksi, eikä sen sisältö voi hyväksyä tai muuttaa mitään.",
+      "files": [
+        "factory/chat.mjs",
+        "factory/commands.mjs",
+        "factory/provider.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#web research in steps: the brief knows the project, the search gets the brief alone, and its result is marked untrusted for what follows",
+        "factory/tests/adapters.mjs#only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns"
+      ],
+      "mutations": [
+        {
+          "id": "M-WEBANYWHERE",
+          "file": "factory/chat.mjs",
+          "before": "ensure((mode === 'search') === (model === 'web'),",
+          "after": "ensure(mode !== 'search' || model === 'web',",
+          "test": "factory/tests/trace.mjs#web research in steps: the brief knows the project, the search gets the brief alone, and its result is marked untrusted for what follows"
+        },
+        {
+          "id": "M-SEARCHFILES",
+          "file": "factory/chat.mjs",
+          "before": "    ensure(!files.length, 'Hakuvaiheeseen ei liitetä tiedostoja.')\n",
+          "after": "",
+          "test": "factory/tests/trace.mjs#web research in steps: the brief knows the project, the search gets the brief alone, and its result is marked untrusted for what follows"
+        },
+        {
+          "id": "M-BRIEFBLIND",
+          "file": "factory/chat.mjs",
+          "before": "...(['req', 'auto', 'brief'].includes(mode) && known ? known : {}),",
+          "after": "...(['req', 'auto'].includes(mode) && known ? known : {}),",
+          "test": "factory/tests/trace.mjs#web research in steps: the brief knows the project, the search gets the brief alone, and its result is marked untrusted for what follows"
+        },
+        {
+          "id": "M-ALLTOOLS",
+          "file": "factory/provider.mjs",
+          "before": "      web ? 'WebSearch' : '',\n",
+          "after": "      web ? 'default' : '',\n",
+          "test": "factory/tests/adapters.mjs#only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns"
+        },
+        {
+          "id": "M-BIGSEARCH",
+          "file": "factory/provider.mjs",
+          "before": "args.push('--model', web ? 'haiku' : model)",
+          "after": "args.push('--model', web ? 'opus' : model)",
+          "test": "factory/tests/adapters.mjs#only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns"
+        },
+        {
+          "id": "M-WEBLINGERS",
+          "file": "factory/chat.mjs",
+          "before": "['user', 'assistant', 'note'].includes(m.role) && !m.research)",
+          "after": "['user', 'assistant', 'note'].includes(m.role))",
+          "test": "factory/tests/trace.mjs#web research in steps: the brief knows the project, the search gets the brief alone, and its result is marked untrusted for what follows"
+        },
+        {
+          "id": "M-ANYASRESEARCH",
+          "file": "factory/chat.mjs",
+          "before": "c.body[research]?.research && mode === 'auto'",
+          "after": "mode === 'auto'",
+          "test": "factory/tests/trace.mjs#web research in steps: the brief knows the project, the search gets the brief alone, and its result is marked untrusted for what follows"
+        },
+        {
+          "id": "M-ENDLESSSEARCH",
+          "file": "factory/provider.mjs",
+          "before": "...(web ? ['--max-turns', '12'] : single),",
+          "after": "...(web ? ['--max-turns', '120'] : single),",
+          "test": "factory/tests/adapters.mjs#only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns"
+        },
+        {
+          "id": "M-SEARCHUNCAPPED",
+          "file": "factory/provider.mjs",
+          "before": "web ? { CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION: '12' } : undefined",
+          "after": "undefined",
+          "test": "factory/tests/adapters.mjs#only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns"
         }
       ]
     }

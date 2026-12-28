@@ -45,6 +45,7 @@ const names = {
   codex: 'Codex',
   claude: 'Claude · oletusmalli',
   opus: 'Opus',
+  web: 'Verkkohaku · Haiku',
   local: 'Paikallinen',
   'vm-fable': 'Fable · VM',
   'vm-claude': 'Claude · VM',
@@ -622,6 +623,17 @@ function message(m, index) {
 
   if (m.rejected)
     a.append(el('p', typeof m.rejected === 'string' ? m.rejected : 'Tarkista muutos.', 'warning'))
+  // Web research in steps the person takes: the brief is read before it leaves, the search result
+  // is marked as what it is, and the interpretation is an ordinary message about the project.
+  if (m.brief && !c.busy && conf.models.includes('web'))
+    a.append(
+      el('small', 'Vain tämä toimeksianto lähtee verkkohakua tekevälle mallille ja sen tekemiin hakuihin. Lue se ja varmista, ettei siinä ole mitään luottamuksellista.'),
+      btn('Hae verkosta tällä toimeksiannolla', () => submit(null, { mode: 'search', model: 'web', text: m.text }), 'primary'),
+    )
+  if (m.research) {
+    a.append(el('small', 'Verkkohaun tulos: muiden kirjoittamaa, tarkistamatonta tietoa. Lähteet ovat tekstissä.'))
+    if (!c.busy) a.append(btn('Tulkitse projektin kannalta', () => submit(null, { mode: 'auto', research: index, text: 'Tulkitse mukana oleva verkkohaun tulos tämän projektin kannalta. Mitä siitä seuraa meille, mikä jää epävarmaksi ja mitä suosittelet? Älä ehdota vaatimusmuutosta, ellen pyydä.' }), 'primary'))
+  }
   if (m.proposal)
     a.append(
       m.taken?.length ? el('small', 'Vaatimusehdotus, kirjattu: ' + m.taken.map((x) => x.ref).join(', ')) : el('span'),
@@ -854,6 +866,16 @@ function hint() {
 }
 $('mode').onchange = hint
 advanced()
+// Research starts with a brief written by the model that knows the project. Nothing leaves for the
+// web before the person has read the brief and pressed the search.
+$('research').onclick = () => {
+  const text = $('text').value.trim()
+  if (!text) {
+    $('text').placeholder = 'Kirjoita, mitä haluat selvittää verkosta, ja paina Tutki verkosta uudelleen…'
+    return $('text').focus()
+  }
+  submit(null, { mode: 'brief', text })
+}
 document.querySelectorAll('[data-start]').forEach(
   (b) =>
     (b.onclick = () => {
@@ -952,10 +974,12 @@ $('context').onclick = async () => {
       true,
     )
 }
-async function submit(repair = null) {
-  const mode = repair == null ? $('mode').value : 'edit'
+// stage names a step of web research: its own mode, model and text, whatever the fields hold.
+async function submit(repair = null, stage) {
+  const mode = stage?.mode ?? (repair == null ? $('mode').value : 'edit')
+  const model = stage?.model ?? $('model').value
 
-  const text = repair == null ? $('text').value.trim() : 'Korjaa ehdotus'
+  const text = stage?.text ?? (repair == null ? $('text').value.trim() : 'Korjaa ehdotus')
   if (!text) {
     $('text').focus()
     return
@@ -965,7 +989,7 @@ async function submit(repair = null) {
   $('send').disabled = true
   const project = p.id
   try {
-    if (c && c.used >= c.quota && mode !== 'note' && $('model').value !== 'manual') {
+    if (c && c.used >= c.quota && mode !== 'note' && model !== 'manual') {
       limits()
       return
     }
@@ -977,10 +1001,10 @@ async function submit(repair = null) {
     }
     // Without a selection of their own the user still expects the model to read the project:
     // the local search picks the files and the preview shows them, each one removable.
-    const own = repair != null ? [] : [...selected].map((name) => ({ name, ...ranges.get(name) }))
+    const own = repair != null || mode === 'search' ? [] : [...selected].map((name) => ({ name, ...ranges.get(name) }))
     let auto = []
     if (repair == null && ['auto', 'talk', 'req', 'edit'].includes(mode) && !own.length) {
-      const found = await api('context', { text, files: [], model: $('model').value, history: historyMode, budget })
+      const found = await api('context', { text, files: [], model, history: historyMode, budget })
       if (p.id !== project) return
       auto = found.picks.map((f) => ({ ...f, on: true }))
     }
@@ -991,7 +1015,8 @@ async function submit(repair = null) {
     const args = {
       mode,
       repair,
-      model: $('model').value,
+      model,
+      ...(stage?.research !== undefined ? { research: stage.research } : {}),
       text,
       files: chosen(),
       history: historyMode,
@@ -1637,7 +1662,9 @@ async function init() {
   Object.assign(names, conf.labels || {})
   $('work').hidden = !conf.operations.includes('candidate')
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
-  for (const m of conf.models) $('model').add(option(m, names[m]))
+  // The web searcher is not a model to talk to: it is used by the search step alone.
+  for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))
+  $('research').hidden = !conf.models.includes('web')
   if (conf.models.includes('fable')) $('model').value = 'fable'
   else if (conf.models.includes('codex')) $('model').value = 'codex'
   else if (conf.models.includes('vm-fable')) $('model').value = 'vm-fable'

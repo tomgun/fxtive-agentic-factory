@@ -13,10 +13,12 @@ export function command(
   limit = 128000,
   allowError = false,
   includeStderr = false,
+  env,
 ) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
       cwd,
+      ...(env ? { env: { ...process.env, ...env } } : {}),
       signal,
       timeout: ms,
       stdio: ['pipe', 'pipe', includeStderr ? 'pipe' : 'ignore'],
@@ -246,25 +248,33 @@ export async function invoke(model, prompt, signal, choice) {
           900000,
         ),
       }
-    ensure(['fable', 'claude', 'opus'].includes(model))
+    ensure(['fable', 'claude', 'opus', 'web'].includes(model))
     await auth(dir, signal)
+    // The web searcher is the one call with a tool: web search only, on the small model, for a few
+    // turns. It runs in an empty folder and is given the brief alone.
+    const web = model === 'web'
+    const single = [
+      '--max-turns',
+      '1',
+    ]
     const args = [
       '-p',
       '--tools',
-      '',
+      web ? 'WebSearch' : '',
+      ...(web ? ['--allowedTools', 'WebSearch'] : []),
       '--strict-mcp-config',
       '--setting-sources',
       '',
       '--no-session-persistence',
-      '--max-turns',
-      '1',
+      ...(web ? ['--max-turns', '12'] : single),
       '--output-format',
       'stream-json',
       '--verbose',
     ]
     // 'claude' names no model: Claude Code's own default answers, and the reply says which it was.
-    if (model !== 'claude') args.push('--model', model)
-    const raw = await command('claude', args, prompt, dir, signal, 660000, 500000, true)
+    if (model !== 'claude') args.push('--model', web ? 'haiku' : model)
+    // The searcher's own cap on searches, beside the cap on turns: one turn may hold several.
+    const raw = await command('claude', args, prompt, dir, signal, 660000, 500000, true, false, web ? { CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION: '12' } : undefined)
     // The stream ends with the result. On the way the program tells how much of the subscription
     // is spent and when it frees; an older program prints the result alone.
     let r, limits

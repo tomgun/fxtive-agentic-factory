@@ -1944,3 +1944,45 @@ test('one review of the result runs the same gates as the single steps: a failur
   assert.deepEqual([done.applied.length, done.stopped, done.closed, done.steps, /150/.test(text('src/limits.mjs')), /151/.test(text(reject))], [2, undefined, true, 5, true, true])
   assert.deepEqual((await run('req')).findings.filter((f) => ['block', 'review'].includes(f.level)), [])
 })
+
+test('one field for everything: a reply is an answer or a proposal by its block, and never a change to code', async (t) => {
+  const prompts = []
+  let answer = ''
+  const invoke = async (model, prompt) => (prompts.push(prompt), { text: answer })
+  const { run, confirm, text, p, trust } = setup(t, { ...both, options: { models: ['manual', 'fable'], invoke, waitForReply: true } })
+  await confirm()
+  const before = [...fs.readdirSync(p.root)].sort().map((n) => [n, fs.statSync(path.join(p.root, n)).isFile() ? text(n) : ''])
+  let chat = await run('new')
+  chat = await run('quota', { id: chat.id, rev: chat.rev, amount: 12 })
+  const send = async (message) => {
+    const args = { id: chat.id, rev: chat.rev, model: 'fable', mode: 'auto', files: [], text: message }
+    chat = await run('send', { ...args, digest: (await run('preview', args)).digest })
+    return chat.body.at(-1)
+  }
+  // A question gets an answer. Nothing is proposed and nothing is refused.
+  answer = 'Tuonti hyväksyy sata riviä.'
+  let m = await send('Montako riviä tuonti hyväksyy?')
+  assert.deepEqual([m.role, m.text, m.proposal, m.batch, m.rejected], ['assistant', answer, undefined, undefined, undefined])
+  // The model is told to choose, sees what is in force and gets the only format that leads anywhere.
+  assert.match(prompts[0], /First decide what message is/)
+  assert.match(prompts[0], /"requirements":\[\{"ref":"R-17\/C-1"/)
+  assert.match(prompts[0], /~~~fxtive-proposal/)
+  assert.doesNotMatch(prompts[0], /~~~fxtive\\n\{"edits"/)
+  // A change request becomes a proposal for the register, to be accepted like any other.
+  answer = 'Ehdotan.\n~~~fxtive-proposal\n' + JSON.stringify(csv) + '\n~~~\n'
+  m = await send(csv.request)
+  assert.equal(m.proposal?.format, 'fxtive-proposal')
+  assert.equal(m.rejected, undefined)
+  assert.deepEqual((await run('propose', { id: chat.id, index: chat.body.length - 1 })).selected, ['a', 'b', 'c', 'g'])
+  // A broken block is named, not passed off as an answer.
+  answer = 'Ehdotan.\n~~~fxtive-proposal\n{"format":\n~~~\n'
+  m = await send('Lisää TSV-tuonti')
+  assert.deepEqual([m.proposal, m.rejected], [undefined, 'Ehdotuksen JSON ei kelpaa.'])
+  // A reply that carries edits to code is only text here: this path has no way to change a file.
+  answer = 'Korjasin sen.\n~~~fxtive\n{"edits":[{"file":"src/limits.mjs","before":"100","after":"99"}]}\n~~~\n'
+  m = await send('Korjaa raja')
+  assert.deepEqual([m.batch, m.proposal, m.rejected], [undefined, undefined, undefined])
+  await assert.rejects(run('apply', { id: chat.id, rev: chat.rev, index: chat.body.length - 1, digest: 'x' }))
+  assert.deepEqual([...fs.readdirSync(p.root)].sort().map((n) => [n, fs.statSync(path.join(p.root, n)).isFile() ? text(n) : '']), before)
+  assert.equal(trust.load(p).approvals.length, 0)
+})

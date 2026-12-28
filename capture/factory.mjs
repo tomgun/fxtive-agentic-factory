@@ -48,13 +48,26 @@ try {
   const q = (s) => page.locator(s),
     click = (s) => q(s).click(),
     button = (name) => page.getByRole('button', { name, exact: true }).click()
+  const ways = async (on) => {
+    await click('#menu')
+    await click('#settings')
+    await (on ? q('#ways').check() : q('#ways').uncheck())
+    await click('#close')
+    // The drawer covers the middle of the shade on a narrow screen.
+    if (await q('#shade').isVisible()) await q('#shade').click({ position: { x: 380, y: 400 } })
+  }
   const url = await start()
   assert.equal((await fetch(new URL(url).origin + '/api', { method: 'POST' })).status, 403)
   await page.goto(url)
   await q('#projects option').first().waitFor({ state: 'attached' })
   await q('#tree .file').first().waitFor()
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'Fxtive.png') })
+  // One field by default: no way of working to choose. The rest of this run uses the advanced ways.
+  assert.equal(await q('#mode').isVisible(), false)
+  assert.equal(await q('#mode').inputValue(), 'auto')
   await click('#settings')
+  await q('#ways').check()
+  assert.equal(await q('#mode').isVisible(), true)
   await button('Tarkista Claude-kirjautuminen')
   await q('#notice').waitFor()
   assert.match(await q('#notice').textContent(), /löytyi: Claude\.ai-oletuskirjautuminen/)
@@ -301,6 +314,9 @@ try {
   await click('#menu')
   await click('#new')
   await q('#model').selectOption('manual')
+  // The server was restarted on another address, so the browser is back to the single field.
+  assert.equal(await q('#mode').isVisible(), false)
+  await ways(true)
   // Without a selection the preview offers the files the local search found; each can be left out.
   await q('#mode').selectOption('talk')
   await q('#text').fill('Mitä README.md kertoo projektista?')
@@ -319,6 +335,18 @@ try {
   await page.locator('#body .suggestion', { hasText: 'README.md' }).waitFor()
   assert.match(await q('#body').textContent(), /luettavaksi ja muokattavaksi/)
   await click('#close')
+  // The default single field: a pasted reply with a proposal block offers the requirement review,
+  // a reply without one is an answer.
+  await ways(false)
+  assert.equal(await q('#mode').isVisible(), false)
+  await q('#text').fill('Lisää pelaajalle nimimerkki')
+  await click('#send')
+  await q('#body textarea').fill('Ehdotan.\n~~~fxtive-proposal\n' + JSON.stringify({ format: 'fxtive-proposal', version: 1, request: 'Lisää pelaajalle nimimerkki', understood: 'Pelaaja saa nimimerkin.', items: [{ key: 'a', by: 'user', op: 'add', text: 'Pelaajalla on nimimerkki.' }] }) + '\n~~~\n')
+  await button('Tallenna vastaus')
+  await page.getByRole('button', { name: 'Tarkista vaatimusehdotus' }).waitFor()
+  await ways(true)
+  // The conversation now has a reply, so the composer is folded until the field is tapped.
+  await q('#text').focus()
   await q('#mode').selectOption('note')
   await q('#text').fill('Muista mobiilituki')
   await click('#send')

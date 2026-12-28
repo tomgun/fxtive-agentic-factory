@@ -718,3 +718,7 @@ h2 {
     resize: none;
   }
 }
+/* One field by default. The separate ways of working are an advanced setting. */
+body:not(.advanced) #mode {
+  display: none;
+}

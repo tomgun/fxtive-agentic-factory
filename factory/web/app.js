@@ -678,16 +678,29 @@ $('export').onclick = () => {
     true,
   )
 }
+// By default there is one field: a question gets an answer and a request for a change becomes a
+// proposal for the requirements. The other ways of working are shown only when asked for.
+function advanced(on) {
+  if (on !== undefined) localStorage.setItem('fx-advanced', on ? '1' : '0')
+  const shown = localStorage.getItem('fx-advanced') === '1'
+  document.body.classList.toggle('advanced', shown)
+  if (!shown) $('mode').value = 'auto'
+  hint()
+  return shown
+}
 function hint() {
   const note = $('mode').value === 'note'
   $('model').disabled = note
   $('hint').textContent = note
     ? 'Tallennetaan vain tälle koneelle.'
-    : 'Syöte ≤ ' +
+    : !document.body.classList.contains('advanced')
+      ? 'Kysy tai pyydä muutosta. Näet ennen lähetystä, mitä mallille lähtee.'
+      : 'Syöte ≤ ' +
       { small: 12, normal: 32, large: 96 }[budget] +
       ' kt · Esikatselu ennen lähetystä · ⌘ / Ctrl + Enter'
 }
 $('mode').onchange = hint
+advanced()
 document.querySelectorAll('[data-start]').forEach(
   (b) =>
     (b.onclick = () => {
@@ -810,7 +823,7 @@ async function submit(repair = null) {
     // the local search picks the files and the preview shows them, each one removable.
     const own = repair != null ? [] : [...selected].map((name) => ({ name, ...ranges.get(name) }))
     let auto = []
-    if (repair == null && ['talk', 'req', 'edit'].includes(mode) && !own.length) {
+    if (repair == null && ['auto', 'talk', 'req', 'edit'].includes(mode) && !own.length) {
       const found = await api('context', { text, files: [], model: $('model').value, history: historyMode, budget })
       if (p.id !== project) return
       auto = found.picks.map((f) => ({ ...f, on: true }))
@@ -857,7 +870,8 @@ async function submit(repair = null) {
       included = el('p'),
       payload = el('pre'),
       details = el('details')
-    details.append(el('summary', 'Näytä koko syöte'), payload)
+    const stats = el('p')
+    details.append(el('summary', 'Näytä koko syöte'), stats, payload)
     const check = el('input')
     check.type = 'checkbox'
     check.checked = repair == null && historyMode !== 'none'
@@ -948,11 +962,8 @@ async function submit(repair = null) {
         (x.selected || args.files)
           .map((f) => f.name + (f.start ? ' (' + f.start + '–' + f.end + ')' : ''))
           .join(', ') + (x.history === 'pinned' ? ' · Vain kiinnitetty historia' : '')
-      info.textContent =
-        p.name +
-        ' · ' +
-        (x.selected || args.files).length +
-        ' tiedostoa · ' +
+      info.textContent = p.name + ' · ' + (x.selected || args.files).length + ' tiedostoa'
+      stats.textContent =
         x.sent +
         ' lähiviestiä · ' +
         x.pins +
@@ -1010,6 +1021,14 @@ $('settings').onclick = () => {
         : 'Vain luku. Käynnistä --edit-valinnalla salliaksesi kirjoitukset.',
     ),
   )
+  const ways = el('label'),
+    box = el('input')
+  box.type = 'checkbox'
+  box.id = 'ways'
+  box.checked = advanced()
+  box.onchange = () => advanced(box.checked)
+  ways.append(box, ' Näytä työtavat: suora muutosehdotus ilman vaatimusta ja muistiinpano')
+  $('body').append(ways)
   action('Tuo keskustelu', () => {
     const file = el('input')
     file.type = 'file'

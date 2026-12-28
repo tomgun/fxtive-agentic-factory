@@ -968,7 +968,7 @@ export function createEngine({
     } else if (a.op === 'preview' || a.op === 'send') {
       ensure(models.includes(a.model) && !c.archived)
       // A drafting request carries what is in force, computed here and never taken from the caller.
-      const work = workFor(p, c, a.mode === 'req' ? { ...a, known: knownOf(p) } : { ...a, known: undefined })
+      const work = workFor(p, c, ['req', 'auto'].includes(a.mode) ? { ...a, known: knownOf(p) } : { ...a, known: undefined })
       if (a.op === 'preview')
         return {
           ...work,
@@ -1043,7 +1043,8 @@ export function createEngine({
               }
             }
             let drafted
-            if (work.mode === 'req') {
+            // In the single-field mode a reply without the block is an answer and changes nothing.
+            if (work.mode === 'req' || (work.mode === 'auto' && text.includes('~~~fxtive-proposal'))) {
               // The reply is a proposal and nothing more. It is checked again when it is shown and when it is accepted.
               try {
                 drafted = findProposal(text)

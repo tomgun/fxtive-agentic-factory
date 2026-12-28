@@ -1796,7 +1796,7 @@
         {
           "id": "M-KNOWN",
           "file": "factory/commands.mjs",
-          "before": "a.mode === 'req' ? { ...a, known: knownOf(p) } : { ...a, known: undefined }",
+          "before": "['req', 'auto'].includes(a.mode) ? { ...a, known: knownOf(p) } : { ...a, known: undefined }",
           "after": "a",
           "test": "factory/tests/trace.mjs#a proposal cannot approve itself: a model reply, a read-only session and a project without a baseline"
         },
@@ -2248,6 +2248,48 @@
           "before": "/^https:\\/\\/[a-z0-9]",
           "after": "/^https?:\\/\\/[a-z0-9]",
           "test": "factory/tests/adapters.mjs#a named private address reaches the loopback server only with its own host, origin and key"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-26",
+      "must": "Käyttäjän ei tarvitse valita työtapaa. Yhden kentän tilassa malli saa voimassa olevat vaatimukset ja ohjeen vastata kysymykseen tai tehdä muutospyynnöstä vaatimusehdotuksen. Koodi ratkaisee lohkon perusteella, kumpi vastaus on: ehdotuslohko käsitellään kuten mikä tahansa vaatimusehdotus, viallinen lohko nimetään, ja vastaus ilman lohkoa on pelkkä vastaus. Tästä tilasta ei ole polkua, joka muuttaisi tiedostoa: koodimuutoksia sisältävä vastaus on vain tekstiä.",
+      "files": [
+        "factory/chat.mjs",
+        "factory/commands.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
+      ],
+      "mutations": [
+        {
+          "id": "M-AUTOBLOCK",
+          "file": "factory/commands.mjs",
+          "before": "(work.mode === 'auto' && text.includes('~~~fxtive-proposal'))",
+          "after": "false",
+          "test": "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
+        },
+        {
+          "id": "M-AUTOKNOWN",
+          "file": "factory/commands.mjs",
+          "before": "['req', 'auto'].includes(a.mode) ? { ...a, known: knownOf(p) }",
+          "after": "a.mode === 'req' ? { ...a, known: knownOf(p) }",
+          "test": "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
+        },
+        {
+          "id": "M-NOROUTE",
+          "file": "factory/chat.mjs",
+          "before": "? route + drafting",
+          "after": "? drafting",
+          "test": "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
+        },
+        {
+          "id": "M-AUTOEDIT",
+          "file": "factory/commands.mjs",
+          "before": "if (work.mode === 'edit') {\n              try {\n                proposal = batch(",
+          "after": "if (work.mode === 'edit' || work.mode === 'auto') {\n              try {\n                proposal = batch(",
+          "test": "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
         }
       ]
     }

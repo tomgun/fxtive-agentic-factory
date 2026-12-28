@@ -110,6 +110,7 @@ export function createEngine({
   projects,
   db,
   models = ['manual'],
+  labels = {},
   edit = false,
   allowNode = false,
   allowPython = false,
@@ -287,7 +288,7 @@ export function createEngine({
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
     ensure(operations.includes(a.op), 'Tuntematon tai estetty komento.')
     if (a.op === 'init')
-      return { protocol, operations, projects, models, edit: !!db && edit, allowNode, allowPython, history: !!db }
+      return { protocol, operations, projects, models, labels, edit: !!db && edit, allowNode, allowPython, history: !!db }
     ensure(db || !a.id, 'Historia ei ole käytössä.')
     const p = projects.find((x) => x.id === a.project)
     ensure(p)

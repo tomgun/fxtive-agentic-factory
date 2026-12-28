@@ -93,7 +93,16 @@ function sameDir(a, b) {
     return false
   }
 }
-async function codex(prompt, dir, signal) {
+// --codex or --codex=MODEL[:EFFORT]. The value becomes two arguments of another program, so it
+// is a plain name and nothing else. Which names exist is the provider's business, not ours.
+export function codexChoice(flags) {
+  const flag = flags.find((x) => x === '--codex' || x.startsWith('--codex='))
+  if (!flag || flag === '--codex') return undefined
+  const m = /^--codex=([a-z0-9][a-z0-9.-]{0,60})(?::([a-z]{2,12}))?$/.exec(flag)
+  ensure(m, 'Anna Codexin malli muodossa --codex=MALLI tai --codex=MALLI:TASO')
+  return { model: m[1], effort: m[2] }
+}
+async function codex(prompt, dir, signal, choice) {
   ensure(
     !process.env.FX_CODEX_OVERRIDE,
     'Poista Codexin tunnus-, kotikansio- ja API-ylikirjoitukset ja käynnistä uudelleen.',
@@ -122,6 +131,8 @@ async function codex(prompt, dir, signal) {
     '-c',
     'approval_policy="never"',
     '--json',
+    ...(choice ? ['--model', choice.model] : []),
+    ...(choice?.effort ? ['--effort', choice.effort] : []),
     '-',
   ]
   const raw = await command('codex', args, prompt, dir, signal, 660000, 1000000)
@@ -149,7 +160,7 @@ async function codex(prompt, dir, signal) {
     complete && typeof text === 'string' && text.trim() && text.length <= 100000,
     'Codex ei palauttanut valmista vastausta.',
   )
-  return { text, usage, actual: 'Codex CLI' }
+  return { text, usage, actual: 'Codex CLI' + (choice ? ' · ' + choice.model + (choice.effort ? ' · ' + choice.effort : '') : ' · Codexin oletusmalli') }
 }
 // Multi-step work happens only inside the VM. The host hands over a plain copy and reads it back.
 export async function work(engine, prompt, dir, { turns, minutes }, signal) {
@@ -167,10 +178,10 @@ export async function work(engine, prompt, dir, { turns, minutes }, signal) {
     rmSync(cwd, { recursive: true, force: true })
   }
 }
-export async function invoke(model, prompt, signal) {
+export async function invoke(model, prompt, signal, choice) {
   const dir = mkdtempSync(join(tmpdir(), 'fx-call-'))
   try {
-    if (model === 'codex') return await codex(prompt, dir, signal)
+    if (model === 'codex') return await codex(prompt, dir, signal, choice)
     if (model.startsWith('vm-'))
       return {
         text: await command(

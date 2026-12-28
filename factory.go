@@ -62,6 +62,7 @@ func serveFactory(args []string) {
  Oletuksena muistiinpanot, käsin siirrettävä keskustelu ja paikalliset tarkistukset.
  --claude   salli erikseen vahvistetut Claude Code -kutsut tällä koneella
  --codex    salli vahvistettu Codex CLI -kutsu ChatGPT-kirjautumisella
+ --codex=MALLI[:TASO]  sama nimetyllä mallilla ja päättelytasolla, esimerkiksi --codex=gpt-6.3-astra:high
  --vm       tarjoa aiemmin määritetty Isolagent (Fable, Claude, Codex)
  --edit     salli tarkastetun muutosjoukon hyväksyminen
  --node-tests  salli tarkistamiesi Node-testien ajo väliaikaisessa kopiossa

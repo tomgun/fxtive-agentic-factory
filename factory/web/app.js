@@ -1401,6 +1401,7 @@ async function init() {
   drawer()
   hint()
   conf = await api('init')
+  Object.assign(names, conf.labels || {})
   $('work').hidden = !conf.operations.includes('candidate')
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   for (const m of conf.models) $('model').add(option(m, names[m]))

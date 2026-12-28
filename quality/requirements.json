@@ -2299,6 +2299,48 @@
           "test": "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
         }
       ]
+    },
+    {
+      "id": "FX-MODEL-04",
+      "must": "Codexin malli ja päättelytaso nimetään käynnistyksessä (--codex=MALLI tai --codex=MALLI:TASO) ja välitetään kutsuun sellaisinaan. Ilman valintaa Fxtive ei nimeä kumpaakaan, ja vastaus kertoo, että käytössä on Codexin oletusmalli. Arvo on pelkkä nimi: muu hylätään ennen yhtään kutsua. Vastauksen vieressä näkyy pyydetty malli ja taso.",
+      "files": [
+        "factory/provider.mjs",
+        "factory/terminal.mjs",
+        "factory/server.mjs"
+      ],
+      "tests": [
+        "factory/tests/terminal.mjs#a named Codex model and effort reach the call, and nothing is chosen for the user otherwise"
+      ],
+      "mutations": [
+        {
+          "id": "M-NOCODEXMODEL",
+          "file": "factory/provider.mjs",
+          "before": "...(choice ? ['--model', choice.model] : []),",
+          "after": "",
+          "test": "factory/tests/terminal.mjs#a named Codex model and effort reach the call, and nothing is chosen for the user otherwise"
+        },
+        {
+          "id": "M-NOCODEXEFFORT",
+          "file": "factory/provider.mjs",
+          "before": "...(choice?.effort ? ['--effort', choice.effort] : []),",
+          "after": "",
+          "test": "factory/tests/terminal.mjs#a named Codex model and effort reach the call, and nothing is chosen for the user otherwise"
+        },
+        {
+          "id": "M-LOOSECODEX",
+          "file": "factory/provider.mjs",
+          "before": "/^--codex=([a-z0-9][a-z0-9.-]{0,60})(?::([a-z]{2,12}))?$/",
+          "after": "/^--codex=(.*?)(?::(.*))?$/",
+          "test": "factory/tests/terminal.mjs#a named Codex model and effort reach the call, and nothing is chosen for the user otherwise"
+        },
+        {
+          "id": "M-HIDDENMODEL",
+          "file": "factory/terminal.mjs",
+          "before": "m.actual || m.model || ''",
+          "after": "m.model || ''",
+          "test": "factory/tests/terminal.mjs#a named Codex model and effort reach the call, and nothing is chosen for the user otherwise"
+        }
+      ]
     }
   ]
 }

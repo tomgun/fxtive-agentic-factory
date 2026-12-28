@@ -202,3 +202,22 @@ test('terminal /req subcommands draft, link, approve, vouch, propose and close a
   assert.match(fs.readFileSync(path.join(root, 'src/importer.mjs'), 'utf8'), /too many rows/)
   assert.deepEqual(register().requirements.map((r) => [r.id, r.text]), [['R-1', 'Tuonti hyväksyy täsmälleen 200 riviä.'], ['R-2', 'Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.']])
 })
+test('a named Codex model and effort reach the call, and nothing is chosen for the user otherwise', (t) => {
+  const { run, log } = fixture(t)
+  const calls = () => fs.readFileSync(log, 'utf8').trim().split('\n').map((x) => JSON.parse(x).args)
+  // Without a choice Fxtive names neither: the provider's own default applies and is not hidden.
+  assert.match(run('test\nkyllä', ['--codex']), /CODEX-ANSWER/)
+  assert.deepEqual([calls()[0].includes('--model'), calls()[0].includes('--effort')], [false, false])
+  // A named model and effort are passed exactly, and the reply says which were asked for.
+  const out = run('test\nkyllä', ['--codex=gpt-6.3-astra:high'])
+  assert.match(out, /CODEX-ANSWER/)
+  assert.match(out, /gpt-6\.3-astra · high/)
+  const args = calls()[1]
+  assert.deepEqual([args[args.indexOf('--model') + 1], args[args.indexOf('--effort') + 1], args.at(-1)], ['gpt-6.3-astra', 'high', '-'])
+  run('test\nkyllä', ['--codex=gpt-6.3-astra'])
+  assert.deepEqual([calls()[2][calls()[2].indexOf('--model') + 1], calls()[2].includes('--effort')], ['gpt-6.3-astra', false])
+  // A value that could carry another option is refused before anything is called.
+  for (const bad of ['--codex=', '--codex=--sandbox', '--codex=gpt 6', '--codex=gpt-6.3-astra:', '--codex=gpt-6.3-astra:-c', '--codex=a:b:c'])
+    assert.throws(() => run('test\nkyllä', [bad]), bad)
+  assert.equal(calls().length, 3)
+})

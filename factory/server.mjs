@@ -9,7 +9,7 @@ import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
 import { trustStore } from './ledger.mjs'
-import { invoke, command, auth, work } from './provider.mjs'
+import { invoke, command, auth, work, codexChoice } from './provider.mjs'
 process.umask(0o077)
 const flags = process.argv.slice(2)
 const options = flags.filter((x) => x.startsWith('--'))
@@ -19,6 +19,7 @@ ensure(
       x.startsWith('--theme=') ||
       /^--port=\d{4,5}$/.test(x) ||
       x.startsWith('--origin=') ||
+      x.startsWith('--codex=') ||
       ['--codex', '--node-tests', '--python-tests', '--edit', '--claude', '--vm', '--open'].includes(x),
   ),
   'Tuntematon valinta',
@@ -32,7 +33,8 @@ const allowNode = options.includes('--node-tests')
 const edit = options.includes('--edit'),
   models = ['manual']
 if (options.includes('--claude')) models.push('fable', 'claude')
-if (options.includes('--codex')) models.push('codex')
+const choice = codexChoice(options)
+if (options.some((x) => x === '--codex' || x.startsWith('--codex='))) models.push('codex')
 if (options.includes('--vm')) models.push('vm-fable', 'vm-claude', 'vm-codex')
 const dir = path.join(homedir(), '.fxtive')
 fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -78,6 +80,8 @@ function remoteKey() {
   return made
 }
 const key = remote ? remoteKey() : randomBytes(32).toString('hex')
+// The menu names what is asked for, so that nobody has to assume which model answers.
+const labels = { codex: 'Codex · ' + (choice ? choice.model + (choice.effort ? ' · ' + choice.effort : '') : 'oletusmalli') }
 const engine = createEngine({
   projects,
   db,
@@ -85,7 +89,8 @@ const engine = createEngine({
   edit,
   allowNode,
   allowPython: options.includes('--python-tests'),
-  invoke,
+  invoke: (model, prompt, signal) => invoke(model, prompt, signal, choice),
+  labels,
   work: options.includes('--vm') ? work : undefined,
   trust: trustStore(path.join(dir, 'trust')),
   operator: userInfo().username,

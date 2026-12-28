@@ -87,6 +87,8 @@ Commitit 3a999f0, 86e36e3 ja dokumentit 409ec1b, pushattu 28.12.2026. Perustelut
 - Ajettu: `./dev full` (71 vaatimusta, kaikki 181 mutaatiota kaadettu, selainkoe läpi), `python3 -m unittest discover -s checks` (48 ok), `python3 checks/integration.py` (Docker läpi).
 - Kokeilematta oikealla mallilla: tulkitseeko malli kysymyksen ja muutospyynnön oikein yhden kentän ohjeella. Tekemättä: `toteuta` selaimessa, yksi tilanäkymä, päätteen yhden kentän tila.
 
+- **FX-MODEL-04** (28.12.2026): `--codex=MALLI[:TASO]` välittää Codexille mallin ja päättelytason; ilman valintaa käytössä on Codexin oma oletus ja vastaus sanoo sen. Operaattorin koneella Codex CLI 0.180.0 on asennettu ja kirjautunut, ja sen mallilistassa on `gpt-6.3-astra` (oletustaso low). Oikeaa Codex-kutsua ei ole tehty. Operaattorin toive: paras malli suunnitteluun, designiin ja katselmointiin, kevyempi triviaaliin; yksi käynnistyskomento ja asetustiedosto (ei toteutettu).
+
 Viimeisin ajo 24.12.2026 (ennen vaatimustenhallintaa): `./dev quick` (57 Node-testiä), `python3 -m unittest discover -s checks` (45 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 
 Kokeiltu oikealla ohjelmalla pelin kopioilla ilman mallikutsuja: RETKI-2:n muutos ja uusi RETKI-3 omalla testitiedostollaan oikeassa järjestyksessä, väärä tai puuttuva vaatimuksen nimi hylättiin, kansiot päätyivät identtisiksi.

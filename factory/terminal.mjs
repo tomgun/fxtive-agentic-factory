@@ -8,7 +8,7 @@ import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
 import { trustStore } from './ledger.mjs'
 import { render } from './trace.mjs'
-import { invoke, auth, work } from './provider.mjs'
+import { invoke, auth, work, codexChoice } from './provider.mjs'
 process.umask(0o077)
 process.on('exit', () => {
   const d = process.env.FX_RUNTIME
@@ -41,14 +41,15 @@ async function main() {
   ensure(
     dirs.length === 1 &&
       args.every(
-        (x) => !x.startsWith('--') || ['--fable', '--codex', '--vm', '--edit', '--node-tests', '--python-tests'].includes(x),
+        (x) => !x.startsWith('--') || x.startsWith('--codex=') || ['--fable', '--codex', '--vm', '--edit', '--node-tests', '--python-tests'].includes(x),
       ),
     'Katso fxtive chat --help',
   )
   const p = project(dirs[0])
   const models = ['manual']
   if (args.includes('--fable')) models.push('fable')
-  if (args.includes('--codex')) models.push('codex')
+  const choice = codexChoice(args)
+  if (args.some((x) => x === '--codex' || x.startsWith('--codex='))) models.push('codex')
   if (args.includes('--vm')) models.push('vm-fable')
   const dir = path.join(homedir(), '.fxtive')
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -62,7 +63,7 @@ async function main() {
     edit,
     allowNode,
     allowPython: args.includes('--python-tests'),
-    invoke,
+    invoke: (model, prompt, signal) => invoke(model, prompt, signal, choice),
     waitForReply: true,
     work: args.includes('--vm') ? work : undefined,
     trust: trustStore(path.join(dir, 'trust')),
@@ -96,7 +97,8 @@ async function main() {
     return n - 1
   }
   const show = (m, i) => {
-    say(i + 1 + '.', m.pinned ? '★' : '', m.role, m.model || '', m.text)
+    // The model that was asked for is shown, so that nobody has to assume which one answered.
+    say(i + 1 + '.', m.pinned ? '★' : '', m.role, m.actual || m.model || '', m.text)
     if (m.rejected) say(m.rejected)
     if (m.proposal) say(m.taken?.length ? 'Vaatimusehdotus, kirjattu: ' + m.taken.map((x) => x.ref).join(', ') : 'Vaatimusehdotus · /req review ' + (i + 1))
     if (m.batch)

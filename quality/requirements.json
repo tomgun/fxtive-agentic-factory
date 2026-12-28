@@ -2808,17 +2808,19 @@
     },
     {
       "id": "FX-RESEARCH-01",
-      "must": "Verkkotutkimus etenee käyttäjän ottamin askelin. Toimeksiannon kirjoittaa malli, joka tuntee projektin ja voimassa olevat vaatimukset mutta ei pääse verkkoon, ja sille kerrotaan, ettei toimeksiantoon saa tulla tiedostojen sisältöä, salaisuuksia, henkilöiden nimiä eikä sisäisiä tunnisteita. Haun tekee erillinen hakija, joka saa vain käyttäjän näkemän toimeksiannon: ei tiedostoja, historiaa, vaatimuksia eikä projektin nimeä. Hakijalla on ainoana kutsuna työkalu, pelkkä verkkohaku, pienellä mallilla, rajatulla vuoromäärällä, tyhjässä kansiossa ilman käyttäjän asetuksia. Hakija ei vastaa mihinkään muuhun, eikä mikään muu malli hae. Hakujen määrällä on vuorokaton lisäksi oma kattonsa. Haun tulos tallennetaan merkittynä tutkimustulokseksi eikä se kuulu keskustelun tavalliseen historiaan: se annetaan mallille vain siinä viestissä, jossa käyttäjä pyytää juuri sen tulkintaa, kokonaisena ja merkittynä epäluotettavaksi tiedoksi, eikä sen sisältö voi hyväksyä tai muuttaa mitään.",
+      "must": "Verkkotutkimus etenee käyttäjän ottamin askelin. Toimeksiannon kirjoittaa malli, joka tuntee projektin ja voimassa olevat vaatimukset mutta ei pääse verkkoon, ja sille kerrotaan, ettei toimeksiantoon saa tulla tiedostojen sisältöä, salaisuuksia, henkilöiden nimiä eikä sisäisiä tunnisteita. Haun tekee erillinen hakija, joka saa vain käyttäjän näkemän toimeksiannon: ei tiedostoja, historiaa, vaatimuksia eikä projektin nimeä. Hakijalla on ainoana kutsuna työkalu, pelkkä verkkohaku, pienellä mallilla, rajatulla vuoromäärällä, tyhjässä kansiossa ilman käyttäjän asetuksia. Hakija ei vastaa mihinkään muuhun, eikä mikään muu malli hae. Hakujen määrällä on vuorokaton lisäksi oma kattonsa. Haun tulos tallennetaan merkittynä tutkimustulokseksi eikä se kuulu keskustelun tavalliseen historiaan: se annetaan mallille vain siinä viestissä, jossa käyttäjä pyytää juuri sen tulkintaa, kokonaisena ja merkittynä epäluotettavaksi tiedoksi, eikä sen sisältö voi hyväksyä tai muuttaa mitään. Päätteessä /web KYSYMYS vie samat kolme askelta läpi, jokainen omalla vahvistuksellaan, ja keskeytys missä tahansa askeleessa ei lähetä enempää.",
       "files": [
         "factory/chat.mjs",
         "factory/commands.mjs",
         "factory/provider.mjs",
         "factory/server.mjs",
-        "factory/web/app.js"
+        "factory/web/app.js",
+        "factory/terminal.mjs"
       ],
       "tests": [
         "factory/tests/trace.mjs#web research in steps: the brief knows the project, the search gets the brief alone, and its result is marked untrusted for what follows",
-        "factory/tests/adapters.mjs#only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns"
+        "factory/tests/adapters.mjs#only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns",
+        "factory/tests/terminal.mjs#web research in the terminal is three confirmed steps, and stopping at any of them sends nothing further"
       ],
       "mutations": [
         {
@@ -2883,6 +2885,13 @@
           "before": "web ? { CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION: '12' } : undefined",
           "after": "undefined",
           "test": "factory/tests/adapters.mjs#only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns"
+        },
+        {
+          "id": "M-NOSEARCHER",
+          "file": "factory/terminal.mjs",
+          "before": "          ensure(models.includes('web'), 'Verkkohaku vaatii Claude Coden. Käynnistä valinnalla --fable.')\n",
+          "after": "",
+          "test": "factory/tests/terminal.mjs#web research in the terminal is three confirmed steps, and stopping at any of them sends nothing further"
         }
       ]
     }

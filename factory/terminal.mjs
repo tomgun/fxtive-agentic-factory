@@ -27,6 +27,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /list · /open TUNNUS · /new · /log · /pin N · /note TEKSTI
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
 /home · aloitusnäkymä: missä mennään ja mikä odottaa sinua
+/web KYSYMYS · tutki verkosta: toimeksianto, haku ja tulkinta, jokainen vahvistetaan erikseen
 /input · näytä viimeksi mallille lähtenyt koko syöte
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N | stale] · /repair N · /apply N · /undo N · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
@@ -55,7 +56,7 @@ async function main() {
   )
   const p = project(dirs[0])
   const models = ['manual']
-  if (args.includes('--fable')) models.push('fable')
+  if (args.includes('--fable')) models.push('fable', 'web')
   const choice = codexChoice(args)
   if (args.some((x) => x === '--codex' || x.startsWith('--codex='))) models.push('codex')
   if (args.includes('--vm')) models.push('vm-fable')
@@ -132,10 +133,10 @@ async function main() {
     if (r.missing) say('Lisää projektin juureen fxtive.tests.json, esimerkiksi {"schema":1,"node":["tests/esimerkki.test.mjs"]}')
     for (const s of r.stages) say(s.name, s.ok ? 'OK' : 'Hylätty', s.count, s.detail)
   }
-  const send = async (text, mode, repair) => {
+  const send = async (text, mode, repair, more = {}) => {
     ensure(text.trim(), 'Anna tehtävä.')
     await ensureChat()
-    const data = { text, model, mode, files: repair == null ? files : [], history, budget, repair }
+    const data = { text, model, mode, files: repair == null && mode !== 'search' ? files : [], history, budget, repair, ...more }
     // Without files of the user's own the same local search as in the browser picks what the model reads.
     if (repair == null && ['auto', 'talk', 'req'].includes(mode) && !files.length) {
       const found = await api('context', { text, files: [], model, history, budget })
@@ -256,6 +257,28 @@ async function main() {
           // for the requirements, and that proposal is put to the person at once.
           await send(line, 'auto')
           if (chat?.body.at(-1)?.proposal) forced = '/req review ' + chat.body.length
+          continue
+        }
+        if (line.startsWith('/web ') || line === '/web') {
+          // Web research in three steps, each confirmed: the brief, the search with the brief alone,
+          // and the reading of that result for this project.
+          const question = line.slice(4).trim()
+          ensure(models.includes('web'), 'Verkkohaku vaatii Claude Coden. Käynnistä valinnalla --fable.')
+          ensure(question && model !== 'manual', '/web KYSYMYS, ja valitse malli komennolla /model.')
+          await send(question, 'brief')
+          if (!chat?.body.at(-1)?.brief) continue
+          say('Vain tämä toimeksianto lähtee verkkohakuun. Lue se ja varmista, ettei siinä ole mitään luottamuksellista.')
+          const own = model
+          model = 'web'
+          try {
+            await send(chat.body.at(-1).text, 'search')
+          } finally {
+            model = own
+          }
+          const found = chat.body.length - 1
+          if (!chat.body[found]?.research) continue
+          say('Verkkohaun tulos on muiden kirjoittamaa, tarkistamatonta tietoa. Seuraavaksi sen tulkinta projektin kannalta.')
+          await send('Tulkitse mukana oleva verkkohaun tulos tämän projektin kannalta. Mitä siitä seuraa meille, mikä jää epävarmaksi ja mitä suosittelet?', 'auto', undefined, { research: found })
           continue
         }
         if (line === '/input') {

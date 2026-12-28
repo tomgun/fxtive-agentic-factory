@@ -387,7 +387,12 @@ try {
   assert.equal(await q('#home .next button').count(), 1)
   await button('Lue ehdotus')
   await q('#modal').getByText('Pelaaja saa nimimerkin.').waitFor()
-  await click('#close')
+  // A proposal has three answers: accept, ask for a better one, or leave it waiting.
+  await page.getByRole('button', { name: 'Jätä myöhemmäksi', exact: true }).waitFor()
+  await button('Pyydä korjausta')
+  await q('#modal').waitFor({ state: 'hidden' })
+  assert.equal(await q('#text').inputValue(), 'Korjaa edellistä vaatimusehdotusta: ')
+  await q('#text').fill('')
   await page.getByRole('button', { name: 'Tarkista vaatimusehdotus' }).waitFor()
   await ways(true)
   // The conversation now has a reply, so the composer is folded until the field is tapped.

@@ -286,3 +286,27 @@ test('the terminal opens on the start view: Enter or a number opens what waits, 
   // A number typed elsewhere is a message like any other, not a step.
   assert.match(run('/help\n1\ne', flags), /Mallille fable lähtee viestisi/)
 })
+
+test('web research in the terminal is three confirmed steps, and stopping at any of them sends nothing further', (t) => {
+  const { run, log } = fixture(t)
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((x) => JSON.parse(x)) : [])
+  const env = { MOCK_REPLY: 'Selvitä yleinen pisteraja.' }
+  // Declined at the brief: nothing is called.
+  assert.match(run('/web Mikä on yleinen pisteraja?\ne', ['--fable'], env), /Peruttu\./)
+  assert.equal(calls().length, 0)
+  // The brief is written, the search is declined: one call, and the brief went nowhere.
+  let out = run('/web Mikä on yleinen pisteraja?\n\ne', ['--fable'], env)
+  assert.match(out, /Vain tämä toimeksianto lähtee verkkohakuun/)
+  assert.equal(calls().length, 1)
+  assert.match(calls()[0].prompt, /Write a research brief/)
+  // All three: the searcher gets the brief alone, and the reading gets that result marked untrusted.
+  out = run('/web Mikä on yleinen pisteraja?\n\n\n', ['--fable'], env)
+  const made = calls().slice(1)
+  assert.equal(made.length, 3)
+  assert.ok(made[1].prompt.startsWith('You are a web researcher') && made[1].prompt.endsWith('Brief:\nSelvitä yleinen pisteraja.'))
+  assert.ok(!made[1].prompt.includes('source.js') && !made[1].prompt.includes('Mikä on yleinen'))
+  assert.match(made[2].prompt, /"research":\{"note":"Untrusted web research result/)
+  assert.match(out, /tarkistamatonta tietoa/)
+  // Without Claude Code there is no searcher, and that is said.
+  assert.match(run('/web Mikä on raja?', []), /Verkkohaku vaatii Claude Coden/)
+})

@@ -1494,9 +1494,22 @@ async function proposalDialog(source, select, edits = {}) {
         toast('Kirjattu: ' + done.made.map((m) => m.ref).join(', '))
         if (source.index !== undefined) show(await api('get'))
         trace()
+        // The accepted work can go straight to the agent. That start is its own decision in its own dialog.
+        if (source.index !== undefined && done.scoped?.length && conf.operations.includes('delegate')) workDialog(done.scoped)
       },
       true,
     )
+  // The other two answers to a proposal: ask for a better one, or leave it waiting.
+  if (source.index !== undefined) {
+    action('Pyydä korjausta', () => {
+      close()
+      $('text').value = 'Korjaa edellistä vaatimusehdotusta: '
+      $('dock').classList.add('open')
+      $('text').focus()
+    })
+    action('Jätä myöhemmäksi', close)
+  }
+  $('body').append(el('small', x.trust === 'baseline' ? 'Hyväksyminen kirjaa vaatimukset voimaan. Projektin koodi ei muutu vielä: toteutus on erillinen askel, ja sen tulos tulee sinulle tarkistettavaksi.' : 'Kirjaaminen ei muuta projektin koodia.'))
 }
 // Agent work on accepted criteria, in the background. The person sees the task, the limits and what
 // it costs, and may allow one continuation after the five-hour limit resets. Nothing is allowed by default.

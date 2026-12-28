@@ -160,6 +160,12 @@ Operaattorin lupa: jatka suunniteltuja töitä itsenäisesti ja käytä Codexia 
 - Kokeiltu yhdellä oikealla kutsulla Fxtiven kutsupolun läpi: Haiku vastasi lähteineen, rajatiedot luettiin (5 h 11 %, viikko 9 %).
 - Tekemättä: pääte ei tunne tutkimusaskelia; selainkoe ei kata niitä (moottori ja kutsun valinnat ovat yksikkötesteissä); `roles.research` asetuksiin; WebFetch ei ole käytössä (sivuja ei avata, vain hakutulosten tiivistelmät); Gemini.
 
+## Valmistunut 28.12.2026 · ehdotusdialogin vastaukset ja verkkotutkimus päätteessä (Fable, macOS arm64)
+
+- Vaatimusehdotuksen dialogissa on kolme vastausta: hyväksy, Pyydä korjausta (täyttää kentän aloituksella) ja Jätä myöhemmäksi. Dialogi kertoo, ettei hyväksyminen vielä muuta koodia. Hyväksynnän jälkeen avautuu Toteuta agentilla -dialogi, jos agenttityö on käytössä (selainkoe kattaa kaksi ensimmäistä).
+- Päätteessä `/web KYSYMYS` vie verkkotutkimuksen kolme askelta läpi, jokainen omalla vahvistuksellaan (FX-RESEARCH-01, M-NOSEARCHER).
+- ROADMAP A4 kohta 5: haku koodista ei löytänyt henkilökohtaisia polkuja, tilejä, organisaatioita tai projektinimiä (vain demosisältö ja testien esimerkkinimet). Jäljellä olevat yhden käyttäjän oletukset: suomenkielinen käyttöliittymä ainoana kielenä, vaatimustunnisteen muoto `ABC-1`, testiajurit node:test ja Python unittest, tarkistin TypeScriptille.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

@@ -498,6 +498,11 @@ test('worker context keeps every mandatory condition when the budget is too smal
   await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Nosta raja', dir: path.join(home, 'work'), changes: ['R-17'] })
   assert.match(task, /Requirements in force\. Treat as fixed limits, not as text to edit:\nR-17\/C-1 \[protected\] · Tuonti hyväksyy täsmälleen 100 riviä\./)
   assert.match(task, /Do not change fxtive\.tests\.json, fxtive\.requirements\.json/)
+  // What an import refuses is said to the agent beforehand: tests of a named requirement go to a new file, and the register is never the agent's to edit.
+  assert.match(task, /Put their tests in a new test file/)
+  assert.match(task, /Never change fxtive\.requirements\.json/)
+  // A name built in a loop cannot be read from the file, so its criterion would stay without a link.
+  assert.match(task, /Write each test name out as one plain string/)
   await engine.close()
 })
 
@@ -1348,6 +1353,11 @@ test('a proposal cannot approve itself: a model reply, a read-only session and a
   assert.deepEqual([done.made.map((x) => x.ref), done.log.at(-1).reason], [['R-18'], 'CSV-tuki sovittu'])
   chat = await run('get', { id: chat.id })
   assert.deepEqual(chat.body[index].taken, [{ key: 'a', op: 'add', ref: 'R-18' }])
+  // What was accepted from this reply cannot be accepted from it again: the register would get the same requirement twice.
+  const once = text('fxtive.requirements.json')
+  assert.deepEqual((await run('propose', { id: chat.id, index })).selected, ['b', 'c', 'g'])
+  await assert.rejects(run('propose', { id: chat.id, index, select: ['a'], confirm: (await run('propose', { id: chat.id, index })).token }), /Kohtaa ei voi hyväksyä: a/)
+  assert.equal(text('fxtive.requirements.json'), once)
   // A reply without a usable block is an ordinary message with the reason shown.
   for (const [bad, why] of [['Hyväksyin kaiken puolestasi.', /ei ole ehdotuslohkoa/], ['~~~fxtive-proposal\n{rikki\n~~~\n', /JSON ei kelpaa/], [reply(csv) + reply(csv), /useita ehdotuslohkoja/], [reply({ ...csv, version: 9 }), /Tuntematon ehdotus/]]) {
     answer = bad

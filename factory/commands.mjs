@@ -99,11 +99,11 @@ function taskFor(text, ids, context) {
   return (
     'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Only text source files are brought back: images and other binary files are dropped. Do not change fxtive.tests.json, fxtive.requirements.json, requirements.json, package.json or existing tests' +
     (ids.length
-      ? ', except for these requirements named by the user: ' +
+      ? '. One exception, for these requirements named by the user: ' +
         ids.join(', ') +
-        '. Tests linked to them in fxtive.tests.json may change. A new test file for them must be added to "node" and to their "requirements" entry in fxtive.tests.json. Never remove or weaken any other entry.'
+        '. Put their tests in a new test file, and add that file to "node" and to their "requirements" entry in fxtive.tests.json. Change an existing test file only when fxtive.tests.json already links it to one of them. Never change fxtive.requirements.json, and never remove or weaken any other entry: a result that does is refused whole.'
       : '. If the task cannot be done without changing a test, stop and say which requirement is affected.') +
-    ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file".' +
+    ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file". Write each test name out as one plain string, never built in a loop or from variables, and give every criterion you were asked to cover a test of its own.' +
     ' Finish with a short summary of what you changed and what you could not verify, written in the language of the task for a person who does not read code.' +
     (context ? '\n\nRequirements in force. Treat as fixed limits, not as text to edit:\n' + context : '') +
     '\n\nTask:\n' +
@@ -527,6 +527,8 @@ export function createEngine({
       for (const i of review.items)
         if (['change', 'retire', 'link', 'protect'].includes(i.op) && decision.criteria.some((c) => c.accepted && c.change && (c.ref === i.target || c.requirement === i.target)))
           i.problems.push('Kohteella on jo hyväksymätön muutos. Käsittele se ensin: /req approve tai palauta rekisteri.')
+      // An entry already accepted from this reply would enter the register a second time.
+      for (const i of review.items) for (const x of m?.taken || []) if (x.key === i.key) i.problems.push('Kohta on jo kirjattu tästä ehdotuksesta: ' + x.ref + '.')
       const usable = review.items.filter((i) => !i.problems.length).map((i) => i.key)
       review.defaults = review.defaults.filter((k) => usable.includes(k))
       const keys = a.select === undefined ? review.defaults : a.select === 'all' ? usable : a.select
@@ -940,7 +942,7 @@ export function createEngine({
       )
       ensure(
         Array.isArray(changes) && changes.length <= 8 && changes.every((id) => /^[A-Z][A-Z0-9]*-\d+$/.test(id)),
-        'Tarkista vaatimusten tunnisteet.',
+        'Tarkista vaatimusten tunnisteet. Yhteen tehtävään mahtuu enintään 8 vaatimusta.',
       )
       ensure([undefined, true, false].includes(a.background) && [undefined, true, false].includes(a.resume) && [undefined, true, false].includes(a.over), 'Tuntematon valinta.')
       // A full subscription starts no agent work unless the person says so for this one start.

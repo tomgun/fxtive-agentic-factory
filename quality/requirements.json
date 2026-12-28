@@ -1771,7 +1771,7 @@
     },
     {
       "id": "FX-TRACE-16",
-      "must": "Vaatimusmuutos voidaan antaa rakenteisena ehdotuksena (fxtive-proposal 1) mallin vastauksesta, käsin kirjoitetusta tiedostosta tai toisesta työkalusta. Tarkastelu on deterministinen eikä kirjoita mitään: käyttäjän pyytämät kohdat näytetään erillään ehdottajan omista lisäyksistä, muutoksesta näytetään voimassa oleva ja ehdotettu teksti sekä vaikutuksen alaiset kriteerit, testit ja komponentit, ja rajoitteet, tunnistetut ristiriidat ja päätöstä vaativat kysymykset luetellaan. Yksi päätös hyväksyy täsmälleen näytetyt kohdat näytetyllä sanamuodolla, ja kohtia voi valita, muokata ja jättää pois. Muuttunut valinta, sanamuoto tai projekti mitätöi vahvistuksen. Ennestään hyväksymätön muutos ei kulje mukana. Ehdotus, mallin vastaus tai lukuoikeus ei hyväksy mitään, ja ilman lähtötasoa kohdat kirjataan luonnoksina.",
+      "must": "Vaatimusmuutos voidaan antaa rakenteisena ehdotuksena (fxtive-proposal 1) mallin vastauksesta, käsin kirjoitetusta tiedostosta tai toisesta työkalusta. Tarkastelu on deterministinen eikä kirjoita mitään: käyttäjän pyytämät kohdat näytetään erillään ehdottajan omista lisäyksistä, muutoksesta näytetään voimassa oleva ja ehdotettu teksti sekä vaikutuksen alaiset kriteerit, testit ja komponentit, ja rajoitteet, tunnistetut ristiriidat ja päätöstä vaativat kysymykset luetellaan. Yksi päätös hyväksyy täsmälleen näytetyt kohdat näytetyllä sanamuodolla, ja kohtia voi valita, muokata ja jättää pois. Muuttunut valinta, sanamuoto tai projekti mitätöi vahvistuksen. Ennestään hyväksymätön muutos ei kulje mukana. Ehdotus, mallin vastaus tai lukuoikeus ei hyväksy mitään, ja ilman lähtötasoa kohdat kirjataan luonnoksina. Kun käyttäjä pyytää korjausta, malli saa viimeisimmän vielä päättämättömän ehdotuksensa kokonaisena riippumatta keskusteluhistorian pienestä rajasta; hyväksytty ehdotus on tavallista historiaa. Keskustelun ehdotuksesta jo kirjattua kohtaa ei voi kirjata samasta ehdotuksesta toiseen kertaan.",
       "files": [
         "factory/trace-propose.mjs",
         "factory/commands.mjs",
@@ -1783,6 +1783,7 @@
       "tests": [
         "factory/tests/trace.mjs#a structured proposal shows what was asked apart from what was added, and one decision accepts exactly what was shown",
         "factory/tests/trace.mjs#a proposal cannot approve itself: a model reply, a read-only session and a project without a baseline",
+        "factory/tests/check.mjs#a correction request carries the open proposal whole, an accepted one is ordinary history",
         "factory/tests/terminal.mjs#terminal /req subcommands draft, link, approve, vouch, propose and close a task, and every write is confirmed first"
       ],
       "mutations": [
@@ -1812,6 +1813,27 @@
           "file": "factory/commands.mjs",
           "before": "ensure(edit && trust, 'Hyväksyntä vaatii valinnan --edit.')",
           "after": "",
+          "test": "factory/tests/trace.mjs#a proposal cannot approve itself: a model reply, a read-only session and a project without a baseline"
+        },
+        {
+          "id": "M-OPENPROPOSAL",
+          "file": "factory/chat.mjs",
+          "before": "if (open && !open.taken) data.proposal",
+          "after": "if (open) data.proposal",
+          "test": "factory/tests/check.mjs#a correction request carries the open proposal whole, an accepted one is ordinary history"
+        },
+        {
+          "id": "M-PROPOSALWHOLE",
+          "file": "factory/chat.mjs",
+          "before": "text: open.text }",
+          "after": "text: open.text.slice(0, 4000) }",
+          "test": "factory/tests/check.mjs#a correction request carries the open proposal whole, an accepted one is ordinary history"
+        },
+        {
+          "id": "M-TAKENONCE",
+          "file": "factory/commands.mjs",
+          "before": "if (x.key === i.key) i.problems.push(",
+          "after": "if (false) i.problems.push(",
           "test": "factory/tests/trace.mjs#a proposal cannot approve itself: a model reply, a read-only session and a project without a baseline"
         },
         {

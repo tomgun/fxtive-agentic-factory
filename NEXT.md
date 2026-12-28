@@ -181,6 +181,24 @@ Operaattorin ehdotus: puhdas kokeiluprojekti, jossa agentti toimii ihmisen rooli
 - **Löydetty, ei korjattu:** ehdotuksen avoimeen kysymykseen ("duplicate vai banned") ei voi vastata käyttöliittymässä, vastaus jää kirjaamatta; käyttöönotto ei tunnista silmukassa nimettyjä testejä (starterin `rooms.test.mjs`), joten ROOM-1/C-1 jäi ilman testiä kunnes agentti kirjoitti uudet; agentti ei päivittänyt speksiä `docs/specs/rooms.md`; `land` kirjoittaa projektiin ilman, että ajuri näyttää diffiä (käyttöliittymät näyttävät).
 - Kokeilun voi toistaa: `cd ~/code/fxtive-kokeilu && FX_REPO=… FX_BIN=…/.fxtive-dev/fxtive node aja.mjs home|ask|review|accept|work|land`. Ehdotus: tehdään tästä `./dev trial`, joka luo tuoreen projektin joka kerralla.
 
+## Valmistunut 28.12.2026 · toinen kokeilu: uusi projekti tyhjästä, miinapeli kaksinpelillä (Fable, macOS arm64)
+
+Operaattorin pyyntö: testiprojektina selaimessa pelattava miinanraivauspeli, johon keksitään kaksinpeli, ja lopuksi tarkistus Fxtiven toiminnasta. Projekti `~/code/fxtive-kokeilu/miinat` aloitettiin tyhjästä (README, package.json, AGENTS.md, tyhjä testiprofiili), tila `~/code/fxtive-kokeilu/.tila-miinat`, sama ajuri (`PROJ=miinat`). Minä tein ihmisen päätökset.
+
+- **Tulos:** 28 vaatimusta, 47 kriteeriä, kaikki hyväksytty lähtötasoon ja osoitettu testillä; päätös KUNNOSSA. Peli: `src/game.mjs` (356 riviä, puhtaat säännöt), `ui.mjs`, `index.html`, `style.css`, viisi testitiedostoa, 102 testiä läpi. 5 Fable-keskustelukutsua ja 7 agenttiajoa Isolagentissa (30–415 s, yksi hylätty tuonnissa ja ajettu uudelleen). Kokeilin peliä itse oikeassa selaimessa (Playwright, yksin- ja kaksinpeli, vaalea ja tumma, puhelinleveys): ei virheitä.
+- **Käsin tehty mutaatiokoe pelin säännöille** (ei Fxtiven toiminto): 24 sääntömuutosta (naapurit, turvallinen avaus, ketju, vuorot, pisteet, sakot, liput, päättyminen, voittaja, koot), 24 kaatui testeihin.
+- **Löydetty ja korjattu Fxtivessä:** (1) korjauspyyntö ei vienyt edellistä ehdotusta mallille, koska pitkä ehdotus ylitti historian 4000 tavun rajan ja putosi pois: nyt viimeisin päättämätön ehdotus kulkee kokonaisena omassa kentässään (`factory/chat.mjs`, M-OPENPROPOSAL, M-PROPOSALWHOLE); (2) saman keskustelun ehdotuksen saattoi hyväksyä kahdesti, jolloin vaatimukset kahdentuivat: jo kirjattu kohta ei ole enää valittavissa (M-TAKENONCE); (3) agentin tehtävänanto oli epäselvä ja agentti muokkasi rekisteriä ja olemassa olevaa testitiedostoa, minkä tuonti oikein hylkäsi kokonaan: tehtävänanto sanoo nyt, että nimetyn vaatimuksen testit menevät uuteen tiedostoon, rekisteriin ei kosketa ja testin nimi kirjoitetaan kokonaisena merkkijonona (silmukassa rakennettu nimi jätti R-3/C-2 ja C-3 ilman linkkiä); (4) 8 vaatimuksen raja agenttitehtävässä sanotaan virheilmoituksessa.
+- **Löydetty, ei korjattu (operaattorin päätettäviä tai myöhempää työtä):**
+  - Uuden projektin ensimmäinen ehdotus tuotti 28 vaatimusta, mutta agenttitehtävään mahtuu 8. Työ piti jakaa käsin neljään erään. Selaimen "Toteuta agentilla" ei tätä jaa.
+  - Tehtävän kriteerit (`scope`) tulevat viimeisimmästä hyväksynnästä, eivät agentille nimetyistä vaatimuksista. `land` sulki tehtävän ja näytti rajatun päätöksen KUNNOSSA, vaikka koko projektin päätös oli ESTETTY (R-3/C-2 ja C-3 ilman testiä).
+  - Jo toimivalle käytökselle ei voi tuoda todistavaa testiä agentin kautta: hyväksymistestin pitää epäonnistua vanhalla koodilla. Kiersin tuomalla testitiedoston käsin ja linkittämällä nimen mukaan (`propose auto: 'links'`). Käsin muokattu `fxtive.tests.json` (lisätty testitiedosto) ei tuottanut havaintoa.
+  - Nimen mukaan linkitys hyväksyy minkä tahansa testin, jonka nimi alkaa kriteerin tunnuksella: R-3/C-1 ("pienin koko 9×9, 10 miinaa") oli "osoitettu" testillä "tuntematon koko hylätään". Vastaavuutta ei arvioi kukaan.
+  - Malli käytti ehdotuksessa avainta `å`, kun a–z loppui: kohta ohitettiin virheellisenä.
+  - Aloitusnäkymä sanoi "Anna hyväksytty vaatimus toteutettavaksi", kun vaatimukset olivat luonnoksia ilman lähtötasoa, ja "Viimeksi valmistui" näyttää keskustelun viimeisen pyynnön eikä tehtyä työtä.
+  - Keskustelun kutsuraja täyttyi viidennellä kutsulla; agenttiajojen käyttö kirjautuu mittariin nollina (ei merkkimääriä, ei rajatietoa).
+  - Tyhjän projektin aloitus vaati käsin tiedon testiprofiilin muodosta (`minTests` vähintään 1): ROADMAP A4 kohta 4 (uuden projektin komento) on yhä tekemättä.
+  - Kohdeprojektille ei ole mutaatiokoetta eikä ulkoasun tarkistusta: agentti sanoi itse, ettei voinut katsoa ruutua. Tumman teeman vika, jonka raportoin, oli osin oman kuvakaappaukseni ajoitus (värisiirtymä kesken); agentti päätteli tämän oikein ja sanoi sen epävarmaksi.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

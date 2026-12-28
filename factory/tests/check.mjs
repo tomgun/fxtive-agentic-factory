@@ -99,3 +99,21 @@ test('switching models shares only pins by default', () => {
   assert(!r.prompt.includes('private discussion'))
   assert(prepare(p, chat, { ...a, history: 'extended' }).prompt.includes('private discussion'))
 })
+test('a correction request carries the open proposal whole, an accepted one is ordinary history', () => {
+  const long = 'Explanation.\n~~~fxtive-proposal\n{"items":"' + 'kohta r '.repeat(900) + 'viimeinen kohta y"}\n~~~'
+  const open = { ...c, body: [{ role: 'user', text: 'pyyntö' }, { role: 'assistant', model: 'fable', proposal: {}, text: long }] }
+  const ask = { ...a, mode: 'auto', text: 'Korjaa edellistä vaatimusehdotusta: ota mukaan r–y' }
+  const r = prepare(p, open, ask)
+  assert(r.prompt.includes('viimeinen kohta y'))
+  assert.equal(r.prompt.split('viimeinen kohta y').length, 2)
+  assert(prepare(p, open, { ...ask, mode: 'req' }).prompt.includes('viimeinen kohta y'))
+  // Ordinary talk and a decided proposal stay inside the small history budget.
+  assert(!prepare(p, open, { ...ask, mode: 'talk' }).prompt.includes('viimeinen kohta y'))
+  assert(!prepare(p, open, { ...ask, history: 'none' }).prompt.includes('viimeinen kohta y'))
+  const taken = { ...open, body: [open.body[0], { ...open.body[1], taken: [{ op: 'add', ref: 'R-1' }] }] }
+  assert(!prepare(p, taken, ask).prompt.includes('viimeinen kohta y'))
+  // Only the newest proposal is the open one.
+  const two = { ...open, body: [...open.body, { role: 'user', text: 'korjaa' }, { role: 'assistant', model: 'fable', proposal: {}, text: 'uusi ehdotus' }] }
+  assert(!prepare(p, two, ask).prompt.includes('viimeinen kohta y'))
+  assert(JSON.parse(prepare(p, two, ask).prompt.slice(prepare(p, two, ask).prompt.indexOf('{"project"'))).proposal.text === 'uusi ehdotus')
+})

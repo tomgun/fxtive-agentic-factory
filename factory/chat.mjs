@@ -94,6 +94,11 @@ export function prepare(p, c, { model, files, text, mode, history = 'recent', bu
     role: m.role,
     text: m.patch || m.batch || m.rejected ? m.text.split('~~~fxtive')[0].trim() : m.text,
   })
+  // A proposal the person has not decided on is what a correction request is about. It is longer
+  // than the small history budget, so it travels whole in its own field or the send is refused.
+  const drafts = ['req', 'auto'].includes(mode) && history !== 'none'
+  const open = drafts ? eligible.findLast((m) => m.proposal) : undefined
+  if (open && !open.taken) data.proposal = { note: 'Your latest proposal, not yet decided by the user. A correction request means one complete new proposal that replaces it.', text: open.text }
   if (history !== 'none') data.pinned = eligible.filter((m) => m.pinned).map(clean)
   ensure(
     Buffer.byteLength(render()) <= max,
@@ -107,7 +112,7 @@ export function prepare(p, c, { model, files, text, mode, history = 'recent', bu
   const historyCap = history === 'recent' ? 4000 : Math.floor(max / 2)
   if (maxHistory)
     for (const m of eligible
-      .filter((m) => !m.pinned && m.role !== 'note')
+      .filter((m) => !m.pinned && m.role !== 'note' && !(data.proposal && m === open))
       .slice(-maxHistory)
       .reverse()) {
       data.history.unshift(clean(m))

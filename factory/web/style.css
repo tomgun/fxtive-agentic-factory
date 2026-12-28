@@ -699,3 +699,22 @@ h2 {
     width: min(670px, 96vw);
   }
 }
+/* Narrow screen: while a conversation is read, the composer is one line until it is tapped. */
+@media (max-width: 760px) {
+  main:has(#messages:not(:empty)) #dock:not(.open) {
+    padding: 4px 0 6px;
+  }
+  main:has(#messages:not(:empty)) #dock:not(.open) :is(#context, #files, .controls, .foot) {
+    display: none;
+  }
+  main:has(#messages:not(:empty)) #dock:not(.open) .composer {
+    padding: 4px 10px;
+  }
+  main:has(#messages:not(:empty)) #dock:not(.open) #text {
+    height: 36px;
+    min-height: 0;
+    padding-block: 6px;
+    overflow: hidden;
+    resize: none;
+  }
+}

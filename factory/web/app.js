@@ -823,6 +823,7 @@ async function submit(repair = null) {
       if (next.id !== c?.id) return
       if (repair == null) {
         $('text').value = ''
+        $('dock').classList.remove('open')
         selected.clear()
         ranges = new Map()
         drafts.delete(next.id)
@@ -939,6 +940,9 @@ async function submit(repair = null) {
   }
 }
 $('send').onclick = () => submit()
+// On a narrow screen the composer folds to one line while a conversation is read.
+$('text').addEventListener('focus', () => $('dock').classList.add('open'))
+$('messages').addEventListener('click', () => $('dock').classList.remove('open'))
 $('settings').onclick = () => {
   dialog(
     'Yhteydet ja tallennus',

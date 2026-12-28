@@ -183,3 +183,25 @@ Operaattorin linjaus kännykkäkokeilun jälkeen: käyttäjän ei pidä joutua t
 **Tarkennus samana päivänä · asetustiedosto, roolit ja tilausten rajat (FX-MODEL-04, FX-MODEL-05).** Operaattorin linjaus: yksi käynnistyskomento, valitulla tilauksella tehdään niin paljon kuin rajat sallivat, eri malleja käytetään eri tehtäviin, ja asetus ratkaisee, kerrotaanko rajan lähestymisestä vai vaihdetaanko tilausta. `~/.fxtive/config.json` kertoo projektit, portin, mallit, roolit (`chat`, `review`, `work`), rajat ja käytännön `onLimit` (`tell` oletus, `switch`). Luvat kirjoittaa, ajaa projektikoodia ja käynnistää agentti eivät koskaan tule päälle päättelemällä. Palvelun todellista jäljellä olevaa kiintiötä ei saa luettua, joten Fxtive laskee omat kutsunsa ja vertaa niitä käyttäjän kirjaamaan rajaan; palvelun oma kieltäytyminen muistetaan ikkunan loppuun. `switch` vaihtaa mallin valikossa toisen tilauksen malliin ja näyttää esikatselun uudelleen: yhtään kutsua ei lähde ilman vahvistusta, joten D06:n ja D07:n kielto automaattisesta maksullisesta varakutsusta pätee yhä. Agenttiajon (`delegate`) kulutusta ei vielä lasketa, eikä päätteen `fxtive chat` lue asetustiedostoa. Gemini-sovitinta ei ole.
 
 Tekemättä: `toteuta` selaimessa (agenttiajo kestää jopa puoli tuntia eikä sovi yhteen HTTP-pyyntöön, joten se tarvitsee taustatyön ja tilan seurannan), yksi tilanäkymä, päätteen yhden kentän tila ja oletusmalli asetuksiin.
+
+## D20 · Yleiskäyttöinen kehittäjän työkalu, tuotantoprojektista erillinen — operaattorin linjaus 28.12.2026
+
+**Linjaus.** Fxtive Agentic Factory on kehittäjän työkalu, myöhemmin ehkä tiimin. Sen voi ottaa käyttöön sekä olemassa olevaan että uuteen projektiin. Se ei ole operaattorin omiin projekteihin räätälöity apuväline: mikään polku, tili, organisaatio, projektin nimi tai työtapa ei saa olla kovakoodattu yhden käyttäjän mukaan.
+
+**Työkalu ja projekti ovat eri asia.** Fxtive tuottaa projektiin koodia, testejä ja dokumentaatiota, mutta projekti ei tule riippuvaiseksi Fxtivestä. Vertaus on Claude Code: sillä voi rakentaa projektia, eikä projektia tarvitse rakentaa sillä ikuisesti. Tästä seuraa:
+
+- Kaikki, minkä Fxtive jättää projektiin, on tavallisia tiedostoja, jotka ovat luettavissa ja hyödyllisiä ilman Fxtiveä (lähdekoodi, testit, Markdown, `fxtive.requirements.json`, `fxtive.tests.json`). Testit ajetaan projektin omalla testiajurilla.
+- Fxtiven oma tila (keskustelut, luotettu lähtötaso, käyttöseuranta, asetukset) on kansiossa `~/.fxtive` eikä projektissa. Projektin voi lakata kehittämästä Fxtivellä poistamatta siitä mitään.
+- Fxtiven voi poistaa tai vaihtaa toiseen työkaluun rikkomatta projektin rakennusta, testejä tai julkaisua.
+
+**Käyttöönotto on oma, näkyvä vaiheensa.** Osa asioista pitää asentaa tai asettaa ennen käyttöä, ja työkalun tehtävä on kertoa mitkä ja missä tilassa ne ovat:
+
+- kielimallien tilit ja niiden komentoriviohjelmat (Claude Code, Codex, myöhemmin muut),
+- Isolagent agenttityön eristykseen: **vahva suositus, ei pakko**,
+- kieliympäristöt, joita Fxtive itse tai projektin testit tarvitsevat (Go, Node, Python ja niin edelleen),
+- projektikohtaiset luvat: saako kirjoittaa, saako ajaa projektin koodia, saako käynnistää agentin.
+
+**Suhde aiempiin päätöksiin.** D12 ja nykyinen toteutus sallivat agenttityön vain Isolagentissa (`--vm`). Linjaus "suositus, ei pakko" tarkoittaa, että eristämätön agenttityö voidaan myöhemmin sallia käyttäjän nimenomaisella, nimetyllä valinnalla, jonka riskit käyttöönotto kertoo selvästi. Sitä ei ole toteutettu, eikä se koskaan tule päälle oletuksena tai päättelemällä (D19:n sääntö luvista pätee). Hyväksyntävalta ei saa olla sidottu yhteen käyttäjätiliin (ROADMAP C3). Sääntö, ettei tätä ylläpitorepoa avata Fxtiven kohteeksi, koskee Fxtiven omaa kehitystä eikä rajoita työkalun käyttäjiä.
+
+**Mitä puuttuu.** Katso ROADMAP A4.
+

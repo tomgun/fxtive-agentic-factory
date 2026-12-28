@@ -532,7 +532,7 @@ test('Codex tells its limits without a model call, and silence is not a figure',
   }
 })
 
-test('only the web searcher gets a tool: web search alone, on the small model, for a bounded number of turns', async (t) => {
+test('only the web searcher gets tools: web search and page reading, on the small model, for a bounded number of turns', async (t) => {
   const home = fixture(t)
   const original = { HOME: process.env.HOME, PATH: process.env.PATH, FX_AUTH_OVERRIDE: process.env.FX_AUTH_OVERRIDE }
   process.env.HOME = home
@@ -549,7 +549,9 @@ test('only the web searcher gets a tool: web search alone, on the small model, f
     )
     const after = (args, flag) => args[args.indexOf(flag) + 1]
     const web = JSON.parse((await invoke('web', 'toimeksianto')).text)
-    assert.deepEqual([after(web.args, '--tools'), after(web.args, '--allowedTools'), after(web.args, '--max-turns'), after(web.args, '--model')], ['WebSearch', 'WebSearch', '12', 'haiku'])
+    assert.deepEqual([after(web.args, '--tools'), after(web.args, '--allowedTools'), after(web.args, '--max-turns'), after(web.args, '--model')], ['WebSearch,WebFetch', 'WebSearch,WebFetch', '12', 'haiku'])
+    // Pages are read, but never from this machine or its network.
+    for (const d of ['localhost', '127.0.0.1', '[::1]', '169.254.169.254', '*.local', '*.ts.net']) assert.ok(after(web.args, '--disallowedTools').split(',').includes('WebFetch(domain:' + d + ')'), d)
     // It runs in an empty folder, without the user's settings, servers or a stored session.
     assert.deepEqual([web.cwd, web.cap], [[], '12'])
     assert.ok(web.args.includes('--strict-mcp-config') && web.args.includes('--no-session-persistence') && after(web.args, '--setting-sources') === '')
@@ -558,7 +560,7 @@ test('only the web searcher gets a tool: web search alone, on the small model, f
       const reply = JSON.parse((await invoke(model, 'kysymys')).text),
         plain = reply.args
       assert.equal(reply.cap, undefined)
-      assert.deepEqual([after(plain, '--tools'), plain.includes('--allowedTools'), after(plain, '--max-turns')], ['', false, '1'])
+      assert.deepEqual([after(plain, '--tools'), plain.includes('--allowedTools'), plain.includes('--disallowedTools'), after(plain, '--max-turns')], ['', false, false, '1'])
     }
   } finally {
     for (const [k, v] of Object.entries(original)) v === undefined ? delete process.env[k] : (process.env[k] = v)

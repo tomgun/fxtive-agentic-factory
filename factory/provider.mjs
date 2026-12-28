@@ -250,9 +250,11 @@ export async function invoke(model, prompt, signal, choice) {
       }
     ensure(['fable', 'claude', 'opus', 'web'].includes(model))
     await auth(dir, signal)
-    // The web searcher is the one call with a tool: web search only, on the small model, for a few
-    // turns. It runs in an empty folder and is given the brief alone.
+    // The web searcher is the one call with tools: web search and page reading only, on the small
+    // model, for a few turns. It runs in an empty folder and is given the brief alone.
     const web = model === 'web'
+    // Pages are read as well as found. A page may not send the searcher to this machine or its network.
+    const local = ['localhost', '127.0.0.1', '0.0.0.0', '[::1]', '169.254.169.254', '*.local', '*.internal', '*.lan', '*.ts.net'].map((d) => 'WebFetch(domain:' + d + ')').join(',')
     const single = [
       '--max-turns',
       '1',
@@ -260,8 +262,8 @@ export async function invoke(model, prompt, signal, choice) {
     const args = [
       '-p',
       '--tools',
-      web ? 'WebSearch' : '',
-      ...(web ? ['--allowedTools', 'WebSearch'] : []),
+      web ? 'WebSearch,WebFetch' : '',
+      ...(web ? ['--allowedTools', 'WebSearch,WebFetch', '--disallowedTools', local] : []),
       '--strict-mcp-config',
       '--setting-sources',
       '',

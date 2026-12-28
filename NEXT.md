@@ -27,7 +27,7 @@ Kaikki on commitoitu ja julkaistu myöhemmin (katso alla). Yksityiskohdat ovat R
 
 ## Valmistunut 27.12.2026 · vaatimustenhallinta (Fable, macOS arm64)
 
-Julkaistu operaattorin pyynnöstä: https://github.com/tomgun/fxtive-agentic-factory, commit 206bfa1 (historian tekijäosoite vaihdettu noreply-osoitteeksi, paikallinen varmuuskopio haarassa `backup-before-noreply`). Operaattorin pyynnöstä 28.12.2026 pushattu commitiin 028d174 asti ja tämä merkintä sen päällä (`main`; mukana etäkäyttö FX-REMOTE-01 ja selaimen tiedostovalinta). Sen jälkeiset commitit ovat paikallisia, kunnes operaattori pyytää pushia. Ensimmäinen toteutus (FX-TRACE-01–07, D13) ja ulkopuolisen katselmoinnin korjaukset (FX-TRACE-08–11, D14, commit 05066a9, sopimus fxtive-trace 2.0) on kuvattu päätöksissä D13–D14.
+Julkaistu operaattorin pyynnöstä: https://github.com/tomgun/fxtive-agentic-factory, commit 206bfa1 (historian tekijäosoite vaihdettu noreply-osoitteeksi, paikallinen varmuuskopio haarassa `backup-before-noreply`). Operaattorin pyynnöstä 28.12.2026 pushattu commitiin 993c6e1 asti ja tämä merkintä sen päällä (`main`; mukana etäkäyttö FX-REMOTE-01, yksi kenttä FX-TRACE-26 ja D19). Sen jälkeiset commitit ovat paikallisia, kunnes operaattori pyytää pushia. Ensimmäinen toteutus (FX-TRACE-01–07, D13) ja ulkopuolisen katselmoinnin korjaukset (FX-TRACE-08–11, D14, commit 05066a9, sopimus fxtive-trace 2.0) on kuvattu päätöksissä D13–D14.
 
 ## Valmistunut 28.12.2026 · vaatimustenhallinnan jatkokehitys (Fable, macOS arm64)
 

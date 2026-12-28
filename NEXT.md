@@ -76,7 +76,7 @@ Commitit 3a999f0, 86e36e3 ja dokumentit 409ec1b, pushattu 28.12.2026. Perustelut
 - **FX-REMOTE-01**: `serve --port=PORTTI --origin=https://NIMI` hyväksyy paikallisen osoitteen lisäksi yhden nimetyn https-osoitteen (tarkoitettu `tailscale serve` -välitykselle samalla koneella). Kuuntelu on yhä vain 127.0.0.1. Avain säilyy tiedostossa `~/.fxtive/remote.key` (0600). Testi `factory/tests/adapters.mjs` (named private address) epäonnistui ensin viestillä Tuntematon valinta ja löysi toteutuksen aikana virheen, jossa pyyntö ilman Origin-otsaketta meni läpi.
 - Kosketusnäytön tyylit: kentät 16 px, painikkeet vähintään 40 px. Tarkistettu kuvakaappauksista 390 px leveydellä, ei automaattista testiä.
 - Ajettu: `./dev full` (70 vaatimusta, kaikki 176 mutaatiota kaadettu, selainkoe läpi), `./dev quick` (110 Node-testiä, tyyppitarkistus), `python3 -m unittest discover -s checks` (ok), `python3 checks/integration.py` (Docker läpi).
-- Kokeilematta oikealla Tailscalella ja oikealla kännykällä. ROADMAP C3 ja E2 sisältävät operaattorin linjaukset GitHub-hyväksyjistä ja etäkäytöstä.
+- Operaattori kokeili 28.12.2026: `tailscale serve --bg 4173` Macilla ja Safari iPhonessa avasivat työtilan etäosoitteesta. Kännykän pitää olla samassa tailnetissä. Työnkulkua (ehdotus, hyväksyntä, `/land`) ei ole vielä käyty kännykällä läpi. ROADMAP C3 ja E2 sisältävät operaattorin linjaukset GitHub-hyväksyjistä ja etäkäytöstä.
 
 Viimeisin ajo 24.12.2026 (ennen vaatimustenhallintaa): `./dev quick` (57 Node-testiä), `python3 -m unittest discover -s checks` (45 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 

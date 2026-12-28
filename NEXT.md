@@ -27,7 +27,7 @@ Kaikki on commitoitu ja julkaistu myöhemmin (katso alla). Yksityiskohdat ovat R
 
 ## Valmistunut 27.12.2026 · vaatimustenhallinta (Fable, macOS arm64)
 
-Julkaistu operaattorin pyynnöstä: https://github.com/tomgun/fxtive-agentic-factory, commit 206bfa1 (historian tekijäosoite vaihdettu noreply-osoitteeksi, paikallinen varmuuskopio haarassa `backup-before-noreply`). Operaattorin pyynnöstä 28.12.2026 pushattu commitiin 5e4d91a asti (`main`, 05066a9..5e4d91a). Sen jälkeiset commitit ovat paikallisia, kunnes operaattori pyytää pushia. Ensimmäinen toteutus (FX-TRACE-01–07, D13) ja ulkopuolisen katselmoinnin korjaukset (FX-TRACE-08–11, D14, commit 05066a9, sopimus fxtive-trace 2.0) on kuvattu päätöksissä D13–D14.
+Julkaistu operaattorin pyynnöstä: https://github.com/tomgun/fxtive-agentic-factory, commit 206bfa1 (historian tekijäosoite vaihdettu noreply-osoitteeksi, paikallinen varmuuskopio haarassa `backup-before-noreply`). Operaattorin pyynnöstä 28.12.2026 pushattu commitiin 409ec1b asti (`main`, 05066a9..5e4d91a ja 5e4d91a..409ec1b). Sen jälkeiset commitit ovat paikallisia, kunnes operaattori pyytää pushia. Ensimmäinen toteutus (FX-TRACE-01–07, D13) ja ulkopuolisen katselmoinnin korjaukset (FX-TRACE-08–11, D14, commit 05066a9, sopimus fxtive-trace 2.0) on kuvattu päätöksissä D13–D14.
 
 ## Valmistunut 28.12.2026 · vaatimustenhallinnan jatkokehitys (Fable, macOS arm64)
 
@@ -61,7 +61,7 @@ Riskit ja rajat (jatkokehitys):
 
 ## Valmistunut 28.12.2026 · ulkopuolisen katselmoinnin 5e4d91a korjaukset (Fable, macOS arm64)
 
-Paikalliset commitit 3a999f0 ja 86e36e3 sekä dokumentit, ei pushattu. Perustelut D18.
+Commitit 3a999f0, 86e36e3 ja dokumentit 409ec1b, pushattu 28.12.2026. Perustelut D18.
 
 - **Väärä vihreä valikoivassa ajossa** (FX-TRACE-24): tunnistamaton tuonti katosi hiljaa. Nyt riippuvuusjoukko on tunnettu vain, kun jokainen `import` ja `from` on selitetty, kohde on olemassa täsmälleen sillä nimellä eikä tekstissä ole tavoittavaa sanaa. Näyttö on sidottu myös käyttöjärjestelmään, suorittimeen ja Node-versioon.
 - **`verify only=stale`**: `ok` on tosi vain, kun myös uudelleenkäytetyt tulokset ovat läpäistyjä. Uudet kentät `ran`, `reused`, `ranOk`, `failed`, `complete`, `passed`, `decision`.
@@ -104,7 +104,7 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 
 1. Kun Isolagent on asennettu (operaattorin tehtävä): `fxtive vm-init`, `fxtive vm-build claude`, `fxtive login claude`, sitten yksi pieni `/delegate`-tehtävä pelissä operaattorin luvalla. Tarkista oikeassa VM:ssä Claude Coden liput (`--max-turns`, `--tools`, `--dangerously-skip-permissions`), vuororajan täyttymisen paluukoodi, verkon rajaus ja se, ettei vieras näe muuta kuin kopion. Korjaa rajat ja kehote tuloksen perusteella.
 2. Ilman Isolagentia tehtävissä: **operaattorin kokeilu vaatimustenhallinnalle pelissä** (`~/code/retkipeli`) VAATIMUSTENHALLINTA.md:n kokeiluohjeen mukaan. Kirjaa kitka. **Operaattorin päätettävät:** (a) hyväksytäänkö D13–D17 sellaisinaan, (b) siirtopaketin allekirjoitus: pysytäänkö tarkistussummassa vai otetaanko SSH-allekirjoitus tai Ed25519 (D16), (c) saako testitiedoston lukijaksi ottaa oikean JavaScript-jäsentimen, joka olisi ensimmäinen ajonaikainen npm-riippuvuus (D14, D15).
-3. Ulkopuolinen katselmointi tehdään julkaistusta commitista 5e4d91a. Atlas-projektille uutta: `contract/README.md` (2.1, sisältötunniste, ehdotusmuoto).
+3. Ulkopuolinen katselmointi tehdään julkaistusta commitista 409ec1b. Atlas-projektille uutta: `contract/README.md` (2.1, sisältötunniste, ehdotusmuoto).
 4. Kokeilussa mitattava: kuinka moni oikean projektin testitiedostoista saa suljetun riippuvuusjoukon (`/req adopt` listaa avoimet). Jos harva, valikoiva ajo ei hyödytä ja jäsentimen käyttö kannattaa arvioida uudelleen (D18). Seuraava pieni tekninen tehtävä sen jälkeen: koottu katselmointi selaimeen, automaattinen rikkomiskoe (raja-arvot ja vertailuoperaattorit linkitetyssä komponentissa) tai selaimen lomakkeet, sen mukaan kumpi kitka osoittautuu suuremmaksi.
 5. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
 

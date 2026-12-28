@@ -2358,13 +2358,13 @@
     },
     {
       "id": "FX-MODEL-05",
-      "must": "Yksi käynnistyskomento lukee asetustiedoston: projektit, portin, etäosoitteen, mallit, roolien mallit, tilauskohtaiset rajat ja rajakäytännön. Asennetut palveluohjelmat tarjotaan ilman eri mainintaa, mutta kirjoitus, projektikoodin ajo ja agenttiajo ovat päällä vain, kun tiedosto sallii ne. Tuntematon kenttä tai arvo hylätään nimettynä. Fxtive laskee omat kutsunsa ja tokeninsa tilauksittain liukuvassa ikkunassa: neljä viidesosaa käyttäjän kirjaamasta rajasta on lähellä, koko raja tai palvelun oma kieltäytyminen on täynnä ikkunan loppuun. Täysi tilaus ei aloita uutta kutsua ilman käyttäjän nimenomaista valintaa tälle kutsulle, ja esikatselu nimeää toisen tilauksen mallin, jolla on tilaa. Käsin siirrettävä malli ei kuluta mitään. Kun palvelu ilmoittaa oman käyttöasteensa ja nollausaikansa (Claude Code: viiden tunnin ja viikon ikkuna), ne luetaan jokaisesta vastauksesta ja ne ratkaisevat tilan käyttäjän kirjaaman rajan rinnalla, tiukempi voittaa. Ikkunansa ohittanut luku unohdetaan. Palvelun oma kieltäytymisviesti näytetään käyttäjälle sellaisenaan.",
+      "must": "Yksi käynnistyskomento lukee asetustiedoston: projektit, portin, etäosoitteen, mallit, roolien mallit, tilauskohtaiset rajat ja rajakäytännön. Asennetut palveluohjelmat tarjotaan ilman eri mainintaa, mutta kirjoitus, projektikoodin ajo ja agenttiajo ovat päällä vain, kun tiedosto sallii ne. Tuntematon kenttä tai arvo hylätään nimettynä. Fxtive laskee omat kutsunsa ja tokeninsa tilauksittain liukuvassa ikkunassa: neljä viidesosaa käyttäjän kirjaamasta rajasta on lähellä, koko raja tai palvelun oma kieltäytyminen on täynnä ikkunan loppuun. Täysi tilaus ei aloita uutta kutsua ilman käyttäjän nimenomaista valintaa tälle kutsulle, ja esikatselu nimeää toisen tilauksen mallin, jolla on tilaa. Käsin siirrettävä malli ei kuluta mitään. Kun palvelu ilmoittaa oman käyttöasteensa ja nollausaikansa (Claude Code: viiden tunnin ja viikon ikkuna), ne luetaan jokaisesta vastauksesta ja ne ratkaisevat tilan käyttäjän kirjaaman rajan rinnalla, tiukempi voittaa. Ikkunansa ohittanut luku unohdetaan. Palvelun oma kieltäytymisviesti näytetään käyttäjälle sellaisenaan. Codexilta rajat kysytään sen omalta paikalliselta palvelinrajapinnalta ilman mallikutsua esikatselun yhteydessä; kysely ei ole kutsu, vaikeneminen ei ole luku, ja kieltäytymistä uudempi ilmoitus korvaa kieltäytymisen.",
       "files": [
-        "factory/settings.mjs",
         "factory/commands.mjs",
+        "factory/provider.mjs",
         "factory/server.mjs",
-        "factory/web/app.js",
-        "factory/provider.mjs"
+        "factory/settings.mjs",
+        "factory/web/app.js"
       ],
       "tests": [
         "factory/tests/settings.mjs#the settings file becomes start options, and permissions are never inferred",
@@ -2372,7 +2372,9 @@
         "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named",
         "factory/tests/adapters.mjs#one command: the settings file names the projects, the port, the roles and what is allowed",
         "factory/tests/settings.mjs#the provider's own figures decide when it reports them, and they are forgotten when their window ends",
-        "factory/tests/adapters.mjs#the reply carries the provider's own limit figures when it gives them"
+        "factory/tests/adapters.mjs#the reply carries the provider's own limit figures when it gives them",
+        "factory/tests/settings.mjs#a look at the provider's figures is not a call, and a newer report ends an older refusal",
+        "factory/tests/adapters.mjs#Codex tells its limits without a model call, and silence is not a figure"
       ],
       "mutations": [
         {
@@ -2471,6 +2473,41 @@
           "file": "factory/commands.mjs",
           "before": "out: usage?.output || 0, reported })",
           "after": "out: usage?.output || 0 })",
+          "test": "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named"
+        },
+        {
+          "id": "M-PROBECOUNTS",
+          "file": "factory/settings.mjs",
+          "before": "(e) => !e.limited && !e.probe",
+          "after": "(e) => !e.limited",
+          "test": "factory/tests/settings.mjs#a look at the provider's figures is not a call, and a newer report ends an older refusal"
+        },
+        {
+          "id": "M-REFUSALSTICKS",
+          "file": "factory/settings.mjs",
+          "before": "const hit = refusal && last && last.at > refusal.at ? undefined : refusal",
+          "after": "const hit = refusal",
+          "test": "factory/tests/settings.mjs#a look at the provider's figures is not a call, and a newer report ends an older refusal"
+        },
+        {
+          "id": "M-PERCENTRAW",
+          "file": "factory/provider.mjs",
+          "before": "{ used: x.usedPercent / 100, resets: x.resetsAt * 1000 }",
+          "after": "{ used: x.usedPercent, resets: x.resetsAt * 1000 }",
+          "test": "factory/tests/adapters.mjs#Codex tells its limits without a model call, and silence is not a figure"
+        },
+        {
+          "id": "M-DENYIGNORED",
+          "file": "factory/provider.mjs",
+          "before": "m.result.ordinaryUsageAllowed === false || r.rateLimitReachedType ? 'rejected' : 'allowed'",
+          "after": "'allowed'",
+          "test": "factory/tests/adapters.mjs#Codex tells its limits without a model call, and silence is not a figure"
+        },
+        {
+          "id": "M-NOPROBE",
+          "file": "factory/commands.mjs",
+          "before": "if (reported) meter.add({ at: Date.now(), provider: providerOf(work.model), probe: true, reported })",
+          "after": "",
           "test": "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named"
         }
       ]

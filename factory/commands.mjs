@@ -114,6 +114,7 @@ export function createEngine({
   labels = {},
   roles = {},
   meter,
+  probe,
   limits = {},
   onLimit = 'tell',
   edit = false,
@@ -987,6 +988,11 @@ export function createEngine({
       const spent = (model) => {
         const provider = providerOf(model)
         return meter && provider ? usageState(meter.read(), provider, limits[provider], Date.now()) : undefined
+      }
+      // Where the provider can be asked without a call, the preview shows what it says now.
+      if (a.op === 'preview' && probe && meter && work.mode !== 'note' && providerOf(work.model)) {
+        const reported = await probe(providerOf(work.model))
+        if (reported) meter.add({ at: Date.now(), provider: providerOf(work.model), probe: true, reported })
       }
       const use = work.mode === 'note' ? undefined : spent(work.model)
       if (a.op === 'preview')

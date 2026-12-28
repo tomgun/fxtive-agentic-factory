@@ -9,7 +9,7 @@ import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
 import { trustStore } from './ledger.mjs'
-import { invoke, command, auth, work, codexChoice } from './provider.mjs'
+import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
 import { readSettings } from './settings.mjs'
 process.umask(0o077)
 // One command: without a project on the command line the settings file says what to open and how.
@@ -91,6 +91,13 @@ function remoteKey() {
   return made
 }
 const key = remote ? remoteKey() : randomBytes(32).toString('hex')
+let asked = 0
+// Codex can be asked for its limits without a model call. Asked at most once a minute.
+const probe = async (provider) => {
+  if (provider !== 'codex' || Date.now() - asked < 60000) return undefined
+  asked = Date.now()
+  return codexLimits()
+}
 // Fxtive's own calls per subscription, kept for a week. Only times, provider and token counts.
 const usageFile = path.join(dir, 'usage.json')
 const meter = {
@@ -123,6 +130,7 @@ const engine = createEngine({
   limits: settings?.limits,
   onLimit: settings?.onLimit,
   meter,
+  probe,
   work: options.includes('--vm') ? work : undefined,
   trust: trustStore(path.join(dir, 'trust')),
   operator: userInfo().username,

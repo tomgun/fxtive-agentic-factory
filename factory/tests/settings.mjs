@@ -100,3 +100,17 @@ test('the provider\'s own figures decide when it reports them, and they are forg
   // Another subscription's report says nothing about this one.
   assert.equal(usageState([said(now - h, 1, 1)], 'codex', undefined, now).state, 'ok')
 })
+
+test('a look at the provider\'s figures is not a call, and a newer report ends an older refusal', () => {
+  const h = 3600000,
+    now = 100 * h
+  const look = (at, five) => ({ at, provider: 'codex', probe: true, reported: { status: 'allowed', five: { used: five, resets: now + 2 * h }, week: { used: 0.16, resets: now + 90 * h } } })
+  const refusal = { at: now - 2 * h, provider: 'codex', limited: true }
+  const pick = ({ calls, tokens, state, refused }) => ({ calls, tokens, state, refused })
+  assert.deepEqual(pick(usageState([look(now - h, 0)], 'codex', { calls: 1 }, now)), { calls: 0, tokens: 0, state: 'ok', refused: false })
+  // The provider refused, then its allowance was filled: what it says now is what holds.
+  assert.deepEqual(pick(usageState([refusal], 'codex', undefined, now)), { calls: 0, tokens: 0, state: 'over', refused: true })
+  assert.deepEqual(pick(usageState([refusal, look(now - h, 0)], 'codex', undefined, now)), { calls: 0, tokens: 0, state: 'ok', refused: false })
+  // A report from before the refusal changes nothing.
+  assert.equal(usageState([look(now - 3 * h, 0), refusal], 'codex', undefined, now).state, 'over')
+})

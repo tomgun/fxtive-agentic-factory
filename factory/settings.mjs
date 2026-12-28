@@ -73,15 +73,17 @@ export function usageState(entries, provider, limit, now) {
   const hours = limit?.hours ?? 5,
     from = now - hours * 3600000
   const mine = entries.filter((e) => e.provider === provider && e.at > from && e.at <= now)
-  const done = mine.filter((e) => !e.limited)
+  const done = mine.filter((e) => !e.limited && !e.probe)
   const calls = done.length,
     tokens = done.reduce((n, e) => n + (e.in || 0) + (e.out || 0), 0)
-  const hit = mine.findLast((e) => e.limited)
+  const last = entries.findLast((e) => e.provider === provider && e.reported && e.at <= now)
+  // What the provider says after its refusal replaces the refusal: the allowance may have been filled.
+  const refusal = mine.findLast((e) => e.limited)
+  const hit = refusal && last && last.at > refusal.at ? undefined : refusal
   const share = Math.max(limit?.calls ? calls / limit.calls : 0, limit?.tokens ? tokens / limit.tokens : 0)
   // When the provider reports its own figures they are the truth as of that call. Other programs
   // spend the same subscription, so the real share can only be higher. A figure is dropped when
   // its window has ended.
-  const last = entries.findLast((e) => e.provider === provider && e.reported && e.at <= now)
   const live = (w) => (w && w.resets > now ? w : null)
   const five = live(last?.reported.five),
     week = live(last?.reported.week)

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { invoke, auth } from '../provider.mjs'
+import { invoke, auth, codexLimits } from '../provider.mjs'
 function fixture(t) {
   const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-ports-'))
   t.after(() => fs.rmSync(home, { force: true, recursive: true }))
@@ -490,6 +490,42 @@ test('the reply carries the provider\'s own limit figures when it gives them', a
     const plain = await invoke('fable', 'test')
     assert.deepEqual([plain.text, plain.limits], ['vanha muoto', undefined])
   } finally {
+    for (const [k, v] of Object.entries(original))
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+  }
+})
+
+test('Codex tells its limits without a model call, and silence is not a figure', async (t) => {
+  const home = fixture(t)
+  const original = { HOME: process.env.HOME, PATH: process.env.PATH, MOCK_SILENT: process.env.MOCK_SILENT, FX_CODEX_OVERRIDE: process.env.FX_CODEX_OVERRIDE }
+  process.env.HOME = home
+  process.env.PATH = home + path.delimiter + path.dirname(process.execPath)
+  delete process.env.FX_CODEX_OVERRIDE
+  try {
+    fs.writeFileSync(
+      path.join(home, 'codex'),
+      '#!' + process.execPath + '\n' +
+        `const fs=require('node:fs')
+ fs.appendFileSync(process.env.HOME+'/calls',process.argv.slice(2).join(' ')+'\\n')
+ if(process.argv[2]!=='app-server')process.exit(2)
+ let buf=''
+ process.stdin.on('data',(b)=>{buf+=b;let i;while((i=buf.indexOf('\\n'))>=0){const m=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1)
+  if(m.method==='initialize')console.log(JSON.stringify({id:m.id,result:{}}))
+  if(m.method==='account/rateLimits/read'&&!process.env.MOCK_SILENT)console.log(JSON.stringify({id:m.id,result:{ordinaryUsageAllowed:process.env.MOCK_DENY?false:true,rateLimits:{primary:{usedPercent:42,windowDurationMins:300,resetsAt:1798491313},secondary:{usedPercent:16,windowDurationMins:10080,resetsAt:1799060052}}}}))
+ }})`,
+      { mode: 0o700 },
+    )
+    assert.deepEqual(await codexLimits(), { status: 'allowed', five: { used: 0.42, resets: 1798491313000 }, week: { used: 0.16, resets: 1799060052000 } })
+    // Only the app server was started: no prompt went anywhere.
+    assert.equal(fs.readFileSync(path.join(home, 'calls'), 'utf8'), 'app-server\n')
+    process.env.MOCK_DENY = '1'
+    assert.equal((await codexLimits()).status, 'rejected')
+    delete process.env.MOCK_DENY
+    process.env.MOCK_SILENT = '1'
+    assert.equal(await codexLimits(400), undefined)
+  } finally {
+    delete process.env.MOCK_DENY
     for (const [k, v] of Object.entries(original))
       if (v === undefined) delete process.env[k]
       else process.env[k] = v

@@ -102,6 +102,55 @@ export function codexChoice(flags) {
   ensure(m, 'Anna Codexin malli muodossa --codex=MALLI tai --codex=MALLI:TASO')
   return { model: m[1], effort: m[2] }
 }
+// Codex answers a question about its limits through its own local server, without a model call.
+// The interface is marked experimental by its maker, so silence or an unknown shape is no figure.
+export function codexLimits(ms = 8000) {
+  return new Promise((resolve) => {
+    let child
+    try {
+      child = spawn('codex', ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'] })
+    } catch {
+      return resolve(undefined)
+    }
+    let buf = '',
+      size = 0
+    const end = (value) => {
+      clearTimeout(timer)
+      child.kill()
+      resolve(value)
+    }
+    const timer = setTimeout(() => end(undefined), ms)
+    const send = (o) => child.stdin.write(JSON.stringify(o) + '\n')
+    child.on('error', () => end(undefined))
+    child.stdin.on('error', () => {})
+    child.stdout.on('data', (b) => {
+      size += b.length
+      if (size > 200000) return end(undefined)
+      buf += b
+      let i
+      while ((i = buf.indexOf('\n')) >= 0) {
+        let m
+        try {
+          m = JSON.parse(buf.slice(0, i))
+        } catch {}
+        buf = buf.slice(i + 1)
+        if (m?.id === 1) {
+          send({ method: 'initialized' })
+          send({ id: 2, method: 'account/rateLimits/read' })
+        }
+        if (m?.id === 2) {
+          const r = m.result?.rateLimits
+          const part = (x) =>
+            Number.isFinite(x?.usedPercent) && Number.isFinite(x?.resetsAt) ? { used: x.usedPercent / 100, resets: x.resetsAt * 1000 } : undefined
+          const five = part(r?.primary),
+            week = part(r?.secondary)
+          return end(five || week ? { status: m.result.ordinaryUsageAllowed === false || r.rateLimitReachedType ? 'rejected' : 'allowed', five, week } : undefined)
+        }
+      }
+    })
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'fxtive', title: 'Fxtive', version: '0.12.0' } } })
+  })
+}
 async function codex(prompt, dir, signal, choice) {
   ensure(
     !process.env.FX_CODEX_OVERRIDE,

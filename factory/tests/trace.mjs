@@ -1995,13 +1995,14 @@ test('one field for everything: a reply is an answer or a proposal by its block,
 test('a full subscription starts nothing new unless the person says so, and another one with room is named', async (t) => {
   const log = []
   const meter = { read: () => log, add: (e) => log.push(e) }
+  const asked = {}
   const told = { status: 'allowed', five: { used: 0.1, resets: Date.now() + 3600000 }, week: { used: 0.05, resets: Date.now() + 86400000 } }
   let fail
   const invoke = async (model) => {
     if (fail) throw Error(fail)
     return { text: 'vastaus ' + model, usage: { input: 900, output: 100 }, limits: model === 'fable' ? told : undefined }
   }
-  const { run } = setup(t, { ...both, options: { models: ['manual', 'fable', 'codex'], invoke, waitForReply: true, meter, limits: { claude: { calls: 2 } }, roles: { chat: 'fable', review: 'codex' }, onLimit: 'switch' } })
+  const { run } = setup(t, { ...both, options: { models: ['manual', 'fable', 'codex'], invoke, waitForReply: true, meter, probe: async (provider) => asked[provider], limits: { claude: { calls: 2 } }, roles: { chat: 'fable', review: 'codex' }, onLimit: 'switch' } })
   assert.deepEqual((({ roles, onLimit }) => [roles, onLimit])(await run('init')), [{ chat: 'fable', review: 'codex' }, 'switch'])
   let chat = await run('new')
   chat = await run('quota', { id: chat.id, rev: chat.rev, amount: 12 })
@@ -2034,6 +2035,13 @@ test('a full subscription starts nothing new unless the person says so, and anot
   const refused = (await look('codex')).usage
   assert.deepEqual([refused.state, refused.refused, refused.other], ['over', true, undefined])
   await assert.rejects(send('codex'), /palvelu kieltäytyi/)
+  // Asked without a call, the provider says the allowance is back: its word replaces the refusal,
+  // and the look itself is not counted as a call.
+  const calls = (await look('codex')).usage.calls
+  asked.codex = { status: 'allowed', five: { used: 0, resets: Date.now() + 3600000 }, week: { used: 0.16, resets: Date.now() + 86400000 } }
+  const back = (await look('codex')).usage
+  assert.deepEqual([back.state, back.refused, back.calls, back.reported?.week, log.at(-1).probe], ['ok', false, calls, 0.16, true])
+  asked.codex = undefined
   // An ordinary failure is not a limit.
   fail = 'Claude ei palauttanut valmista vastausta.'
   const before = log.length

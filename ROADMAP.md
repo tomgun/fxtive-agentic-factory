@@ -28,6 +28,8 @@
 
 ## C · Käyttöliittymät ja työnkulut
 
+**C0 · Tutkimusrooli verkkohaulla, ehdotus · D07, D19.** Operaattorin linjaus 28.12.2026: ideoinnissa, markkinatutkimuksessa ja suunnittelussa jollakin mallilla pitää olla pääsy verkkohakuun. Nyt verkkohaku on pois kaikilta malleilta. Ehdotus: neljäs rooli `research`, jolla on haku mutta ei projektin tiedostoja, ja jonka vastaus on epäluotettavaa tekstiä lähteineen: siitä voi tehdä vaatimusehdotuksen vain käyttäjän kautta. Avoin: saako rooli nähdä vaatimukset tai tiedostoja, useamman vuoron kulutus, Codexin ja Claude Coden hakuvalinnat oikeissa versioissa, Gemini-sovitin.
+
 **C1 · Yhteisen komentorajapinnan laajennus, kesken · D03–D04.** Aloita Studion vain lukevista komennoista. Lisää myöhemmin suunnittelu, valinta, vienti ja GitHub-jonon tilakyselyt. Pidä hyväksynnät moottorissa ja valtuudet sovittimissa. Tarkista samat tulokset kahdesta käyttöliittymästä. Mahdollinen VS Code -lisäosa ja muut asiakkaat käyttävät versionoitua rajapintaa. Editorilisäosaa ei vielä ole.
 
 **C2 · Keskusteleva suunnittelu, osittain valmis · D03, D06, D09.** Keskustelut, haku, kiinnitykset ja mallin vaihtaminen ovat käytössä. Yhdistä keskustelusta hyväksytty päätös vaatimukseen tai tehtävään käyttäjän tarkistamalla siirrolla. Malli voi pyytää puuttuvan tiedon ja työ jatkuu myöhemmin. Todista, että seuraava vaihe saa päätöksen ja tarvittavat lähteet ilman koko lokia. Säilytä suoran keskustelun mahdollisuus yhden komennon rinnalla.

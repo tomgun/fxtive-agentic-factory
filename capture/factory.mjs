@@ -313,6 +313,12 @@ try {
   await page.waitForFunction((n) => document.querySelector('#body pre').textContent.length < n, withFile)
   assert.equal(await q('#body .suggestion input:checked').count(), (await q('#body .suggestion').count()) - 1)
   await click('#close')
+  // The same holds for a change proposal: the user need not know which file to pick.
+  await q('#mode').selectOption('edit')
+  await click('#send')
+  await page.locator('#body .suggestion', { hasText: 'README.md' }).waitFor()
+  assert.match(await q('#body').textContent(), /luettavaksi ja muokattavaksi/)
+  await click('#close')
   await q('#mode').selectOption('note')
   await q('#text').fill('Muista mobiilituki')
   await click('#send')

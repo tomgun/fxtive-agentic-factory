@@ -810,7 +810,7 @@ async function submit(repair = null) {
     // the local search picks the files and the preview shows them, each one removable.
     const own = repair != null ? [] : [...selected].map((name) => ({ name, ...ranges.get(name) }))
     let auto = []
-    if (repair == null && ['talk', 'req'].includes(mode) && !own.length) {
+    if (repair == null && ['talk', 'req', 'edit'].includes(mode) && !own.length) {
       const found = await api('context', { text, files: [], model: $('model').value, history: historyMode, budget })
       if (p.id !== project) return
       auto = found.picks.map((f) => ({ ...f, on: true }))
@@ -922,7 +922,7 @@ async function submit(repair = null) {
       picked.replaceChildren()
       if (auto.length) {
         picked.append(
-          el('p', 'Fxtive valitsi viestisi perusteella nämä tiedostot mallin luettavaksi. Poista rasti, jos et halua lähettää tiedostoa.'),
+          el('p', 'Fxtive valitsi viestisi perusteella nämä tiedostot mallin luettavaksi' + (mode === 'edit' ? ' ja muokattavaksi' : '') + '. Poista rasti, jos et halua lähettää tiedostoa.'),
         )
         for (const f of auto) {
           const row = el('label', null, 'suggestion'),

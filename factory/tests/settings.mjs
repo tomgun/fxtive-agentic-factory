@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readSettings, usageState, providerOf, isLimit, chatArgs } from '../settings.mjs'
+import { readSettings, usageState, providerOf, isLimit, chatArgs, buildSettings } from '../settings.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import { tmpdir } from 'node:os'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 const env = { home: '/Users/x', has: (n) => n === 'claude' }
 const read = (o, e = env) => readSettings(JSON.stringify(o), e)
@@ -131,4 +136,47 @@ test('the terminal starts from the same settings file, and anything typed keeps 
   // One project needs no name, and what the file does not allow stays off.
   const one = read({ projects: ['/abs/ainoa'], models: { claude: true } })
   assert.deepEqual(chatArgs([], one, isDir), { args: ['--fable', '/abs/ainoa'], model: undefined })
+})
+
+test('settings by questions: only a typed yes allows anything, what was not asked is kept, and nothing is written unseen', (t) => {
+  // Answers become the file. Anything but a plain yes is a no.
+  assert.deepEqual(buildSettings({}, { projects: ' ~/code/peli , /abs/toinen ', edit: 'k', nodeTests: 'Kyllä', pythonTests: '', vm: 'joo', claude: 'k', codex: 'gpt-6.3-astra:high' }), {
+    projects: ['~/code/peli', '/abs/toinen'],
+    allow: { edit: true, nodeTests: true, pythonTests: false, vm: false },
+    models: { claude: true, codex: 'gpt-6.3-astra:high' },
+  })
+  assert.deepEqual(buildSettings({}, { projects: 'p', codex: 'e' }).models, { claude: false, codex: false })
+  assert.deepEqual(buildSettings({}, { projects: 'p', codex: 'k' }).models.codex, true)
+  // What the questions do not cover stays as it was.
+  const kept = buildSettings({ port: 4173, origin: 'https://a.ts.net', roles: { chat: 'fable' }, onLimit: 'switch', allow: { edit: true } }, { projects: 'p', edit: 'e' })
+  assert.deepEqual([kept.port, kept.origin, kept.roles, kept.onLimit, kept.allow.edit], [4173, 'https://a.ts.net', { chat: 'fable' }, 'switch', false])
+  // The command itself, with programs found on PATH and answers typed in.
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-conf-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const bin = path.join(home, 'bin')
+  fs.mkdirSync(bin)
+  for (const name of ['claude', 'isolagent']) fs.writeFileSync(path.join(bin, name), '')
+  const file = path.join(home, '.fxtive', 'config.json')
+  const run = (answers) => spawnSync(process.execPath, [fileURLToPath(new URL('../configure.mjs', import.meta.url))], { env: { HOME: home, PATH: bin }, encoding: 'utf8', input: answers.join('\n') + '\n', timeout: 10000 })
+  // Declined at the end: the result was shown and no file exists.
+  let r = run(['/abs/peli', 'k', 'k', 'e', 'k', 'k', 'e'])
+  assert.match(r.stdout, /"edit": true/)
+  assert.match(r.stdout, /Peruttu\. Mitään ei tallennettu\./)
+  assert.equal(fs.existsSync(file), false)
+  // Accepted: written for the owner only. Codex is not installed, so it is not asked and stays off.
+  r = run(['/abs/peli', 'k', 'e', 'e', 'k', 'k', 'k'])
+  assert.equal(r.status, 0, r.stdout)
+  assert.doesNotMatch(r.stdout, /Codexia/)
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { projects: ['/abs/peli'], allow: { edit: true, nodeTests: false, pythonTests: false, vm: true }, models: { claude: true, codex: false } })
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+  // Run again with empty answers: every value stays, and a hand-added field survives.
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), onLimit: 'switch' }))
+  r = run(['', '', '', '', '', '', 'k'])
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { projects: ['/abs/peli'], allow: { edit: true, nodeTests: false, pythonTests: false, vm: true }, models: { claude: true, codex: false }, onLimit: 'switch' })
+  // An answer the server would refuse is refused here, and the file is left as it was.
+  const before = fs.readFileSync(file, 'utf8')
+  r = run(['--edit', '', '', '', '', '', 'k'])
+  assert.equal(r.status, 1)
+  assert.match(r.stdout, /Virhe: .*projects/)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
 })

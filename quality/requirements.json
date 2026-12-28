@@ -2763,6 +2763,48 @@
           "test": "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
         }
       ]
+    },
+    {
+      "id": "FX-SETUP-02",
+      "must": "Asetustiedoston voi tehdä kysymällä: fxtive configure kysyy projektit, luvat ja mallit, näyttää syntyvän tiedoston ja kirjoittaa sen vain k-vastauksella, omistajan luettavaksi. Lupa tulee päälle vain selvällä k-vastauksella. Ohjelmaa, jota ei ole asennettu, ei kysytä eikä oteta käyttöön. Tyhjä vastaus pitää nykyisen arvon, ja kentät, joita ei kysytä (portti, etäosoite, roolit, rajat), säilyvät. Tiedosto tarkistetaan samalla lukijalla kuin käynnistyksessä, eikä kelpaamatonta kirjoiteta.",
+      "files": [
+        "factory/configure.mjs",
+        "factory/settings.mjs",
+        "main.go"
+      ],
+      "tests": [
+        "factory/tests/settings.mjs#settings by questions: only a typed yes allows anything, what was not asked is kept, and nothing is written unseen"
+      ],
+      "mutations": [
+        {
+          "id": "M-LOOSEYES",
+          "file": "factory/settings.mjs",
+          "before": "const yes = (v) => /^(k|kyllä|y|yes)$/i.test(String(v ?? '').trim())",
+          "after": "const yes = (v) => /^[kyj]/i.test(String(v ?? '').trim())",
+          "test": "factory/tests/settings.mjs#settings by questions: only a typed yes allows anything, what was not asked is kept, and nothing is written unseen"
+        },
+        {
+          "id": "M-DROPREST",
+          "file": "factory/settings.mjs",
+          "before": "return { ...prev, projects, allow, models }",
+          "after": "return { projects, allow, models }",
+          "test": "factory/tests/settings.mjs#settings by questions: only a typed yes allows anything, what was not asked is kept, and nothing is written unseen"
+        },
+        {
+          "id": "M-WRITEUNSEEN",
+          "file": "factory/configure.mjs",
+          "before": "if (!/^(k|kyllä)$/i.test(await ask('Tallennetaanko",
+          "after": "if (/^(k|kyllä)$/i.test(await ask('Tallennetaanko",
+          "test": "factory/tests/settings.mjs#settings by questions: only a typed yes allows anything, what was not asked is kept, and nothing is written unseen"
+        },
+        {
+          "id": "M-WRITEINVALID",
+          "file": "factory/configure.mjs",
+          "before": "  readSettings(text, { home: homedir(), has })\n",
+          "after": "",
+          "test": "factory/tests/settings.mjs#settings by questions: only a typed yes allows anything, what was not asked is kept, and nothing is written unseen"
+        }
+      ]
     }
   ]
 }

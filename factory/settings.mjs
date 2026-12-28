@@ -121,3 +121,14 @@ export function chatArgs(typed, settings, isDir) {
   const flags = settings.flags.filter((x) => !x.startsWith('--port=') && !x.startsWith('--origin=')).map((x) => (x === '--claude' ? '--fable' : x))
   return { args: [...flags, hits[0]], model: settings.roles.chat }
 }
+
+// The settings a person gave by answering questions, merged over what the file already holds.
+// Only a plain yes turns a permission on, and what was not asked (port, roles, limits) is kept.
+export function buildSettings(prev = {}, a) {
+  const yes = (v) => /^(k|kyllä|y|yes)$/i.test(String(v ?? '').trim())
+  const projects = String(a.projects ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+  const allow = { edit: yes(a.edit), nodeTests: yes(a.nodeTests), pythonTests: yes(a.pythonTests), vm: yes(a.vm) }
+  const codex = String(a.codex ?? '').trim()
+  const models = { claude: yes(a.claude), codex: !codex || /^(e|ei|n|no)$/i.test(codex) ? false : yes(codex) ? true : codex }
+  return { ...prev, projects, allow, models }
+}

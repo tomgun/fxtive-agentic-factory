@@ -147,6 +147,11 @@ Operaattorin lupa: jatka suunniteltuja töitä itsenäisesti ja käytä Codexia 
 - `fxtive chat` ilman valintoja lukee `~/.fxtive/config.json`:n: `fxtive chat` (yksi projekti) tai `fxtive chat NIMI` (kansion nimi). Luvat ja mallit tulevat tiedostosta, oletusmalli on `roles.chat`. Mikä tahansa kirjoitettu valinta tai olemassa oleva kansio toimii kuten ennen (FX-MODEL-05, `chatArgs`, M-FILEADDSFLAGS, M-ANYPROJECT).
 - Tekemättä: pääte ei kirjaa kulutusta mittariin eikä näytä tilauksen rajoja; `fxtive setup` (ROADMAP A4 kohta 2); tutkimusrooli (C0).
 
+## Valmistunut 28.12.2026 · asetukset kysymällä (Fable, macOS arm64)
+
+- `fxtive configure` (FX-SETUP-02, D20, ROADMAP A4 kohta 2): kysyy projektit, luvat ja mallit, näyttää tiedoston ja kirjoittaa sen vain k-vastauksella (0600, tmp + rename). Nimet `setup` ja `init` ovat vanhan GitHub-kulun käytössä, siksi `configure`.
+- ROADMAP A4:stä tekemättä: olemassa olevan projektin käyttöönotto (`fxtive init` on varattu, nimi päätettävä), uusi projekti pohjasta yhdellä komennolla, kovakoodattujen oletusten katselmus.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

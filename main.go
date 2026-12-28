@@ -230,6 +230,8 @@ func usage() {
 	fmt.Print(`Fxtive Agentic Factory 0.12.0
 
   fxtive serve [--claude] [--vm] [--edit] KANSIO ...
+  fxtive doctor                 mitä on asennettu ja kirjautuneena, mitä puuttuu
+  fxtive configure              asetustiedosto kysymällä: projektit, luvat ja mallit
   fxtive chat [--fable] [--codex] [--vm] [--edit] [--node-tests] KANSIO   keskustele päätteessä
   fxtive commands [--history] [--edit] [--node-tests] KANSIO   JSON-rivirajapinta
   fxtive verify [--node-tests] [--python-tests] KANSIO   projektin testit erilliskopiossa
@@ -308,6 +310,10 @@ Ilman mallivalintaa vastaukset liitetään käsin. --edit sallii vahvistetun kir
 			return
 		}
 		launchFactory("terminal.mjs", a[1:])
+		return
+	}
+	if a[0] == "configure" {
+		launchFactory("configure.mjs", nil)
 		return
 	}
 	if a[0] == "commands" {

@@ -194,7 +194,7 @@ test('terminal /req subcommands draft, link, approve, vouch, propose and close a
   // A model drafts in the same session: the reply is pasted by hand here. The person rewords one entry,
   // sees the proposal again and accepts only what was asked for. A file works the same way and can be declined.
   out = session(['/req ask Lisää CSV-tuki', 'Ehdotan tätä.', '~~~fxtive-proposal', JSON.stringify(proposal), '~~~', '.', 'muokkaa a Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.', 'kyllä', '/req propose ehdotus.json', 'kaikki', '', '/log', '/req carry out', '/req carry in', '/req carry', '/add src/importer.mjs', '/edit Tarkenna virheilmoitus', '~~~fxtive', '{"file":"src/importer.mjs","before":"too many","after":"too many rows"}', '~~~', '.', '/land', 'ei', '/land', 'kyllä'].join('\n'))
-  assert.match(out, /Pyyntö: Lisää CSV-tuki\nYmmärretty: Tuonti lukee myös CSV:tä\.\nPyysit:\n  ✔ \[a\] uusi vaatimus R-2 · Tuonti hyväksyy CSV-tiedoston\.\nLisäehdotukset, joita et pyytänyt \(tuntematon\)\. Mukaan vain valitsemalla:\n  · \[b\] uusi vaatimus R-3 · Tuonti kirjaa keston lokiin\./)
+  assert.match(out, /Pyyntö: Lisää CSV-tuki\nYmmärretty: Tuonti lukee myös CSV:tä\.\nPyysit:\n  ✔ \[a\] uusi vaatimus R-2 · Tuonti hyväksyy CSV-tiedoston\.\nLisäehdotukset, joita et pyytänyt \(käsin liitetty vastaus\)\. Mukaan vain valitsemalla:\n  · \[b\] uusi vaatimus R-3 · Tuonti kirjaa keston lokiin\./)
   assert.match(out, /✔ \[a\] uusi vaatimus R-2 · Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston\.[\s\S]*Kirjattu: R-2\nHyväksytty yhdellä päätöksellä: 1 muutosta\./)
   assert.match(out, /✔ \[z\] uusi vaatimus R-3 · Tuonti näyttää edistymisen\.[\s\S]*Peruttu\. Mitään ei kirjattu\./)
   assert.match(out, /Vaatimusehdotus, kirjattu: R-2/)

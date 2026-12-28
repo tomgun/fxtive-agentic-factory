@@ -61,14 +61,19 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
           ? { text: 'Anna hyväksytty vaatimus toteutettavaksi', title: t.title, stage: 2, action: { do: 'work', chat: t.chat, criteria: t.criteria } }
           : { text: 'Jatka toteutusta keskustelussa', title: t.title, stage: 2, action: { do: 'open', chat: t.chat } },
       )
-  const blocked = findings.find((f) => f.level === 'block' && !f.key)
+  // A criterion without a test is work that is not done yet, said as such. Any other block is named.
+  const untested = findings.filter((f) => f.code === 'NO-CHECK').length
+  const blocked = findings.find((f) => f.level === 'block' && !f.key && f.code !== 'NO-CHECK')
   const running = tasks.filter((t) => t.busy).map((t) => ({ title: t.title, chat: t.chat }))
   const facts = []
   if (live.length) {
     facts.push(count(live.length, 'hyväksymiskriteeri', 'hyväksymiskriteeriä') + ', joista ' + proven + ' on osoitettu testillä.')
     if (trust !== 'baseline') facts.push('Vaatimuksia ei ole vielä vahvistettu lähtötasoksi, joten valvonta on vain neuvoa antava.')
   }
-  facts.push(!last ? 'Testejä ei ole ajettu tämän käynnistyksen aikana.' : (last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') + (last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'))
+  // Without a run in this process the stored evidence speaks: it was checked against the project as it is.
+  const evident = live.length > 0 && proven === live.length
+  facts.push(!last ? (evident ? 'Tallennetun näytön mukaan jokaisen kriteerin testit menevät läpi.' : 'Testejä ei ole ajettu tämän käynnistyksen aikana.') : (last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') + (last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'))
+  if (untested) facts.push(count(untested, 'kriteeriltä', 'kriteeriltä') + ' puuttuu vielä testi. Se syntyy toteutuksen yhteydessä.')
   if (blocked) facts.push('Este: ' + cut(blocked.message || blocked.code, 140))
   for (const u of usage) {
     if (u.state !== 'near' && u.state !== 'over') continue
@@ -96,8 +101,14 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   const saved = chats
     .flatMap((c) => (c.archived ? [] : c.body.map((m, index) => ({ chat: c.id, index, m }))))
     .filter((x) => x.m.batch?.applied && !x.m.superseded)
-    .sort((x, y) => (y.m.at || 0) - (x.m.at || 0))[0]
-  const names = saved ? saved.m.batch.changes.map((f) => f.name) : []
+    .sort((x, y) => (y.m.at || 0) - (x.m.at || 0) || y.index - x.index)[0]
+  // Change sets saved together, such as tests and their implementation, are one change to the person.
+  const together = []
+  if (saved) {
+    const body = chats.find((c) => c.id === saved.chat).body
+    for (let i = saved.index; i >= 0 && body[i].batch?.applied && !body[i].superseded; i--) together.push(body[i])
+  }
+  const names = [...new Set(together.flatMap((m) => m.batch.changes.map((f) => f.name)))]
   const changed = saved && { chat: saved.chat, index: saved.index, count: names.length, files: names.slice(0, 6) }
   // The order of the person's decisions: what this is, the one next step, what else waits, what runs, health.
   const lines = [name + (goal ? ' · ' + goal : ''), ...(finished ? ['Viimeksi valmistui: ' + finished.title] : []), ...(changed ? ['Viimeksi tallennettu muutos: ' + changed.files.join(', ') + (changed.count > changed.files.length ? ' ja ' + (changed.count - changed.files.length) + ' muuta' : '')] : []), '', 'Seuraavaksi: ' + next.text]
@@ -110,6 +121,6 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   if (!waiting.length && !running.length && live.length) lines.push('Mikään ei odota sinua juuri nyt.')
   lines.push('', 'Projektin kunto: ' + facts.join(' '))
   // The same state as figures, for an interface that draws it.
-  const health = { criteria: live.length, proven, tests: !last ? 'none' : !last.ok ? 'failed' : last.current ? 'ok' : 'stale' }
+  const health = { criteria: live.length, proven, tests: !last ? (evident ? 'ok' : 'none') : !last.ok ? 'failed' : last.current ? 'ok' : 'stale' }
   return { name, about: goal, finished: finished?.title, changed, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines }
 }

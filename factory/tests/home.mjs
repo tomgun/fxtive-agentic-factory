@@ -48,8 +48,13 @@ test('the start view gives the goal, exactly one next step and then what else wa
   // The latest saved change names its files. A waiting or archived one is not a saved change.
   assert.deepEqual(view.changed, { chat: 'd', index: 1, count: 1, files: ['src/a.js'] })
   assert.match(view.lines.join('\n'), /Viimeksi tallennettu muutos: src\/a\.js\n/)
-  const many = home({ chats: [{ id: 'x', title: 'X', body: [batch(true, 1), batch(true, 9, ['1', '2', '3', '4', '5', '6', '7', '8']), { ...batch(true, 12), superseded: true }] }, { id: 'y', title: 'Y', archived: 1, body: [batch(true, 20)] }] })
-  assert.deepEqual([many.changed.index, many.changed.count, many.changed.files.length], [1, 8, 6])
+  const many = home({ chats: [{ id: 'x', title: 'X', body: [batch(true, 1), scope, batch(true, 9, ['1', '2', '3', '4', '5', '6', '7', '8']), { ...batch(true, 12), superseded: true }] }, { id: 'y', title: 'Y', archived: 1, body: [batch(true, 20)] }] })
+  assert.deepEqual([many.changed.index, many.changed.count, many.changed.files.length], [2, 8, 6])
+  // Tests and their implementation saved one after the other are one change, and stored evidence
+  // for every criterion counts as passing tests when nothing has been run in this process.
+  const pair = home({ criteria: [crit('R-1/C-1')], trust: 'baseline', chats: [{ id: 'x', title: 'X', body: [batch(true, 5, ['tests/a.test.mjs']), batch(true, 5, ['src/a.js'])] }] })
+  assert.deepEqual([pair.changed.index, pair.changed.files], [1, ['src/a.js', 'tests/a.test.mjs']])
+  assert.deepEqual([pair.health.tests, pair.facts[1]], ['ok', 'Tallennetun näytön mukaan jokaisen kriteerin testit menevät läpi.'])
   assert.match(many.lines.join('\n'), /Viimeksi tallennettu muutos: 1, 2, 3, 4, 5, 6 ja 2 muuta/)
   assert.equal(home({ chats: [{ id: 'x', title: 'X', body: [batch()] }] }).changed, undefined)
   // A plain conversation and an archived one are not tasks.
@@ -119,5 +124,9 @@ test('an empty project asks what to build, a quiet one says so, and trouble is n
   assert.match(home({ ...live, usage: [use('near', 0.914)] }).facts.join(' '), /Tilaus claude on lähellä rajaa \(5 h: 91 % käytetty\)\./)
   assert.match(home({ ...live, usage: [use('over')] }).facts.join(' '), /Tilaus claude on täynnä\./)
   assert.match(home({ ...live, findings: [{ level: 'block', code: 'TEST-FAILED', message: 'Testi T100 epäonnistui.' }] }).facts.join(' '), /Este: Testi T100 epäonnistui\./)
+  // A missing test is unfinished work, not an obstacle the person must clear by hand.
+  const todo = home({ ...live, findings: [{ level: 'block', code: 'NO-CHECK', message: 'Kriteerillä ei ole testiä.' }, { level: 'block', code: 'NO-CHECK', message: 'Kriteerillä ei ole testiä.' }] }).facts.join(' ')
+  assert.match(todo, /2 kriteeriltä puuttuu vielä testi\./)
+  assert.doesNotMatch(todo, /Este:/)
   assert.equal(about('# Otsikko\n\n| a | b |\n\n```sh\nnpm i\n```\n'), '')
 })

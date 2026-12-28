@@ -116,6 +116,9 @@ test('a look at the provider\'s figures is not a call, and a newer report ends a
   // The provider refused, then its allowance was filled: what it says now is what holds.
   assert.deepEqual(pick(usageState([refusal], 'codex', undefined, now)), { calls: 0, tokens: 0, state: 'over', refused: true })
   assert.deepEqual(pick(usageState([refusal, look(now - h, 0)], 'codex', undefined, now)), { calls: 0, tokens: 0, state: 'ok', refused: false })
+  // The same millisecond: the order in the record decides, not the clock.
+  assert.equal(usageState([refusal, look(refusal.at, 0)], 'codex', undefined, now).state, 'ok')
+  assert.equal(usageState([look(refusal.at, 0), refusal], 'codex', undefined, now).state, 'over')
   // A report from before the refusal changes nothing.
   assert.equal(usageState([look(now - 3 * h, 0), refusal], 'codex', undefined, now).state, 'over')
 })

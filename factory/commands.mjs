@@ -104,7 +104,7 @@ function taskFor(text, ids, context) {
         '. Tests linked to them in fxtive.tests.json may change. A new test file for them must be added to "node" and to their "requirements" entry in fxtive.tests.json. Never remove or weaken any other entry.'
       : '. If the task cannot be done without changing a test, stop and say which requirement is affected.') +
     ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file".' +
-    ' Finish with a short summary of what you changed and what you could not verify.' +
+    ' Finish with a short summary of what you changed and what you could not verify, written in the language of the task for a person who does not read code.' +
     (context ? '\n\nRequirements in force. Treat as fixed limits, not as text to edit:\n' + context : '') +
     '\n\nTask:\n' +
     text
@@ -1185,6 +1185,8 @@ export function createEngine({
               try {
                 drafted = findProposal(text)
                 readProposal(drafted)
+                // Who proposed is what the engine knows, not what the reply says about itself.
+                drafted.origin = manual ? 'käsin liitetty vastaus' : String(actual || work.model).slice(0, 40)
               } catch (e) {
                 drafted = undefined
                 problem = e instanceof SyntaxError ? 'Ehdotuksen JSON ei kelpaa.' : e.message

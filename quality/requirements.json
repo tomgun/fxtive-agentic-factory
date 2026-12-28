@@ -2524,7 +2524,7 @@
         {
           "id": "M-REFUSALSTICKS",
           "file": "factory/settings.mjs",
-          "before": "const hit = refusal && last && last.at > refusal.at ? undefined : refusal",
+          "before": "const hit = refusal && last && entries.lastIndexOf(last) > entries.lastIndexOf(refusal) ? undefined : refusal",
           "after": "const hit = refusal",
           "test": "factory/tests/settings.mjs#a look at the provider's figures is not a call, and a newer report ends an older refusal"
         },

@@ -172,6 +172,15 @@ Operaattorin lupa: jatka suunniteltuja töitä itsenäisesti ja käytä Codexia 
 - Selaimen käyttöönottodialogilla ei ole selainkoetta; moottorin `adopt` on aiemmissa testeissä.
 - A4:stä jäljellä: uusi projekti yhdellä komennolla (kohta 4).
 
+## Valmistunut 28.12.2026 · ensimmäinen oikea koko ketju kokeiluprojektissa (Fable, macOS arm64)
+
+Operaattorin ehdotus: puhdas kokeiluprojekti, jossa agentti toimii ihmisen roolissa. Projekti on `~/code/fxtive-kokeilu/huone` (kopio `starter/`-pohjasta), sen tila kansiossa `~/code/fxtive-kokeilu/.tila` (ei `~/.fxtive`), ajuri `~/code/fxtive-kokeilu/aja.mjs` (ei repossa). Ajuri kutsuu moottoria oikeilla `invoke`- ja `work`-toiminnoilla askel kerrallaan.
+
+- **Ketju meni läpi oikeilla malleilla:** aloitusnäkymä → käyttöönotto (ROOM-1 luonnokseksi) → lähtötaso → pyyntö omin sanoin (Fable isännällä, 27 s) → vaatimusehdotus (2 pyydettyä, 3 lisäehdotusta, 1 kysymys, 2 ristiriitahavaintoa) → hyväksyntä (4 kriteeriä) → agenttiajo Isolagentin virtuaalikoneessa (`vm-fable`, 37 s) → tuonti kahtena muutosjoukkona (testit vaatimukselle ROOM-1 ja toteutus) → `land` (testit, tallennus, 11 testiä linkitetty nimen mukaan, tehtävä suljettu) → päätös KUNNOSSA, 5/5 kriteeriä osoitettu. Projektin omat testit erikseen ajettuna: 14/14.
+- **Kokeilussa löydetyt ja korjatut:** (1) aloitusnäkymä sanoi "Este" kriteeristä, jolla ei vielä ole testiä, vaikka se on tekemätöntä työtä: nyt "N kriteeriltä puuttuu vielä testi"; (2) ehdotuksen alkuperä näkyi "tuntematon": nyt moottori kirjaa vastanneen mallin (tarkoituksellinen odotusmuutos päätetestissä: `käsin liitetty vastaus`); (3) "testejä ei ole ajettu" heti tallennuksen jälkeen toisessa prosessissa: nyt tallennettu näyttö riittää; (4) viimeksi tallennettu muutos näytti vain testit: peräkkäin tallennetut muutosjoukot ovat yksi muutos; (5) agentin yhteenveto tuli englanniksi: tehtävänanto pyytää tehtävän kielellä ja koodia lukemattomalle; (6) hauras testi paljasti oikean virheen: samalla millisekunnilla kirjattu palvelun ilmoitus ei korvannut kieltäytymistä, nyt järjestys ratkaisee.
+- **Löydetty, ei korjattu:** ehdotuksen avoimeen kysymykseen ("duplicate vai banned") ei voi vastata käyttöliittymässä, vastaus jää kirjaamatta; käyttöönotto ei tunnista silmukassa nimettyjä testejä (starterin `rooms.test.mjs`), joten ROOM-1/C-1 jäi ilman testiä kunnes agentti kirjoitti uudet; agentti ei päivittänyt speksiä `docs/specs/rooms.md`; `land` kirjoittaa projektiin ilman, että ajuri näyttää diffiä (käyttöliittymät näyttävät).
+- Kokeilun voi toistaa: `cd ~/code/fxtive-kokeilu && FX_REPO=… FX_BIN=…/.fxtive-dev/fxtive node aja.mjs home|ask|review|accept|work|land`. Ehdotus: tehdään tästä `./dev trial`, joka luo tuoreen projektin joka kerralla.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

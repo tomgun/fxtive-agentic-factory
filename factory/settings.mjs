@@ -79,7 +79,8 @@ export function usageState(entries, provider, limit, now) {
   const last = entries.findLast((e) => e.provider === provider && e.reported && e.at <= now)
   // What the provider says after its refusal replaces the refusal: the allowance may have been filled.
   const refusal = mine.findLast((e) => e.limited)
-  const hit = refusal && last && last.at > refusal.at ? undefined : refusal
+  // Later in the record, not later by the clock: two entries can share a millisecond.
+  const hit = refusal && last && entries.lastIndexOf(last) > entries.lastIndexOf(refusal) ? undefined : refusal
   const share = Math.max(limit?.calls ? calls / limit.calls : 0, limit?.tokens ? tokens / limit.tokens : 0)
   // When the provider reports its own figures they are the truth as of that call. Other programs
   // spend the same subscription, so the real share can only be higher. A figure is dropped when

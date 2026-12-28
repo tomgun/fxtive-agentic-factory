@@ -2630,6 +2630,39 @@
           "test": "factory/tests/terminal.mjs#the terminal opens on the start view: Enter or a number opens what waits, and opening decides nothing"
         }
       ]
+    },
+    {
+      "id": "FX-SETUP-01",
+      "must": "Käyttöönoton tila näkyy yhdellä komennolla ilman mallikutsua: fxtive doctor kertoo ryhmittäin, mitkä ohjelmat löytyvät, ovatko Claude Code ja Codex kirjautuneina tilauksella, löytyykö asetustiedosto, ja jokaisen puuttuvan kohdalla, mitä se estää. Asennettu mutta kirjautumaton ohjelma tai API-avaimella kirjautunut Codex ei ole käytössä oleva malli. Node on ainoa välttämätön. Isolagent on suositus: ilman sitä työkalu on käyttövalmis keskusteluun ja ehdotuksiin, ja tila sanoo, että agenttityö vaatii sen. Komento ajaa vain ohjelmien omat tilakomennot.",
+      "files": [
+        "main.go"
+      ],
+      "tests": [
+        "local/fxtive#TestDoctor"
+      ],
+      "mutations": [
+        {
+          "id": "M-INSTALLEDISIN",
+          "file": "main.go",
+          "before": "\t\t\trows = append(rows, \"           EI KIRJAUTUNUT · aja claude auth login\")\n",
+          "after": "\t\t\tmodels++\n",
+          "test": "local/fxtive#TestDoctor"
+        },
+        {
+          "id": "M-APIKEYOK",
+          "file": "main.go",
+          "before": "case ok && strings.Contains(out, \"API key\"):\n\t\t\trows = append(rows, \"           KIRJAUTUNUT API-AVAIMELLA · Fxtive käyttää vain tilausta: aja codex login\")",
+          "after": "case ok && strings.Contains(out, \"API key\"):\n\t\t\tmodels++",
+          "test": "local/fxtive#TestDoctor"
+        },
+        {
+          "id": "M-VMREQUIRED",
+          "file": "main.go",
+          "before": "\tcase !node:\n",
+          "after": "\tcase !node || !vm:\n",
+          "test": "local/fxtive#TestDoctor"
+        }
+      ]
     }
   ]
 }

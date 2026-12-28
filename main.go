@@ -137,23 +137,93 @@ func ask(q, def string) string {
 	}
 	return v
 }
-func doctor() {
-	fmt.Println("Fxtive Agentic Factory", version, runtime.GOOS, runtime.GOARCH)
-	for _, tool := range []string{"node", "gh", "docker", "isolagent"} {
-		p, e := exec.LookPath(tool)
-		if e != nil {
-			fmt.Println("PUUTTUU", tool)
+
+// What is installed and signed in, what is missing and what the missing thing prevents.
+// look finds a program, ask runs a status command of it. No model is called and nothing is changed.
+func doctorLines(look func(string) (string, bool), ask func(string, ...string) (string, bool), config bool) []string {
+	rows := []string{}
+	row := func(name, ok, missing string) bool {
+		p, found := look(name)
+		if found {
+			rows = append(rows, "  OK       "+name+" · "+ok+" · "+p)
 		} else {
-			fmt.Println("OK", tool, p)
+			rows = append(rows, "  PUUTTUU  "+name+" · "+missing)
+		}
+		return found
+	}
+	rows = append(rows, "Välttämätön")
+	node := row("node", "keskustelu, selain ja Node-testit", "ilman Node.js 24:ää fxtive serve ja fxtive chat eivät käynnisty: https://nodejs.org/")
+	rows = append(rows, "Mallit · vähintään yksi, muuten vastaukset siirretään käsin")
+	models := 0
+	if row("claude", "Claude Code", "Claude-malleja ei voi kutsua: asenna Claude Code ja aja claude auth login") {
+		out, ok := ask("claude", "auth", "status")
+		if ok && strings.Contains(strings.Join(strings.Fields(out), ""), "\"loggedIn\":true") {
+			rows = append(rows, "           kirjautunut")
+			models++
+		} else {
+			rows = append(rows, "           EI KIRJAUTUNUT · aja claude auth login")
 		}
 	}
-	fmt.Println("Paikallinen tila:", state())
+	if row("codex", "Codex CLI", "Codex-malleja ei voi kutsua: asenna Codex CLI ja aja codex login") {
+		out, ok := ask("codex", "login", "status")
+		switch {
+		case ok && strings.Contains(out, "ChatGPT"):
+			rows = append(rows, "           kirjautunut ChatGPT-tilauksella")
+			models++
+		case ok && strings.Contains(out, "API key"):
+			rows = append(rows, "           KIRJAUTUNUT API-AVAIMELLA · Fxtive käyttää vain tilausta: aja codex login")
+		default:
+			rows = append(rows, "           EI KIRJAUTUNUT · aja codex login")
+		}
+	}
+	rows = append(rows, "Eristys · vahva suositus")
+	vm := row("isolagent", "agenttityö virtuaalikoneessa", "agentti ei voi toteuttaa tehtäviä itsenäisesti; keskustelu ja ehdotukset toimivat")
+	row("docker", "testien ajo säiliössä", "Fxtiven oma integraatiotesti ja säiliössä ajettavat tarkistukset jäävät pois")
+	rows = append(rows, "Projektien testit ja muu · tarpeen mukaan")
+	row("python3", "Python-projektien testit", "Python-testejä ei voi ajaa")
+	row("go", "Fxtiven oma kehitys", "tarvitaan vain Fxtiven itsensä rakentamiseen")
+	row("git", "työpuut ja historia", "työpuita ja haaroja ei voi käyttää")
+	row("tailscale", "käyttö puhelimelta yksityisverkossa", "selainta voi käyttää vain tällä koneella")
+	if config {
+		rows = append(rows, "Asetukset: ~/.fxtive/config.json löytyy · fxtive serve käynnistyy ilman valintoja")
+	} else {
+		rows = append(rows, "Asetukset: ~/.fxtive/config.json puuttuu · anna projektit ja luvat komennolla fxtive serve tai kirjoita tiedosto (ALOITA-0.12.md)")
+	}
+	switch {
+	case !node:
+		rows = append(rows, "Tila: ei käyttövalmis. Asenna Node.js.")
+	case models == 0:
+		rows = append(rows, "Tila: käyttövalmis käsin siirrettävillä vastauksilla. Yhtään mallia ei ole kirjautuneena.")
+	case !vm:
+		rows = append(rows, "Tila: käyttövalmis keskusteluun ja ehdotuksiin. Agenttityö vaatii Isolagentin.")
+	default:
+		rows = append(rows, "Tila: käyttövalmis.")
+	}
+	return append(rows, "Mallia ei kutsuttu.")
+}
+func doctor() {
+	fmt.Println("Fxtive Agentic Factory", version, runtime.GOOS, runtime.GOARCH)
+	look := func(name string) (string, bool) { p, e := exec.LookPath(name); return p, e == nil }
+	ask := func(name string, args ...string) (string, bool) {
+		cmd := exec.Command(name, args...)
+		stop := time.AfterFunc(15*time.Second, func() {
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+		})
+		defer stop.Stop()
+		out, e := cmd.CombinedOutput()
+		return string(out), e == nil
+	}
+	for _, line := range doctorLines(look, ask, exists(path(home(), ".fxtive", "config.json"))) {
+		fmt.Println(line)
+	}
 	if exists(path(state(), "project.json")) {
 		c := load()
 		fmt.Println("Projekti:", c.Repo, c.Machine, c.Engine, c.Base)
 		c.preflight()
 		image(c)
-		fmt.Println("GitHub ja testikuva OK. Mallia ei kutsuttu.")
+		fmt.Println("GitHub ja testikuva OK.")
 	}
 }
 func usage() {

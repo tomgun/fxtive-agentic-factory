@@ -25,6 +25,7 @@ const say = (...xs) => console.log(xs.map(safe).join(' '))
 const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jokaista lähetystä.
 /list · /open TUNNUS · /new · /log · /pin N · /note TEKSTI
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
+/input · näytä viimeksi mallille lähtenyt koko syöte
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N | stale] · /repair N · /apply N · /undo N · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
@@ -76,7 +77,9 @@ async function main() {
     files = [],
     history = 'recent',
     budget = 'small',
-    ended = false
+    ended = false,
+    lastPrompt = '',
+    forced
   const ask = async (label) => {
     process.stdout.write(safe(label))
     const next = await iter.next()
@@ -126,10 +129,24 @@ async function main() {
     ensure(text.trim(), 'Anna tehtävä.')
     await ensureChat()
     const data = { text, model, mode, files: repair == null ? files : [], history, budget, repair }
+    // Without files of the user's own the same local search as in the browser picks what the model reads.
+    if (repair == null && ['auto', 'talk', 'req'].includes(mode) && !files.length) {
+      const found = await api('context', { text, files: [], model, history, budget })
+      data.files = found.picks.map(({ name, start, end }) => ({ name, ...(start ? { start, end } : {}) }))
+    }
     if (mode !== 'note') {
       const x = await api('preview', data)
-      say(x.prompt)
-      say(model, x.bytes + '/' + x.max, 'tavua · jäljellä', chat.quota - chat.used, 'kutsua')
+      lastPrompt = x.prompt
+      // The whole input is for the person who carries it by hand. Otherwise a summary, and /input shows the rest.
+      if (model === 'manual') say(x.prompt)
+      else
+        say(
+          'Mallille',
+          model,
+          'lähtee viestisi' + (data.files.length ? ' ja tiedostot ' + data.files.map((f) => f.name).join(', ') : ', ei tiedostojen sisältöä') + '.',
+          'Koko syöte: /input',
+        )
+      say(model, x.bytes + '/' + x.max, 'tavua · tässä keskustelussa jäljellä', chat.quota - chat.used, 'kutsua')
       data.digest = x.digest
       if (model === 'manual') {
         say('Liitä vastaus. Lopeta pisteellä omalla rivillä. Pelkkä piste peruu.')
@@ -143,8 +160,8 @@ async function main() {
         data.answer = lines.join('\n')
       } else {
         if (model === 'fable') say('Tili:', (await auth()).label)
-        say('Kutsu kuluttaa tilisi käyttörajaa ja voi aiheuttaa maksuja. Tarkista syöte.')
-        if ((await ask('Lähetä kirjoittamalla kyllä > ')) !== 'kyllä') return say('Peruttu.')
+        const answer = await ask('Kutsu kuluttaa tilaustasi. Enter lähettää, e peruu > ')
+        if (ended || !['', 'kyllä'].includes(answer.trim())) return say('Peruttu.')
       }
     }
     chat = await api('send', data)
@@ -160,18 +177,30 @@ async function main() {
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   try {
-    say(
-      'Fxtive ·',
-      p.name,
-      '· /help näyttää komennot. Uusi keskustelu. Avaa vanha komennolla /list ja /open.',
-    )
+    say('Fxtive ·', p.name)
+    // Where the project stands and what to do next, before any command is needed.
+    try {
+      const x = await api('status')
+      const open = x.requirements.filter((r) => r.state !== 'linkitetty').length
+      say('Projektissa on', x.requirements.length, 'vaatimusta' + (x.requirements.length ? ', joista ' + open + ' ilman testiä tai speksiä.' : '.'))
+    } catch {}
+    say('Kirjoita kysymys tai kerro, mitä haluat muuttaa. Esimerkiksi: Mitä tässä projektissa on tehty ja mitä puuttuu?')
+    say('Muutospyynnöstä tulee vaatimusehdotus, jonka hyväksyt ennen kuin mitään tehdään. Komennot ovat valinnaisia: /help')
     if (allowNode) say('Node-testit voivat suorittaa ehdotettua koodia tällä koneella.')
     while (!ended) {
       try {
-        const line = (await ask('[' + model + '] > ')).trim()
+        const line = forced ?? (await ask('[' + model + '] > ')).trim()
+        forced = undefined
         if (!line) continue
         if (!line.startsWith('/')) {
-          await send(line, 'talk')
+          // One field: a question gets an answer, a request for a change comes back as a proposal
+          // for the requirements, and that proposal is put to the person at once.
+          await send(line, 'auto')
+          if (chat?.body.at(-1)?.proposal) forced = '/req review ' + chat.body.length
+          continue
+        }
+        if (line === '/input') {
+          say(lastPrompt || 'Ei vielä lähetettyä syötettä.')
           continue
         }
         const [op, ...rest] = line.split(' '),

@@ -670,8 +670,8 @@
         {
           "id": "M-CONFIRM",
           "file": "factory/terminal.mjs",
-          "before": "!== 'kyllä') return say('Peruttu.')",
-          "after": "=== 'kyllä') return say('Peruttu.')",
+          "before": "!['', 'kyllä'].includes(answer.trim())) return say('Peruttu.')",
+          "after": "['', 'kyllä'].includes(answer.trim())) return say('Peruttu.')",
           "test": "factory/tests/terminal.mjs#terminal confirms every call and resumes the same thread across engines"
         }
       ]
@@ -2274,14 +2274,16 @@
     },
     {
       "id": "FX-TRACE-26",
-      "must": "Käyttäjän ei tarvitse valita työtapaa. Yhden kentän tilassa malli saa voimassa olevat vaatimukset ja ohjeen vastata kysymykseen tai tehdä muutospyynnöstä vaatimusehdotuksen. Koodi ratkaisee lohkon perusteella, kumpi vastaus on: ehdotuslohko käsitellään kuten mikä tahansa vaatimusehdotus, viallinen lohko nimetään, ja vastaus ilman lohkoa on pelkkä vastaus. Tästä tilasta ei ole polkua, joka muuttaisi tiedostoa: koodimuutoksia sisältävä vastaus on vain tekstiä.",
+      "must": "Käyttäjän ei tarvitse valita työtapaa. Yhden kentän tilassa malli saa voimassa olevat vaatimukset ja ohjeen vastata kysymykseen tai tehdä muutospyynnöstä vaatimusehdotuksen. Koodi ratkaisee lohkon perusteella, kumpi vastaus on: ehdotuslohko käsitellään kuten mikä tahansa vaatimusehdotus, viallinen lohko nimetään, ja vastaus ilman lohkoa on pelkkä vastaus. Tästä tilasta ei ole polkua, joka muuttaisi tiedostoa: koodimuutoksia sisältävä vastaus on vain tekstiä. Pääte toimii samoin: alussa kerrotaan projektin tila ja mitä voi tehdä, pelkkä teksti on kysymys tai muutospyyntö, mallille lähtevät tiedostot haetaan itse, esikatselu on lyhyt yhteenveto eikä mallin ohjeteksti, Enter lähettää ja muu vastaus peruu, ja ehdotuksen sisältävä vastaus tuodaan heti hyväksyttäväksi.",
       "files": [
         "factory/chat.mjs",
         "factory/commands.mjs",
+        "factory/terminal.mjs",
         "factory/web/app.js"
       ],
       "tests": [
-        "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
+        "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code",
+        "factory/tests/terminal.mjs#the terminal is one field: orientation first, a short preview, Enter sends, and a proposal is put to the person at once"
       ],
       "mutations": [
         {
@@ -2311,6 +2313,41 @@
           "before": "if (work.mode === 'edit') {\n              try {\n                proposal = batch(",
           "after": "if (work.mode === 'edit' || work.mode === 'auto') {\n              try {\n                proposal = batch(",
           "test": "factory/tests/trace.mjs#one field for everything: a reply is an answer or a proposal by its block, and never a change to code"
+        },
+        {
+          "id": "M-PROMPTDUMP",
+          "file": "factory/terminal.mjs",
+          "before": "if (model === 'manual') say(x.prompt)",
+          "after": "say(x.prompt)",
+          "test": "factory/tests/terminal.mjs#the terminal is one field: orientation first, a short preview, Enter sends, and a proposal is put to the person at once"
+        },
+        {
+          "id": "M-ANYSENDS",
+          "file": "factory/terminal.mjs",
+          "before": "if (ended || !['', 'kyllä'].includes(answer.trim())) return say('Peruttu.')",
+          "after": "if (ended) return say('Peruttu.')",
+          "test": "factory/tests/terminal.mjs#the terminal is one field: orientation first, a short preview, Enter sends, and a proposal is put to the person at once"
+        },
+        {
+          "id": "M-NOREVIEW",
+          "file": "factory/terminal.mjs",
+          "before": "if (chat?.body.at(-1)?.proposal) forced = '/req review ' + chat.body.length",
+          "after": "",
+          "test": "factory/tests/terminal.mjs#the terminal is one field: orientation first, a short preview, Enter sends, and a proposal is put to the person at once"
+        },
+        {
+          "id": "M-TALKONLY",
+          "file": "factory/terminal.mjs",
+          "before": "await send(line, 'auto')",
+          "after": "await send(line, 'talk')",
+          "test": "factory/tests/terminal.mjs#the terminal is one field: orientation first, a short preview, Enter sends, and a proposal is put to the person at once"
+        },
+        {
+          "id": "M-NOPICKS",
+          "file": "factory/terminal.mjs",
+          "before": "data.files = found.picks.map(({ name, start, end }) => ({ name, ...(start ? { start, end } : {}) }))",
+          "after": "",
+          "test": "factory/tests/terminal.mjs#the terminal is one field: orientation first, a short preview, Enter sends, and a proposal is put to the person at once"
         }
       ]
     },

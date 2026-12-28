@@ -31,7 +31,7 @@ if(codex&&process.env.MOCK_REFUSE){
 }else if(codex){
  console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'CODEX-ANSWER'}}))
  if(!process.env.MOCK_INCOMPLETE)console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:20,output_tokens:5}}))
-}else console.log(JSON.stringify({result:'FABLE-ANSWER'}))
+}else console.log(JSON.stringify({result:process.env.MOCK_REPLY||'FABLE-ANSWER'}))
 }`,
       { mode: 0o700 },
     )
@@ -78,10 +78,10 @@ test('terminal shows the Claude account before asking to send', (t) => {
   const named = { FX_CLAUDE_CONFIG_DIR: home, CLAUDE_CONFIG_DIR: home }
   const out = run('question\nei', ['--fable'], { ...named, MOCK_ORG: 'Testiorganisaatio' })
   assert.match(out, /Tili: Testiorganisaatio · asetuskansio /)
-  assert.ok(out.indexOf('Tili: Testiorganisaatio') < out.indexOf('Lähetä kirjoittamalla kyllä'))
+  assert.ok(out.indexOf('Tili: Testiorganisaatio') < out.indexOf('Enter lähettää, e peruu'))
   const unknown = run('question\nkyllä', ['--fable'], named)
   assert.match(unknown, /organisaatiota/)
-  assert.doesNotMatch(unknown, /Lähetä kirjoittamalla kyllä/)
+  assert.doesNotMatch(unknown, /Enter lähettää, e peruu/)
   assert.equal(fs.existsSync(log), false)
 })
 test('codex adapter checks account, requests read-only execution and requires completion', (t) => {
@@ -227,4 +227,34 @@ test('a named Codex model and effort reach the call, and nothing is chosen for t
   for (const bad of ['--codex=', '--codex=--sandbox', '--codex=gpt 6', '--codex=gpt-6.3-astra:', '--codex=gpt-6.3-astra:-c', '--codex=a:b:c'])
     assert.throws(() => run('test\nkyllä', [bad]), bad)
   assert.equal(calls().length, 3)
+})
+
+test('the terminal is one field: orientation first, a short preview, Enter sends, and a proposal is put to the person at once', (t) => {
+  const { run, log } = fixture(t)
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((x) => JSON.parse(x)) : [])
+  // What the project holds and what to do is said before any command is needed.
+  let out = run('', ['--fable'])
+  assert.match(out, /Projektissa on 0 vaatimusta\./)
+  assert.match(out, /Kirjoita kysymys tai kerro, mitä haluat muuttaa/)
+  // Plain text is sent with Enter. The instructions to the model are not printed, only what leaves.
+  out = run('Mitä source.js tekee?\n', ['--fable'])
+  assert.match(out, /FABLE-ANSWER/)
+  assert.match(out, /Mallille fable lähtee viestisi ja tiedostot source\.js\. Koko syöte: \/input/)
+  assert.doesNotMatch(out, /You are a project collaborator/)
+  // The file the question names was picked for the model, and the model was told it may answer or propose.
+  assert.match(calls()[0].prompt, /First decide what message is/)
+  assert.match(calls()[0].prompt, /export const score = 2/)
+  // The whole input is still there for the one who asks for it.
+  assert.match(run('Mitä source.js tekee?\n\n/input', ['--fable']), /You are a project collaborator/)
+  // Anything but Enter or kyllä cancels, and nothing is called.
+  const before = calls().length
+  assert.match(run('Mitä source.js tekee?\ne', ['--fable']), /Peruttu\./)
+  assert.match(run('Mitä source.js tekee?\n/help', ['--fable']), /Peruttu\./)
+  assert.equal(calls().length, before)
+  // A reply that proposes a requirement is reviewed right away, without a command to remember.
+  const proposal = { format: 'fxtive-proposal', version: 1, request: 'Lisää pisteraja', understood: 'Pisteille tulee yläraja.', items: [{ key: 'a', by: 'user', op: 'add', text: 'Pisteet ovat enintään 100.' }] }
+  out = run('Lisää pisteraja\n\n', ['--fable', '--edit'], { MOCK_REPLY: 'Ehdotan.\n~~~fxtive-proposal\n' + JSON.stringify(proposal) + '\n~~~\n' })
+  assert.match(out, /Ymmärretty: Pisteille tulee yläraja\./)
+  assert.match(out, /kyllä = hyväksy ✔-merkityt/)
+  assert.match(out, /Peruttu\. Mitään ei kirjattu\./)
 })

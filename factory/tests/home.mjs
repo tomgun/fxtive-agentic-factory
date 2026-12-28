@@ -40,6 +40,8 @@ test('the start view gives the goal, exactly one next step and then what else wa
     ],
   )
   assert.equal(view.waiting[1].action.index, 2)
+  assert.deepEqual(view.waiting.map((w) => w.stage), [3, 1, undefined, 2])
+  assert.deepEqual(view.health, { criteria: 2, proven: 1, tests: 'ok' })
   assert.deepEqual(view.next, { text: 'Tarkista ja tallenna muutos · Kartta', action: { do: 'land', chat: 'b' } })
   assert.deepEqual(view.running, [{ title: 'Teltan pystytys', chat: 'f' }])
   assert.equal(view.finished, 'Varusteet')
@@ -83,6 +85,7 @@ test('an empty project asks what to build, a quiet one says so, and trouble is n
   assert.deepEqual(empty.next.action, { do: 'write' })
   assert.match(empty.next.text, /mitä haluat rakentaa/)
   assert.equal(empty.lines[0], 'uusi')
+  assert.deepEqual(empty.health, { criteria: 0, proven: 0, tests: 'none' })
   assert.doesNotMatch(empty.lines.join('\n'), /Mikään ei odota|0 hyväksymis/)
   const live = { name: 'p', criteria: [crit('R-1/C-1')], trust: 'baseline', last: { ok: true, current: true } }
   const quiet = home(live)
@@ -94,6 +97,8 @@ test('an empty project asks what to build, a quiet one says so, and trouble is n
   // Failing tests of the current content come before new work, and the question is ready to send.
   const red = home({ ...live, last: { ok: false, current: true } })
   assert.equal(red.next.action.do, 'write')
+  assert.equal(red.health.tests, 'failed')
+  assert.equal(home({ ...live, last: { ok: true, current: false } }).health.tests, 'stale')
   assert.match(red.next.action.text, /Mikä on rikki/)
   assert.equal(home({ ...live, last: { ok: false, current: false } }).next.action.text, undefined)
   // A subscription is mentioned only when it is near its limit or full, with the provider's own figure.

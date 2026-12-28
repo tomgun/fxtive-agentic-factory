@@ -123,6 +123,13 @@ Syy: operaattorin ensimmäinen päätekokeilu ("mistä tiedän mitä ollaan rake
 - Ei tehty Codexin ehdotuksista: käyttäjän vahvistama projektin tavoite omana tietonaan (nyt README), ehdotusdialogin painikkeet "Pyydä korjausta / Jätä myöhemmäksi", selkokielinen kuvaus muutoksesta ennen tallennusta, keskeytyneen tai epäonnistuneen työn oma tila näkymässä. Codex ehdotti myös mallikutsun vahvistukseksi "l = lähetä, Enter = peru"; pidettiin Enter lähettää, koska operaattori nimenomaan valitti ylimääräisestä vahvistussanasta.
 - Selaimessa askel `work` vain avaa tehtävän: `toteuta`-painike odottaa taustatyötä (ROADMAP E5).
 
+## Valmistunut 28.12.2026 · aloitusnäkymän ulkoasu ja tiedostot keskustelussa (Fable, macOS arm64)
+
+- Selaimen aloitusnäkymä piirretään: seuraava askel korttina, tehtävän vaihe viisiportaisena janana, kolme lukua (osoitetut kriteerit, testien tila, odottavien määrä). Luvut tulevat `home`-komennon kentästä `health` ja vaihe odottavan kohdan kentästä `stage` (FX-HOME-01, yksikkötesti).
+- Vastauksessa mainittu projektitiedosto on painike, joka avaa tiedoston. Muutoksen otsikko avaa koko tiedoston niin, että poistuvat rivit ovat punaisia ja tulevat vihreitä paikallaan. Vain selainkokeessa (`capture/factory.mjs`), ei mutaatiota.
+- Operaattorin linjaus D20 (yleiskäyttöinen työkalu, projektista erillinen, Isolagent suositus) kirjattu; puuttuva työ on ROADMAP A4. Mitään D20:n kohtaa ei ole vielä toteutettu.
+- Tekemättä: "mitä muuttui viimeksi" aloitusnäkymään, päätteen vastaava tiedostonäkymä.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

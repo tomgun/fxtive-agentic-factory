@@ -49,8 +49,8 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   const waiting = []
   // A finished change is reviewed before a new proposal is read.
   const idle = tasks.filter((t) => !t.busy)
-  for (const t of idle) if (t.stage === 3) waiting.push({ text: 'Tarkista ja tallenna muutos', title: t.title, action: { do: 'land', chat: t.chat } })
-  for (const t of idle) if (t.stage === 1) waiting.push({ text: 'Hyväksy tai hylkää vaatimusehdotus', title: t.title, action: { do: 'proposal', chat: t.chat, index: t.index } })
+  for (const t of idle) if (t.stage === 3) waiting.push({ text: 'Tarkista ja tallenna muutos', title: t.title, stage: 3, action: { do: 'land', chat: t.chat } })
+  for (const t of idle) if (t.stage === 1) waiting.push({ text: 'Hyväksy tai hylkää vaatimusehdotus', title: t.title, stage: 1, action: { do: 'proposal', chat: t.chat, index: t.index } })
   // A changed requirement or test waits for the person's decision wherever it was made.
   const open = findings.filter((f) => f.key && ['block', 'review'].includes(f.level))
   if (open.length) waiting.push({ text: 'Päätä ' + open.length + ' muutoksesta vaatimuksiin tai suojattuihin testeihin', title: cut(open[0].message || '', 80), action: { do: 'approve' } })
@@ -58,8 +58,8 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
     if (t.stage === 2 && !t.busy)
       waiting.push(
         can.delegate
-          ? { text: 'Anna hyväksytty vaatimus toteutettavaksi', title: t.title, action: { do: 'work', chat: t.chat, criteria: t.criteria } }
-          : { text: 'Jatka toteutusta keskustelussa', title: t.title, action: { do: 'open', chat: t.chat } },
+          ? { text: 'Anna hyväksytty vaatimus toteutettavaksi', title: t.title, stage: 2, action: { do: 'work', chat: t.chat, criteria: t.criteria } }
+          : { text: 'Jatka toteutusta keskustelussa', title: t.title, stage: 2, action: { do: 'open', chat: t.chat } },
       )
   const blocked = findings.find((f) => f.level === 'block' && !f.key)
   const running = tasks.filter((t) => t.busy).map((t) => ({ title: t.title, chat: t.chat }))
@@ -99,5 +99,7 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   if (running.length) lines.push('', 'Käynnissä: ' + running.map((r) => r.title).join(', '))
   if (!waiting.length && !running.length && live.length) lines.push('Mikään ei odota sinua juuri nyt.')
   lines.push('', 'Projektin kunto: ' + facts.join(' '))
-  return { name, about: goal, finished: finished?.title, facts, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines }
+  // The same state as figures, for an interface that draws it.
+  const health = { criteria: live.length, proven, tests: !last ? 'none' : !last.ok ? 'failed' : last.current ? 'ok' : 'stale' }
+  return { name, about: goal, finished: finished?.title, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines }
 }

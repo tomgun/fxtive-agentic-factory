@@ -727,38 +727,151 @@ body:not(.advanced) #mode {
   cursor: pointer;
 }
 #home {
-  max-width: 560px;
-  margin: 18px auto 0;
+  max-width: 600px;
+  margin: 20px auto 0;
   text-align: left;
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 #home section {
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 14px;
+  border-radius: 16px;
+  padding: 18px;
   display: grid;
-  gap: 9px;
+  gap: 14px;
   background: #fff;
+  box-shadow: 0 6px 22px #14372a0d;
 }
 #home .next {
-  border-color: #90b3a5;
-  background: var(--soft);
+  border-color: #b9d6c8;
+  background: linear-gradient(160deg, #f3fbe9, #e4f5ea 70%);
 }
-#home .next b {
-  font-size: 16px;
+#home .lead {
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+}
+#home .lead > i,
+#home .waiting .row > i {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 11px;
+  background: var(--green);
+  color: #d8f8c8;
+}
+#home .waiting .row > i {
+  width: 30px;
+  height: 30px;
+  padding: 7px;
+  background: var(--light);
+  color: var(--green);
+}
+#home .lead small {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--green);
+}
+#home .lead b {
+  font-size: 17px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
-#home .next button {
+#home .next > button {
   justify-self: start;
-  padding: 11px 18px;
+  padding: 12px 22px;
+  border-radius: 11px;
 }
-#home .waiting .row {
+.track {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.track li {
+  border-top: 4px solid #cfdfd6;
+  border-radius: 2px;
+  padding-top: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track .done {
+  border-color: #6ec391;
+}
+.track .now {
+  border-color: var(--green);
+  color: var(--ink);
+  font-weight: 650;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.tile {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
   gap: 10px;
   align-items: center;
+  background: var(--soft);
+  min-width: 0;
+}
+.tile b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+}
+.tile small {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.tile.tests.ok b {
+  color: var(--green);
+}
+.tile.tests.failed b,
+.tile.due b {
+  color: #b4441f;
+}
+.ring {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: conic-gradient(var(--green) calc(var(--part) * 360deg), #d5e2db 0);
+  -webkit-mask: radial-gradient(circle, transparent 10px, #000 11px);
+  mask: radial-gradient(circle, transparent 10px, #000 11px);
+}
+#home .waiting .row {
+  gap: 11px;
+  align-items: center;
+  justify-content: flex-start;
 }
 #home .waiting .row span {
   flex: 1;
+  min-width: 0;
+}
+#home .waiting .row span b,
+#home .waiting .row span small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+#home .waiting .row button {
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  padding: 8px 12px;
+  white-space: nowrap;
 }
 #home .resume {
   justify-self: start;
@@ -766,7 +879,76 @@ body:not(.advanced) #mode {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  border: 1px solid var(--line);
+  padding: 9px 13px;
 }
 #home small {
   color: var(--muted);
+}
+#home .notes {
+  background: #fff6ec;
+  border-radius: 10px;
+  padding: 9px 12px;
+  color: #7a4a1c;
+}
+.flink {
+  display: inline;
+  padding: 0 0.25em;
+  border-radius: 4px;
+  font: 0.92em ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--green);
+  background: #e4f1ea;
+  text-decoration: underline;
+  text-decoration-color: #9cc5b2;
+  text-underline-offset: 2px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.flink.head {
+  display: block;
+  font: inherit;
+  font-weight: 650;
+  background: none;
+  padding: 0;
+  margin-top: 10px;
+}
+.source {
+  padding: 8px 0;
+  max-height: 62vh;
+  overflow: auto;
+}
+.source div {
+  display: flex;
+  gap: 12px;
+  padding: 0 12px;
+}
+.source .no {
+  flex: none;
+  width: 3.2em;
+  text-align: right;
+  color: #98a6a2;
+  user-select: none;
+}
+@media (max-width: 760px) {
+  .tiles {
+    gap: 7px;
+  }
+  .tile {
+    padding: 9px 10px;
+  }
+  .tile .ring {
+    display: none;
+  }
+  .tile b {
+    font-size: 15px;
+  }
+  .track {
+    font-size: 10px;
+  }
+  #scroll {
+    padding-bottom: 12px;
+  }
+  #home section {
+    padding: 14px;
+  }
 }

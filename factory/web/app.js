@@ -210,6 +210,72 @@ $('attach').onclick = () => {
   $('filter').focus()
 }
 window.addEventListener('resize', () => drawer())
+// One file in the dialog, as it is on disk. Marked parts show a change in its place: lines that
+// go are red, lines that come are green. Reading a file is the same read the file tree uses.
+async function viewFile(name, marks = [], applied = false) {
+  const data = await api('read', { name })
+  const lines = data.text.split('\n'),
+    range = el('input'),
+    pre = el('pre', null, 'source')
+  const row = (n, text, cls) => {
+    const r = el('div', null, cls)
+    r.append(el('span', n, 'no'), el('span', text))
+    pre.append(r)
+    return r
+  }
+  let first
+  for (let i = 0; i < lines.length; i++) {
+    const m = marks.find((x) => x.line === i + 1)
+    if (!m) {
+      row(i + 1, lines[i])
+      continue
+    }
+    const now = (applied ? m.after : m.before) || '',
+      other = (applied ? m.before : m.after) || ''
+    const span = now ? now.replace(/\n$/, '').split('\n').length : 0
+    if (applied) for (const l of other ? other.replace(/\n$/, '').split('\n') : []) first ??= row('−', l, 'minus')
+    for (let k = 0; k < span && i + k < lines.length; k++) first ??= row(i + k + 1, lines[i + k], applied ? 'plus' : 'minus')
+    for (let k = 0; k < span && i + k < lines.length; k++) if (k) row(i + k + 1, lines[i + k], applied ? 'plus' : 'minus')
+    if (!applied) for (const l of other ? other.replace(/\n$/, '').split('\n') : []) row('+', l, 'plus')
+    if (!span) row(i + 1, lines[i])
+    else i += span - 1
+  }
+  range.placeholder = 'Rivit, esim. 5-18 (tyhjä = koko tiedosto)'
+  if (ranges.has(name)) range.value = ranges.get(name).start + '-' + ranges.get(name).end
+  dialog(name, ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), pre, range)
+  first?.scrollIntoView({ block: 'center' })
+  action('Liitä rivit', () => {
+    const match = range.value.trim().match(/^(\d+)[-–](\d+)$/)
+    if (!match || +match[1] < 1 || +match[1] > +match[2] || +match[2] > lines.length)
+      throw Error('Anna kelvollinen riviväli.')
+    if (!selected.has(name) && selected.size >= 12) throw Error('Enintään 12 tiedostoa')
+    ranges.set(name, { start: +match[1], end: +match[2] })
+    selected.add(name)
+    drawFiles()
+    close()
+  })
+  action(
+    selected.has(name) ? 'Poista valinta' : 'Liitä viestiin',
+    () => {
+      toggle(name)
+      close()
+    },
+    true,
+  )
+}
+// A word of a reply that names a project file opens that file.
+function fileOf(word) {
+  const w = word.replace(/^[(\[«"']+|[)\]»"'.,;:!?]+$/g, '').replace(/^\.\//, '')
+  if (!w || !/[./]/.test(w)) return
+  if (items.includes(w)) return w
+  const hits = items.filter((n) => n.endsWith('/' + w))
+  return hits.length === 1 ? hits[0] : undefined
+}
+function fileLink(text, name) {
+  const b = btn(text, () => viewFile(name), 'flink')
+  b.title = 'Näytä ' + name
+  return b
+}
 function drawFiles() {
   const q = $('filter').value.toLowerCase(),
     all = items.filter((x) => x.toLowerCase().includes(q))
@@ -231,33 +297,7 @@ function drawFiles() {
     box.checked = selected.has(name)
     box.setAttribute('aria-label', name)
     box.onchange = () => toggle(name)
-    const view = btn(null, async () => {
-      const data = await api('read', { name })
-      const lines = data.text.split('\n'),
-        range = el('input')
-      range.placeholder = 'Rivit, esim. 5-18 (tyhjä = koko tiedosto)'
-      if (ranges.has(name)) range.value = ranges.get(name).start + '-' + ranges.get(name).end
-      dialog(name, el('pre', lines.map((l, i) => i + 1 + '  ' + l).join('\n')), range)
-      action('Liitä rivit', () => {
-        const match = range.value.trim().match(/^(\d+)[-–](\d+)$/)
-        if (!match || +match[1] < 1 || +match[1] > +match[2] || +match[2] > lines.length)
-          throw Error('Anna kelvollinen riviväli.')
-        if (!selected.has(name) && selected.size >= 12) throw Error('Enintään 12 tiedostoa')
-        ranges.set(name, { start: +match[1], end: +match[2] })
-        selected.add(name)
-        drawFiles()
-        close()
-      })
-
-      action(
-        selected.has(name) ? 'Poista valinta' : 'Liitä viestiin',
-        () => {
-          toggle(name)
-          close()
-        },
-        true,
-      )
-    })
+    const view = btn(null, () => viewFile(name))
     view.title = name
     view.append(el('span', name.slice(parent.length), 'fname'))
     line.append(box, view)
@@ -375,27 +415,72 @@ async function homeView() {
     $('text').focus()
   }
   const label = { proposal: 'Lue ehdotus', land: 'Avaa muutos', approve: 'Avaa päätökset', baseline: 'Avaa vahvistus', work: 'Avaa tehtävä', open: 'Avaa tehtävä', write: 'Kirjoita' }
+  const names = ['Pyyntö', 'Vaatimus', 'Toteutus', 'Katselmointi', 'Valmis']
+  // Where a task is on its way from a request to finished work.
+  const track = (stage) => {
+    const t = el('ol', null, 'track')
+    t.setAttribute('aria-label', 'Vaihe: ' + names[stage])
+    names.forEach((n, i) => t.append(el('li', n, i < stage ? 'done' : i === stage ? 'now' : '')))
+    return t
+  }
+  const glyph = { proposal: 'plan', land: 'check', approve: 'check', baseline: 'check', work: 'fork', open: 'chat', write: 'pen' }
+  const icon = (name) => {
+    const i = el('i')
+    i.dataset.i = name
+    return i
+  }
   const next = el('section', null, 'next')
-  next.append(el('small', 'Seuraavaksi'), el('b', x.next.text), btn(label[x.next.action.do], go(x.next.action), 'primary'))
+  const head = el('div', null, 'lead')
+  const words = el('div')
+  words.append(el('small', 'Seuraavaksi'), el('b', x.next.text))
+  head.append(icon(glyph[x.next.action.do]), words)
+  next.append(head)
+  if (x.waiting[0]?.stage) next.append(track(x.waiting[0].stage))
+  next.append(btn(label[x.next.action.do], go(x.next.action), 'primary'))
   const parts = [next]
-  if (x.finished) parts.unshift(el('small', 'Viimeksi valmistui: ' + x.finished))
+  if (x.finished) parts.unshift(el('small', 'Viimeksi valmistui: ' + x.finished, 'finished'))
+  // The state of the project as three figures: what is proven, how the tests stand, what waits.
+  const h = x.health
+  const tile = (value, name, cls, ring) => {
+    const t = el('div', null, 'tile ' + (cls || ''))
+    if (ring != null) {
+      const r = el('span', null, 'ring')
+      r.style.setProperty('--part', ring)
+      t.append(r)
+    }
+    const w = el('div')
+    w.append(el('b', value), el('small', name))
+    t.append(w)
+    return t
+  }
+  const tiles = el('div', null, 'tiles')
+  tiles.append(
+    tile(h.criteria ? h.proven + ' / ' + h.criteria : '–', h.criteria ? 'kriteeriä osoitettu testillä' : 'ei vielä vaatimuksia', '', h.criteria ? h.proven / h.criteria : 0),
+    tile({ ok: 'Läpi', failed: 'Rikki', stale: 'Vanhentunut', none: 'Ei ajettu' }[h.tests], 'testit', 'tests ' + h.tests),
+    tile(String(x.waiting.length), x.waiting.length === 1 ? 'asia odottaa sinua' : 'asiaa odottaa sinua', x.waiting.length ? 'due' : ''),
+  )
+  parts.push(tiles)
   const others = x.waiting.slice(1)
   if (others.length) {
     const list = el('section', null, 'waiting')
     list.append(el('small', 'Odottaa myös sinua'))
     for (const w of others) {
       const row = el('div', null, 'row')
-      row.append(el('span', w.text + (w.title ? ' · ' + w.title : '')), btn(label[w.action.do], go(w.action)))
+      const text = el('span')
+      text.append(el('b', w.title || w.text), el('small', w.title ? w.text : ''))
+      row.append(icon(glyph[w.action.do]), text, btn(label[w.action.do], go(w.action)))
       list.append(row)
     }
     parts.push(list)
   }
-  if (x.running.length) parts.push(el('p', 'Käynnissä: ' + x.running.map((r) => r.title).join(', ')))
+  if (x.running.length) parts.push(el('p', 'Käynnissä: ' + x.running.map((r) => r.title).join(', '), 'running'))
   // Picking up where the person left off, when that is not already named above.
   const last = chats.find((t) => !t.archived)
   if (last && !x.waiting.some((w) => w.action.chat === last.id)) parts.push(btn('Jatka keskustelua: ' + last.title, () => openChat(last.id), 'resume'))
-  parts.push(el('small', x.facts.join(' ')))
+  const notes = x.facts.filter((f) => /^(Este|Tilaus|Vaatimuksia ei ole vielä vahvistettu)/.test(f))
+  if (notes.length) parts.push(el('small', notes.join(' '), 'notes'))
   $('home').replaceChildren(...parts)
+  icons()
 }
 $('brand').onclick = () => $('new').click()
 $('brand').onkeydown = (e) => e.key === 'Enter' && $('new').click()
@@ -500,7 +585,10 @@ function message(m, index) {
     else
       for (const [i, bold] of chunk.split('**').entries())
         for (const [k, t] of bold.split('`').entries())
-          if (t) content.append(el(k % 2 ? 'code' : i % 2 ? 'strong' : 'span', t))
+          if (!t) continue
+          else if (k % 2) content.append(fileOf(t) ? fileLink(t, fileOf(t)) : el('code', t))
+          else if (i % 2) content.append(el('strong', t))
+          else for (const word of t.split(/(\s+)/)) if (word) content.append(fileOf(word) ? fileLink(word, fileOf(word)) : el('span', word))
   }
   a.append(content)
   if (m.usage) {
@@ -532,11 +620,10 @@ function message(m, index) {
       d.changes.flatMap((f) =>
         f.parts
           .map((e) => [
-            el(
-              'b',
-              f.name +
-                (f.created ? ' · uusi tiedosto' : f.removed ? ' · poistetaan' : ' · rivi ' + e.line),
-            ),
+            // The name opens the whole file with this change shown in its place, when the file is there.
+            (f.created && !d.applied) || (f.removed && d.applied)
+              ? el('b', f.name + (f.created ? ' · uusi tiedosto' : ' · poistettu'))
+              : btn(f.name + (f.created ? ' · uusi tiedosto' : f.removed ? ' · poistetaan' : ' · rivi ' + e.line) + ' · näytä tiedostossa', () => viewFile(f.name, f.created || f.removed ? [] : f.parts, !!d.applied), 'flink head'),
             el('pre', (d.applied ? e.after : e.before) || '(tyhjä)', 'minus'),
             el('pre', (d.applied ? e.before : e.after) || '(poista)', 'plus'),
           ])

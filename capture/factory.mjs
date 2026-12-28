@@ -186,8 +186,18 @@ try {
   assert.equal(await q('article').count(), 0)
   // The change that was left waiting is the one next step, and its button opens the review of it.
   await q('#home .next b').getByText('Tarkista ja tallenna muutos · turn one').waitFor()
+  // The same state as a picture: the stage of the task and the figures of the project.
+  assert.equal(await q('#home .track .now').textContent(), 'Katselmointi')
+  assert.equal(await q('#home .tile').count(), 3)
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'home.png') })
   await button('Avaa muutos')
   await q('#modal').getByText('Katselmoi ja tallenna').first().waitFor()
+  await click('#close')
+  // The heading of a change opens the whole file with the change in its place: what goes and what comes.
+  await q('#messages .flink.head').first().click()
+  await q('#body .source .minus').first().waitFor()
+  await q('#body .source .plus').first().waitFor()
+  assert.ok((await q('#body .source div').count()) > (await q('#body .source .minus, #body .source .plus').count()))
   await click('#close')
   await q('#messages .plus').first().waitFor()
   await q('#find').fill('Selkeytä')
@@ -359,14 +369,21 @@ try {
   assert.equal(await q('#mode').isVisible(), false)
   await q('#text').fill('Lisää pelaajalle nimimerkki')
   await click('#send')
-  await q('#body textarea').fill('Ehdotan.\n~~~fxtive-proposal\n' + JSON.stringify({ format: 'fxtive-proposal', version: 1, request: 'Lisää pelaajalle nimimerkki', understood: 'Pelaaja saa nimimerkin.', items: [{ key: 'a', by: 'user', op: 'add', text: 'Pelaajalla on nimimerkki.' }] }) + '\n~~~\n')
+  await q('#body textarea').fill('Ehdotan. Katso README.md ja `style.css`.\n~~~fxtive-proposal\n' + JSON.stringify({ format: 'fxtive-proposal', version: 1, request: 'Lisää pelaajalle nimimerkki', understood: 'Pelaaja saa nimimerkin.', items: [{ key: 'a', by: 'user', op: 'add', text: 'Pelaajalla on nimimerkki.' }] }) + '\n~~~\n')
   await button('Tallenna vastaus')
   await page.getByRole('button', { name: 'Tarkista vaatimusehdotus' }).waitFor()
+  // A file the reply names opens from its name, in plain text and in code marks alike.
+  assert.equal(await q('#messages .flink').count(), 2)
+  await q('#messages .flink').first().click()
+  await page.waitForFunction(() => document.querySelector('#heading').textContent === 'README.md' && document.querySelector('#body .source'))
+  await click('#close')
   // The start view has one next step and lists the waiting proposal by what was asked. Its button
   // opens the review and accepts nothing.
   await click('#menu')
   await click('#brand')
-  await q('#home .waiting').getByText('Hyväksy tai hylkää vaatimusehdotus · Lisää pelaajalle nimimerkki').waitFor()
+  await q('#home .waiting b').getByText('Lisää pelaajalle nimimerkki').waitFor()
+  await q('#home .waiting small').getByText('Hyväksy tai hylkää vaatimusehdotus').first().waitFor()
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'home-mobile.png'), fullPage: true })
   assert.equal(await q('#home .next button').count(), 1)
   await button('Lue ehdotus')
   await q('#modal').getByText('Pelaaja saa nimimerkin.').waitFor()

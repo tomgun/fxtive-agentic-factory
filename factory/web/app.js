@@ -996,6 +996,16 @@ async function submit(repair = null) {
             u.state === 'ok' ? '' : 'warning',
           ),
         )
+        if (u.reported) {
+          const pct = (x) => (x == null ? 'ei tietoa' : Math.round(x * 100) + ' % käytetty')
+          limit.append(
+            el(
+              'p',
+              'Palvelun oma ilmoitus klo ' + new Date(u.reported.at).toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' }) + ': 5 h ' + pct(u.reported.five) + ', viikko ' + pct(u.reported.week) + '. Muu käyttö samalla tilauksella voi nostaa lukua.',
+              u.state === 'ok' ? '' : 'warning',
+            ),
+          )
+        }
         args.over = undefined
         if (u.state !== 'ok' && u.other) {
           const move = () => {

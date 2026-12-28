@@ -130,7 +130,7 @@ Kun haluat suorat malliyhteydet, valitse vain tarvitsemasi valinnat.
 }
 ```
 
-Ilman kenttää `models` tarjotaan asennetut ohjelmat (`claude`, `codex`). Kirjoitus, testien ajo ja agentti ovat päällä vain kentässä `allow`. `roles.chat` on oletusmalli, `roles.review` valitaan painikkeista Suunnittele ja Katselmoi. `limits` on oma arviosi tilauksen rajasta: Fxtive ei näe palvelun todellista kiintiötä, vaan laskee omat kutsunsa. Kun raja on täynnä, uutta kutsua ei aloiteta ilman valintaa Lähetä silti. `onLimit: "switch"` vaihtaa valikon suoraan toisen tilauksen malliin, mutta lähetys vahvistetaan aina.
+Ilman kenttää `models` tarjotaan asennetut ohjelmat (`claude`, `codex`). Kirjoitus, testien ajo ja agentti ovat päällä vain kentässä `allow`. `roles.chat` on oletusmalli, `roles.review` valitaan painikkeista Suunnittele ja Katselmoi. Claude Code ilmoittaa jokaisessa vastauksessa viiden tunnin ja viikon käyttöasteen ja nollausajan, ja Fxtive käyttää niitä: 80 % varoittaa, 100 % pysäyttää. `limits` on lisäksi oma, tiukempi rajasi Fxtiven omille kutsuille; Codexille se on toistaiseksi ainoa raja. Kun raja on täynnä, uutta kutsua ei aloiteta ilman valintaa Lähetä silti. `onLimit: "switch"` vaihtaa valikon suoraan toisen tilauksen malliin, mutta lähetys vahvistetaan aina.
 
 ### Selainkäyttö kännykältä yksityisen verkon yli
 

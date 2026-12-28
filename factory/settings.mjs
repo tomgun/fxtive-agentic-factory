@@ -78,7 +78,19 @@ export function usageState(entries, provider, limit, now) {
     tokens = done.reduce((n, e) => n + (e.in || 0) + (e.out || 0), 0)
   const hit = mine.findLast((e) => e.limited)
   const share = Math.max(limit?.calls ? calls / limit.calls : 0, limit?.tokens ? tokens / limit.tokens : 0)
-  const state = hit || share >= 1 ? 'over' : share >= 0.8 ? 'near' : 'ok'
+  // When the provider reports its own figures they are the truth as of that call. Other programs
+  // spend the same subscription, so the real share can only be higher. A figure is dropped when
+  // its window has ended.
+  const last = entries.findLast((e) => e.provider === provider && e.reported && e.at <= now)
+  const live = (w) => (w && w.resets > now ? w : null)
+  const five = live(last?.reported.five),
+    week = live(last?.reported.week)
+  const told = five || week ? { at: last.at, five: five ? five.used : null, week: week ? week.used : null } : null
+  const denied = Boolean(five && !String(last.reported.status).startsWith('allowed'))
+  const binding = [five, week].filter(Boolean).sort((a, b) => b.used - a.used)[0]
+  const most = binding ? binding.used : 0
+  const state = hit || denied || share >= 1 || most >= 1 ? 'over' : share >= 0.8 || most >= 0.8 ? 'near' : 'ok'
+  const until = hit ? hit.at + hours * 3600000 : most >= 0.8 || denied ? binding.resets : mine.length ? mine[0].at + hours * 3600000 : null
   return {
     provider,
     calls,
@@ -86,9 +98,10 @@ export function usageState(entries, provider, limit, now) {
     hours,
     limit: limit ? { calls: limit.calls, tokens: limit.tokens } : null,
     state,
+    reported: told,
     refused: Boolean(hit),
-    resets: state === 'ok' ? null : (hit ? hit.at : mine[0].at) + hours * 3600000,
+    resets: state === 'ok' ? null : until,
   }
 }
 // A provider's own words for a spent allowance. Anything else is an ordinary failure.
-export const isLimit = (message) => /usage limit|rate limit|quota|limit reached|too many requests|käyttöraja/i.test(String(message))
+export const isLimit = (message) => /usage limit|rate limit|quota|limit reached|too many requests|out of credits|credits? (?:are )?depleted|käyttöraja/i.test(String(message))

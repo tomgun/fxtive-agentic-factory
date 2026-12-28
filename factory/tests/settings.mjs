@@ -58,7 +58,7 @@ test('use of a subscription is counted in a rolling window, and a refusal counts
   assert.deepEqual([providerOf('fable'), providerOf('opus'), providerOf('vm-claude'), providerOf('codex'), providerOf('vm-codex'), providerOf('manual')], ['claude', 'claude', 'claude', 'codex', 'codex', null])
   // Only this subscription and only this window count.
   const log = [call(now - 6 * h), call(now - 4 * h), call(now - h), call(now - h, 'codex')]
-  assert.deepEqual(usageState(log, 'claude', { calls: 10 }, now), { provider: 'claude', calls: 2, tokens: 2400, hours: 5, limit: { calls: 10, tokens: undefined }, state: 'ok', refused: false, resets: null })
+  assert.deepEqual(usageState(log, 'claude', { calls: 10 }, now), { provider: 'claude', calls: 2, tokens: 2400, hours: 5, limit: { calls: 10, tokens: undefined }, state: 'ok', reported: null, refused: false, resets: null })
   // Without a written limit nothing is called near or full.
   assert.equal(usageState([...log, ...Array(50).fill(call(now - 1))], 'claude', undefined, now).state, 'ok')
   // Four fifths is near, the whole is full, by calls or by tokens, whichever comes first.
@@ -75,4 +75,28 @@ test('use of a subscription is counted in a rolling window, and a refusal counts
   assert.equal(usageState(refused, 'codex', undefined, now).state, 'ok')
   assert.equal(usageState(many(3), 'claude', { calls: 10, hours: 1 }, now).calls, 0)
   assert.deepEqual([isLimit('Claude usage limit reached. Resets at 3pm'), isLimit('429 Too Many Requests'), isLimit('Claude ei palauttanut valmista vastausta.')], [true, true, false])
+  // The words Codex used on the operator's machine on 28.12.2026.
+  assert.equal(isLimit('Codex-kutsu epäonnistui: Your workspace is out of credits. Ask your workspace owner to refill in order to continue.'), true)
+})
+
+test('the provider\'s own figures decide when it reports them, and they are forgotten when their window ends', () => {
+  const h = 3600000,
+    now = 100 * h
+  const said = (at, five, week, status = 'allowed') => ({ at, provider: 'claude', in: 10, out: 5, reported: { status, five: { used: five, resets: now + 2 * h }, week: { used: week, resets: now + 50 * h } } })
+  const of = (log, limit, at = now) => (({ state, reported, resets, refused }) => ({ state, reported, resets, refused }))(usageState(log, 'claude', limit, at))
+  // The latest report is shown as it is, with its time, and decides near and full.
+  assert.deepEqual(of([said(now - 3 * h, 0.2, 0.1), said(now - h, 0.5, 0.3)], undefined), { state: 'ok', reported: { at: now - h, five: 0.5, week: 0.3 }, resets: null, refused: false })
+  assert.deepEqual(of([said(now - h, 0.8, 0.3)], undefined), { state: 'near', reported: { at: now - h, five: 0.8, week: 0.3 }, resets: now + 2 * h, refused: false })
+  // The week can be the one that binds, and then it is the week that frees it.
+  assert.deepEqual(of([said(now - h, 0.4, 1)], undefined), { state: 'over', reported: { at: now - h, five: 0.4, week: 1 }, resets: now + 50 * h, refused: false })
+  // The provider's word that it is not allowing calls is full, whatever the share says.
+  assert.equal(of([said(now - h, 0.3, 0.3, 'rejected')], undefined).state, 'over')
+  // One call of ours may be the whole written limit while the provider says there is plenty: the stricter holds.
+  assert.equal(of([said(now - h, 0.1, 0.1)], { calls: 1 }).state, 'over')
+  // After the five hour window ended its figure says nothing any more; the week still does.
+  assert.deepEqual(of([said(now - h, 0.99, 0.5)], undefined, now + 3 * h), { state: 'ok', reported: { at: now - h, five: null, week: 0.5 }, resets: null, refused: false })
+  assert.deepEqual(of([said(now - h, 0.99, 0.85)], undefined, now + 3 * h).state, 'near')
+  assert.equal(of([said(now - h, 0.99, 0.99)], undefined, now + 51 * h).reported, null)
+  // Another subscription's report says nothing about this one.
+  assert.equal(usageState([said(now - h, 1, 1)], 'codex', undefined, now).state, 'ok')
 })

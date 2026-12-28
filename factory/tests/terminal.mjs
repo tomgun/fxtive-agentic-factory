@@ -25,7 +25,10 @@ else if(args[0]==='auth')console.log(JSON.stringify({authMethod:'claude.ai',logg
 else{
 const prompt=fs.readFileSync(0,'utf8')
 fs.appendFileSync(process.env.HOME+'/invocations',JSON.stringify({codex,args,prompt})+'\\n')
-if(codex){
+if(codex&&process.env.MOCK_REFUSE){
+ console.log(JSON.stringify({type:'error',message:process.env.MOCK_REFUSE}))
+ process.exit(1)
+}else if(codex){
  console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'CODEX-ANSWER'}}))
  if(!process.env.MOCK_INCOMPLETE)console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:20,output_tokens:5}}))
 }else console.log(JSON.stringify({result:'FABLE-ANSWER'}))
@@ -94,8 +97,12 @@ test('codex adapter checks account, requests read-only execution and requires co
   assert.equal(args.at(-1), '-')
   assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only')
   assert.equal(args[args.indexOf('--disable') + 1], 'shell_tool')
-  for (const option of ['--ignore-user-config', '--ephemeral', '--json', 'web_search="disabled"'])
+  for (const option of ['--ignore-user-config', '--ephemeral', '--json'])
     assert.ok(args.includes(option))
+  // Codex 0.180 names web search with its own option. It stays off.
+  assert.equal(args[args.indexOf('--web-search') + 1], 'disabled')
+  // The provider's own words for a refusal reach the user instead of a general failure.
+  assert.match(run(input, flags, { MOCK_REFUSE: 'Your workspace is out of credits.' }), /Codex-kutsu epäonnistui: Your workspace is out of credits\./)
 })
 test('terminal approval is explicit and undo restores original content', (t) => {
   const { run, file } = fixture(t)

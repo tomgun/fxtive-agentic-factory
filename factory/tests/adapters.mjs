@@ -458,3 +458,40 @@ test('one command: the settings file names the projects, the port, the roles and
     await once(server, 'exit')
   }
 })
+
+test('the reply carries the provider\'s own limit figures when it gives them', async (t) => {
+  const home = fixture(t)
+  const original = { HOME: process.env.HOME, PATH: process.env.PATH, FX_AUTH_OVERRIDE: process.env.FX_AUTH_OVERRIDE, MOCK_PLAIN: process.env.MOCK_PLAIN }
+  process.env.HOME = home
+  process.env.PATH = home
+  delete process.env.FX_AUTH_OVERRIDE
+  try {
+    fs.writeFileSync(
+      path.join(home, 'claude'),
+      '#!' + process.execPath + '\n' +
+        `const args=process.argv.slice(2),out=(o)=>console.log(JSON.stringify(o))
+ if(args[0]==='auth')out({authMethod:'claude.ai',loggedIn:true})
+ else if(process.env.MOCK_PLAIN)out({result:'vanha muoto'})
+ else{
+  out({type:'system',subtype:'init'})
+  out({type:'assistant',message:{content:[{type:'text',text:'ei tämä'}]}})
+  out({type:'rate_limit_event',rate_limit_info:{status:'allowed_warning',unifiedWindows:{five_hour:{utilization:0.82,resetsAt:1798473000,status:'allowed'},seven_day:{utilization:0.07,resetsAt:1798783200,status:'allowed'}}}})
+  out({type:'result',is_error:false,result:JSON.stringify(args),usage:{input_tokens:2,output_tokens:4},modelUsage:{'claude-fable-5-2':{}}})
+ }`,
+      { mode: 0o700 },
+    )
+    const r = await invoke('fable', 'test')
+    const args = JSON.parse(r.text)
+    assert.deepEqual([args[args.indexOf('--output-format') + 1], args.includes('--verbose')], ['stream-json', true])
+    assert.deepEqual(r.limits, { status: 'allowed_warning', five: { used: 0.82, resets: 1798473000000 }, week: { used: 0.07, resets: 1798783200000 } })
+    assert.deepEqual([r.actual, r.usage.input, r.usage.output], ['claude-fable-5-2', 2, 4])
+    // A program that says nothing about limits is still answered, without figures.
+    process.env.MOCK_PLAIN = '1'
+    const plain = await invoke('fable', 'test')
+    assert.deepEqual([plain.text, plain.limits], ['vanha muoto', undefined])
+  } finally {
+    for (const [k, v] of Object.entries(original))
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+  }
+})

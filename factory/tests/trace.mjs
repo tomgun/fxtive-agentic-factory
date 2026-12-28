@@ -1995,10 +1995,11 @@ test('one field for everything: a reply is an answer or a proposal by its block,
 test('a full subscription starts nothing new unless the person says so, and another one with room is named', async (t) => {
   const log = []
   const meter = { read: () => log, add: (e) => log.push(e) }
+  const told = { status: 'allowed', five: { used: 0.1, resets: Date.now() + 3600000 }, week: { used: 0.05, resets: Date.now() + 86400000 } }
   let fail
   const invoke = async (model) => {
     if (fail) throw Error(fail)
-    return { text: 'vastaus ' + model, usage: { input: 900, output: 100 } }
+    return { text: 'vastaus ' + model, usage: { input: 900, output: 100 }, limits: model === 'fable' ? told : undefined }
   }
   const { run } = setup(t, { ...both, options: { models: ['manual', 'fable', 'codex'], invoke, waitForReply: true, meter, limits: { claude: { calls: 2 } }, roles: { chat: 'fable', review: 'codex' }, onLimit: 'switch' } })
   assert.deepEqual((({ roles, onLimit }) => [roles, onLimit])(await run('init')), [{ chat: 'fable', review: 'codex' }, 'switch'])
@@ -2012,7 +2013,9 @@ test('a full subscription starts nothing new unless the person says so, and anot
   }
   assert.deepEqual((({ calls, state, other }) => [calls, state, other])((await look('fable')).usage), [0, 'ok', undefined])
   await send('fable')
-  assert.deepEqual([log.length, log[0]?.provider, log[0]?.in, log[0]?.out], [1, 'claude', 900, 100])
+  assert.deepEqual([log.length, log[0]?.provider, log[0]?.in, log[0]?.out, log[0]?.reported], [1, 'claude', 900, 100, told])
+  // What the provider said travels to the preview as it is.
+  assert.deepEqual([(await look('fable')).usage.reported.five, (await look('fable')).usage.reported.week], [0.1, 0.05])
   await send('fable')
   // Two of two: full. The preview says so and names the model whose subscription has room.
   const full = (await look('fable')).usage

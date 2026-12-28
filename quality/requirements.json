@@ -693,6 +693,20 @@
           "before": "complete && typeof text",
           "after": "typeof text",
           "test": "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
+        },
+        {
+          "id": "M-HIDEREFUSAL",
+          "file": "factory/provider.mjs",
+          "before": "? ': ' + (e.message ?? e.error.message).slice(0, 300) : '.'),",
+          "after": "? '.' : '.'),",
+          "test": "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
+        },
+        {
+          "id": "M-WEBSEARCHON",
+          "file": "factory/provider.mjs",
+          "before": "    '--web-search',\n    'disabled',\n",
+          "after": "    '--web-search',\n    'live',\n",
+          "test": "factory/tests/terminal.mjs#codex adapter checks account, requests read-only execution and requires completion"
         }
       ]
     },
@@ -2344,7 +2358,7 @@
     },
     {
       "id": "FX-MODEL-05",
-      "must": "Yksi käynnistyskomento lukee asetustiedoston: projektit, portin, etäosoitteen, mallit, roolien mallit, tilauskohtaiset rajat ja rajakäytännön. Asennetut palveluohjelmat tarjotaan ilman eri mainintaa, mutta kirjoitus, projektikoodin ajo ja agenttiajo ovat päällä vain, kun tiedosto sallii ne. Tuntematon kenttä tai arvo hylätään nimettynä. Fxtive laskee omat kutsunsa ja tokeninsa tilauksittain liukuvassa ikkunassa: neljä viidesosaa käyttäjän kirjaamasta rajasta on lähellä, koko raja tai palvelun oma kieltäytyminen on täynnä ikkunan loppuun. Täysi tilaus ei aloita uutta kutsua ilman käyttäjän nimenomaista valintaa tälle kutsulle, ja esikatselu nimeää toisen tilauksen mallin, jolla on tilaa. Käsin siirrettävä malli ei kuluta mitään.",
+      "must": "Yksi käynnistyskomento lukee asetustiedoston: projektit, portin, etäosoitteen, mallit, roolien mallit, tilauskohtaiset rajat ja rajakäytännön. Asennetut palveluohjelmat tarjotaan ilman eri mainintaa, mutta kirjoitus, projektikoodin ajo ja agenttiajo ovat päällä vain, kun tiedosto sallii ne. Tuntematon kenttä tai arvo hylätään nimettynä. Fxtive laskee omat kutsunsa ja tokeninsa tilauksittain liukuvassa ikkunassa: neljä viidesosaa käyttäjän kirjaamasta rajasta on lähellä, koko raja tai palvelun oma kieltäytyminen on täynnä ikkunan loppuun. Täysi tilaus ei aloita uutta kutsua ilman käyttäjän nimenomaista valintaa tälle kutsulle, ja esikatselu nimeää toisen tilauksen mallin, jolla on tilaa. Käsin siirrettävä malli ei kuluta mitään. Kun palvelu ilmoittaa oman käyttöasteensa ja nollausaikansa (Claude Code: viiden tunnin ja viikon ikkuna), ne luetaan jokaisesta vastauksesta ja ne ratkaisevat tilan käyttäjän kirjaaman rajan rinnalla, tiukempi voittaa. Ikkunansa ohittanut luku unohdetaan. Palvelun oma kieltäytymisviesti näytetään käyttäjälle sellaisenaan.",
       "files": [
         "factory/settings.mjs",
         "factory/commands.mjs",
@@ -2356,7 +2370,9 @@
         "factory/tests/settings.mjs#the settings file becomes start options, and permissions are never inferred",
         "factory/tests/settings.mjs#use of a subscription is counted in a rolling window, and a refusal counts as full until it passes",
         "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named",
-        "factory/tests/adapters.mjs#one command: the settings file names the projects, the port, the roles and what is allowed"
+        "factory/tests/adapters.mjs#one command: the settings file names the projects, the port, the roles and what is allowed",
+        "factory/tests/settings.mjs#the provider's own figures decide when it reports them, and they are forgotten when their window ends",
+        "factory/tests/adapters.mjs#the reply carries the provider's own limit figures when it gives them"
       ],
       "mutations": [
         {
@@ -2383,15 +2399,15 @@
         {
           "id": "M-NEARLATE",
           "file": "factory/settings.mjs",
-          "before": "share >= 0.8 ? 'near'",
-          "after": "share >= 0.95 ? 'near'",
+          "before": "share >= 0.8 || most >= 0.8",
+          "after": "share >= 0.95 || most >= 0.8",
           "test": "factory/tests/settings.mjs#use of a subscription is counted in a rolling window, and a refusal counts as full until it passes"
         },
         {
           "id": "M-REFUSALFORGOT",
           "file": "factory/settings.mjs",
-          "before": "const state = hit || share >= 1 ? 'over'",
-          "after": "const state = share >= 1 ? 'over'",
+          "before": "const state = hit || denied || share >= 1",
+          "after": "const state = denied || share >= 1",
           "test": "factory/tests/settings.mjs#use of a subscription is counted in a rolling window, and a refusal counts as full until it passes"
         },
         {
@@ -2404,7 +2420,7 @@
         {
           "id": "M-NOMETER",
           "file": "factory/commands.mjs",
-          "before": "if (!manual) meter?.add({ at: Date.now(), provider: providerOf(work.model), in: usage?.input || 0, out: usage?.output || 0 })",
+          "before": "if (!manual) meter?.add({ at: Date.now(), provider: providerOf(work.model), in: usage?.input || 0, out: usage?.output || 0, reported })",
           "after": "",
           "test": "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named"
         },
@@ -2421,6 +2437,41 @@
           "before": "const flags = bare ? [...settings.flags, ...typed, ...settings.dirs] : typed",
           "after": "const flags = bare ? [...typed, ...settings.dirs] : typed",
           "test": "factory/tests/adapters.mjs#one command: the settings file names the projects, the port, the roles and what is allowed"
+        },
+        {
+          "id": "M-STALEFIGURE",
+          "file": "factory/settings.mjs",
+          "before": "(w && w.resets > now ? w : null)",
+          "after": "(w || null)",
+          "test": "factory/tests/settings.mjs#the provider's own figures decide when it reports them, and they are forgotten when their window ends"
+        },
+        {
+          "id": "M-WEEKIGNORED",
+          "file": "factory/settings.mjs",
+          "before": "const binding = [five, week].filter(Boolean)",
+          "after": "const binding = [five].filter(Boolean)",
+          "test": "factory/tests/settings.mjs#the provider's own figures decide when it reports them, and they are forgotten when their window ends"
+        },
+        {
+          "id": "M-DENIEDIGNORED",
+          "file": "factory/settings.mjs",
+          "before": "const denied = Boolean(five && !String(last.reported.status).startsWith('allowed'))",
+          "after": "const denied = false",
+          "test": "factory/tests/settings.mjs#the provider's own figures decide when it reports them, and they are forgotten when their window ends"
+        },
+        {
+          "id": "M-NOFIGURES",
+          "file": "factory/provider.mjs",
+          "before": "if (w && (part(w.five_hour) || part(w.seven_day)))",
+          "after": "if (false)",
+          "test": "factory/tests/adapters.mjs#the reply carries the provider's own limit figures when it gives them"
+        },
+        {
+          "id": "M-DROPREPORT",
+          "file": "factory/commands.mjs",
+          "before": "out: usage?.output || 0, reported })",
+          "after": "out: usage?.output || 0 })",
+          "test": "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named"
         }
       ]
     }

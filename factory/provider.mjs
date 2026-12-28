@@ -126,8 +126,8 @@ async function codex(prompt, dir, signal, choice) {
     '--skip-git-repo-check',
     '--disable',
     'shell_tool',
-    '-c',
-    'web_search="disabled"',
+    '--web-search',
+    'disabled',
     '-c',
     'approval_policy="never"',
     '--json',
@@ -135,7 +135,8 @@ async function codex(prompt, dir, signal, choice) {
     ...(choice?.effort ? ['--effort', choice.effort] : []),
     '-',
   ]
-  const raw = await command('codex', args, prompt, dir, signal, 660000, 1000000)
+  // A refusal comes as an event and a failing exit. Its words are kept: they tell a spent allowance from a fault.
+  const raw = await command('codex', args, prompt, dir, signal, 660000, 1000000, true)
   let text,
     usage,
     complete = false
@@ -147,7 +148,10 @@ async function codex(prompt, dir, signal, choice) {
     } catch {
       throw Error('Codexin vastausmuoto ei kelpaa.')
     }
-    ensure(!['error', 'turn.failed'].includes(e.type), 'Codex-kutsu epäonnistui.')
+    ensure(
+      !['error', 'turn.failed'].includes(e.type),
+      'Codex-kutsu epäonnistui' + (typeof (e.message ?? e.error?.message) === 'string' ? ': ' + (e.message ?? e.error.message).slice(0, 300) : '.'),
+    )
     if (e.type === 'item.completed' && e.item?.type === 'agent_message') text = e.item.text
     if (e.type === 'turn.completed') {
       complete = true
@@ -206,14 +210,28 @@ export async function invoke(model, prompt, signal, choice) {
       '--max-turns',
       '1',
       '--output-format',
-      'json',
+      'stream-json',
+      '--verbose',
     ]
     // 'claude' names no model: Claude Code's own default answers, and the reply says which it was.
     if (model !== 'claude') args.push('--model', model)
-    const raw = await command('claude', args, prompt, dir, signal, 660000, 500000)
-    const r = JSON.parse(raw)
+    const raw = await command('claude', args, prompt, dir, signal, 660000, 500000, true)
+    // The stream ends with the result. On the way the program tells how much of the subscription
+    // is spent and when it frees; an older program prints the result alone.
+    let r, limits
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue
+      const e = JSON.parse(line)
+      if (e.type === 'result' || (e.type === undefined && 'result' in e)) r = e
+      const w = e.type === 'rate_limit_event' && e.rate_limit_info?.unifiedWindows
+      const part = (x) =>
+        Number.isFinite(x?.utilization) && Number.isFinite(x?.resetsAt) ? { used: x.utilization, resets: x.resetsAt * 1000 } : undefined
+      if (w && (part(w.five_hour) || part(w.seven_day)))
+        limits = { status: String(e.rate_limit_info.status), five: part(w.five_hour), week: part(w.seven_day) }
+    }
+    ensure(!r?.is_error || typeof r.result !== 'string', 'Claude-kutsu epäonnistui: ' + String(r?.result).slice(0, 300))
     ensure(
-      !r.is_error && typeof r.result === 'string' && r.result.trim(),
+      r && !r.is_error && typeof r.result === 'string' && r.result.trim(),
       'Claude ei palauttanut valmista vastausta.',
     )
     const u = r.usage
@@ -226,7 +244,7 @@ export async function invoke(model, prompt, signal, choice) {
             created: u.cache_creation_input_tokens,
           }
         : undefined
-    return { text: r.result, actual: Object.keys(r.modelUsage || {}).join(', '), usage }
+    return { text: r.result, actual: Object.keys(r.modelUsage || {}).join(', '), usage, limits }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

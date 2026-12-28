@@ -1052,11 +1052,11 @@ export function createEngine({
         const finish = async () => {
           let message
           try {
-            const { text, actual, usage } = manual
+            const { text, actual, usage, limits: reported } = manual
               ? { text: a.answer }
               : await invoke(work.model, work.prompt, controller.signal)
             ensure(!controller.signal.aborted && text.trim(), 'Vastaus keskeytettiin tai jäi tyhjäksi.')
-            if (!manual) meter?.add({ at: Date.now(), provider: providerOf(work.model), in: usage?.input || 0, out: usage?.output || 0 })
+            if (!manual) meter?.add({ at: Date.now(), provider: providerOf(work.model), in: usage?.input || 0, out: usage?.output || 0, reported })
             let proposal, problem
             if (work.mode === 'edit') {
               try {

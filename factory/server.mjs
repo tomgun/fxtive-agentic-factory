@@ -17,6 +17,8 @@ ensure(
   options.every(
     (x) =>
       x.startsWith('--theme=') ||
+      /^--port=\d{4,5}$/.test(x) ||
+      x.startsWith('--origin=') ||
       ['--codex', '--node-tests', '--python-tests', '--edit', '--claude', '--vm', '--open'].includes(x),
   ),
   'Tuntematon valinta',
@@ -54,7 +56,28 @@ if (theme) {
     Buffer.concat([pages.get('/style.css'), Buffer.from('\n'), fs.readFileSync(name)]),
   )
 }
-const key = randomBytes(32).toString('hex')
+// The server listens on loopback only. A private-network proxy on this machine (for example
+// tailscale serve) may be named as one more origin; its bookmark must survive a restart.
+const fixed = Number((options.find((x) => x.startsWith('--port=')) || '').slice(7))
+ensure(!fixed || (fixed >= 1024 && fixed <= 65535), 'Valitse portti väliltä 1024–65535')
+const named = options.find((x) => x.startsWith('--origin='))
+const remote = named && named.slice(9)
+ensure(
+  !named || (fixed && /^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(remote)),
+  'Anna --port=PORTTI ja --origin=https://NIMI ilman polkua',
+)
+function remoteKey() {
+  const file = path.join(dir, 'remote.key')
+  if (fs.existsSync(file)) {
+    const old = fs.readFileSync(file, 'utf8').trim()
+    ensure(/^[0-9a-f]{64}$/.test(old), 'Poista viallinen ' + file)
+    return old
+  }
+  const made = randomBytes(32).toString('hex')
+  fs.writeFileSync(file, made + '\n', { mode: 0o600, flag: 'wx' })
+  return made
+}
+const key = remote ? remoteKey() : randomBytes(32).toString('hex')
 const engine = createEngine({
   projects,
   db,
@@ -90,6 +113,7 @@ const engine = createEngine({
   },
 })
 let origin
+const allowed = []
 const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader(
@@ -98,7 +122,7 @@ const server = http.createServer(async (req, res) => {
   )
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
-  if ('http://' + req.headers.host !== origin) {
+  if (!allowed.includes('http://' + req.headers.host) && !allowed.includes('https://' + req.headers.host)) {
     res.writeHead(403)
     return res.end()
   }
@@ -114,7 +138,7 @@ const server = http.createServer(async (req, res) => {
   if (
     req.method !== 'POST' ||
     req.url !== '/api' ||
-    req.headers.origin !== origin ||
+    !allowed.includes(req.headers.origin) ||
     req.headers['x-fxtive'] !== key ||
     req.headers['content-type'] !== 'application/json'
   ) {
@@ -136,11 +160,15 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ error: e.message }))
   }
 })
-server.listen(0, '127.0.0.1', () => {
+server.listen(fixed, '127.0.0.1', () => {
   origin = 'http://127.0.0.1:' + server.address().port
+  allowed.push(origin, ...(remote ? [remote] : []))
   const url = origin + '/#' + key
   console.log(
-    'Fxtive Agentic Factory · 0.12.0\n' + url + '\nPidä osoite omana tietonasi. Lopeta Ctrl-C.',
+    'Fxtive Agentic Factory · 0.12.0\n' +
+      url +
+      '\nPidä osoite omana tietonasi. Lopeta Ctrl-C.' +
+      (remote ? '\nEtäosoite: ' + remote + '/#' + key : ''),
   )
   if (options.includes('--open') && process.platform === 'darwin')
     spawn('/usr/bin/open', [url], { stdio: 'ignore' }).on('error', () => {})

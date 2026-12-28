@@ -68,6 +68,9 @@ func serveFactory(args []string) {
  --python-tests  salli myös Python unittest -testien ajo. Niiden prosessia ei rajata
  --theme=POLKU  käytä paikallista tarkistettua CSS-tiedostoa
  --open     avaa työtila Macin selaimessa
+ --port=PORTTI  kiinteä portti osoitteessa 127.0.0.1
+ --origin=https://NIMI  hyväksy lisäksi tämä yksi osoite, esimerkiksi tailscale serve samalla koneella.
+            Vaatii valinnan --port. Avain säilyy tiedostossa ~/.fxtive/remote.key
  Lopeta Ctrl-C. Älä valitse yksityistä ohjainrepoa tai kotihakemistoa.`)
 		return
 	}

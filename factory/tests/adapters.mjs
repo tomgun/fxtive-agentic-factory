@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import http from 'node:http'
+import net from 'node:net'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
@@ -308,5 +310,111 @@ else{
       ['user', 'pending', 'note'],
     )
     assert.equal(count(), 2)
+  },
+)
+
+test(
+  'a named private address reaches the loopback server only with its own host, origin and key',
+  { timeout: 20000 },
+  async (t) => {
+    const home = fixture(t),
+      dir = path.join(home, 'project')
+    fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(dir, 'a.ts'), 'export const a = 1')
+    const env = { HOME: home, PATH: path.dirname(process.execPath) }
+    const entry = fileURLToPath(new URL('../server.mjs', import.meta.url))
+    const probe = net.createServer().listen(0, '127.0.0.1')
+    await once(probe, 'listening')
+    const port = probe.address().port
+    probe.close()
+    await once(probe, 'close')
+    const remote = 'https://kone.esimerkki.ts.net'
+    const start = async (...options) => {
+      const server = spawn(process.execPath, [entry, ...options, dir], {
+        env,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      })
+      const lines = String((await once(server.stdout, 'data'))[0]).split('\n')
+      return {
+        lines,
+        key: new URL(lines[1]).hash.slice(1),
+        local: new URL(lines[1]),
+        async stop() {
+          server.kill()
+          await once(server, 'exit')
+        },
+      }
+    }
+    const post = (at, headers) =>
+      new Promise((resolve, reject) => {
+        const body = JSON.stringify({ v: 1, op: 'init' })
+        const req = http.request(
+          { host: '127.0.0.1', port: at, path: '/api', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), ...headers } },
+          (res) => res.resume().on('end', () => resolve(res.statusCode)),
+        )
+        req.on('error', reject).end(body)
+      })
+    const get = (at, host) =>
+      new Promise((resolve, reject) => {
+        http
+          .get({ host: '127.0.0.1', port: at, path: '/', headers: { Host: host } }, (res) =>
+            res.resume().on('end', () => resolve(res.statusCode)),
+          )
+          .on('error', reject)
+      })
+    let s = await start('--port=' + port, '--origin=' + remote)
+    const key = s.key
+    try {
+      assert.equal(s.local.origin, 'http://127.0.0.1:' + port)
+      assert.ok(s.lines.includes('Etäosoite: ' + remote + '/#' + key), s.lines.join('\n'))
+      const ok = { Host: 'kone.esimerkki.ts.net', Origin: remote, 'X-Fxtive': key }
+      assert.equal(await post(port, ok), 200)
+      assert.equal(await get(port, 'kone.esimerkki.ts.net'), 200)
+      // A proxy may also pass the loopback name on; the browser's origin still decides.
+      assert.equal(await post(port, { ...ok, Host: '127.0.0.1:' + port }), 200)
+      assert.equal(await post(port, { ...ok, Host: 'muu.esimerkki.ts.net' }), 403)
+      assert.equal(await get(port, 'muu.esimerkki.ts.net'), 403)
+      assert.equal(await post(port, { ...ok, Origin: 'https://muu.esimerkki.ts.net' }), 403)
+      assert.equal(await post(port, { ...ok, Origin: 'http://kone.esimerkki.ts.net' }), 403)
+      assert.equal(await post(port, { ...ok, 'X-Fxtive': '0'.repeat(64) }), 403)
+      assert.equal(await post(port, { Host: ok.Host, 'X-Fxtive': key }), 403)
+      assert.ok(fs.existsSync(path.join(home, '.fxtive', 'remote.key')), 'avain säilyy tiedostossa')
+      assert.equal(fs.statSync(path.join(home, '.fxtive', 'remote.key')).mode & 0o777, 0o600)
+    } finally {
+      await s.stop()
+    }
+    // The bookmark on the phone survives a restart; the plain local start keeps a fresh key.
+    s = await start('--port=' + port, '--origin=' + remote)
+    try {
+      assert.equal(s.key, key)
+    } finally {
+      await s.stop()
+    }
+    s = await start()
+    try {
+      assert.notEqual(s.key, key)
+      const at = Number(s.local.port)
+      assert.equal(s.lines.some((x) => x.startsWith('Etäosoite')), false)
+      assert.equal(await post(at, { Host: 'kone.esimerkki.ts.net', Origin: remote, 'X-Fxtive': s.key }), 403)
+      assert.equal(await post(at, { Host: '127.0.0.1:' + at, Origin: s.local.origin, 'X-Fxtive': key }), 403)
+      assert.equal(await post(at, { Host: '127.0.0.1:' + at, Origin: s.local.origin, 'X-Fxtive': s.key }), 200)
+      // A request without an origin never passes, with or without a named address.
+      assert.equal(await post(at, { Host: '127.0.0.1:' + at, 'X-Fxtive': s.key }), 403)
+    } finally {
+      await s.stop()
+    }
+    for (const bad of [
+      ['--origin=' + remote],
+      ['--port=' + port, '--origin=http://kone.esimerkki.ts.net'],
+      ['--port=' + port, '--origin=' + remote + '/polku'],
+      ['--port=' + port, '--origin=https://kayttaja@kone.esimerkki.ts.net'],
+      ['--port=' + port, '--origin=https://kone.esimerkki.ts.net:8443x'],
+      ['--port=80'],
+      ['--port=4173x'],
+    ]) {
+      const r = spawnSync(process.execPath, [entry, ...bad, dir], { env, encoding: 'utf8', timeout: 5000 })
+      assert.notEqual(r.status, 0, bad.join(' '))
+      assert.equal(r.stdout, '', bad.join(' '))
+    }
   },
 )

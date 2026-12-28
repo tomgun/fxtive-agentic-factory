@@ -113,6 +113,17 @@ Kun haluat suorat malliyhteydet, valitse vain tarvitsemasi valinnat.
 ./fxtive serve --open --claude --codex --edit harjoitus
 ```
 
+### Selainkäyttö kännykältä yksityisen verkon yli
+
+Palvelin kuuntelee aina vain osoitetta 127.0.0.1. Kännykältä sen tavoittaa, kun samalla koneella oleva yksityisen verkon välitys (esimerkiksi Tailscale) ohjaa siihen ja osoite nimetään käynnistyksessä:
+
+```sh
+tailscale serve --bg 4173
+./fxtive serve --port=4173 --origin=https://KONE.VERKKO.ts.net --edit --node-tests PROJEKTI
+```
+
+Käynnistys tulostaa rivin `Etäosoite: https://…/#AVAIN`. Avaa se kännykän selaimessa ja tee siitä kirjanmerkki. Fxtive hyväksyy paikallisen osoitteen lisäksi vain tämän yhden nimen, ja jokaisessa pyynnössä pitää olla avain. Avain säilyy tiedostossa `~/.fxtive/remote.key`, jotta kirjanmerkki toimii uudelleenkäynnistyksen jälkeen. Poista tiedosto, kun haluat vaihtaa avaimen. Älä käytä julkista välitystä (`tailscale funnel` tai vastaava): osoitteen ja avaimen haltija voi hyväksyä muutoksia projektiisi. Tarkista `tailscale serve` -komennon muoto omasta versiostasi. Yhdistelmää ei ole kokeiltu oikealla Tailscalella, vain välitystä jäljittelevillä pyynnöillä (FX-REMOTE-01).
+
 Suorita yksi komento kerrallaan. Selain ja pääte jakavat saman absoluuttisen projektipolun historian tiedostossa ~/.fxtive/factory.sqlite. Päätteessä /list näyttää tunnisteet. /open TUNNUS hyväksyy myös yksikäsitteisen alkuosan. Vaihda mallia komennolla /model codex tai /model fable. Viestien numerointi alkaa yhdestä. Kokeile ensin harjoitusta ja sitten omaa projektiasi esimerkiksi vaihtamalla harjoitus polkuun "$HOME/Projects/RELID". Tee ennen muutoksia Git-tarkistuspiste tai käytä erillistä työkopiota.
 
 | Komento | Mitä tapahtuu |

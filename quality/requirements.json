@@ -2210,6 +2210,46 @@
           "test": "factory/tests/trace.mjs#one review of the result runs the same gates as the single steps: a failure stops it and a protected test still needs its own approval"
         }
       ]
+    },
+    {
+      "id": "FX-REMOTE-01",
+      "must": "Selainpalvelin kuuntelee vain osoitetta 127.0.0.1. Valinnoilla --port ja --origin nimetty yksi https-osoite (esimerkiksi tailscale serve samalla koneella) hyväksytään paikallisen osoitteen lisäksi: Host, Origin ja avain tarkistetaan jokaisesta pyynnöstä, pyyntö ilman Origin-otsaketta hylätään aina, ja muu nimi hylätään. Nimetyn osoitteen avain säilyy uudelleenkäynnistyksen yli vain käyttäjän luettavassa tiedostossa; ilman nimettyä osoitetta avain on joka kerta uusi.",
+      "files": [
+        "factory/server.mjs"
+      ],
+      "tests": [
+        "factory/tests/adapters.mjs#a named private address reaches the loopback server only with its own host, origin and key"
+      ],
+      "mutations": [
+        {
+          "id": "M-ANYHOST",
+          "file": "factory/server.mjs",
+          "before": "if (!allowed.includes('http://' + req.headers.host) && !allowed.includes('https://' + req.headers.host)) {",
+          "after": "if (false) {",
+          "test": "factory/tests/adapters.mjs#a named private address reaches the loopback server only with its own host, origin and key"
+        },
+        {
+          "id": "M-ANYORIGIN",
+          "file": "factory/server.mjs",
+          "before": "!allowed.includes(req.headers.origin) ||",
+          "after": "(req.headers.origin !== origin && req.headers.origin !== remote) ||",
+          "test": "factory/tests/adapters.mjs#a named private address reaches the loopback server only with its own host, origin and key"
+        },
+        {
+          "id": "M-FRESHKEY",
+          "file": "factory/server.mjs",
+          "before": "const key = remote ? remoteKey() : randomBytes(32).toString('hex')",
+          "after": "const key = randomBytes(32).toString('hex')",
+          "test": "factory/tests/adapters.mjs#a named private address reaches the loopback server only with its own host, origin and key"
+        },
+        {
+          "id": "M-PLAINHTTP",
+          "file": "factory/server.mjs",
+          "before": "/^https:\\/\\/[a-z0-9]",
+          "after": "/^https?:\\/\\/[a-z0-9]",
+          "test": "factory/tests/adapters.mjs#a named private address reaches the loopback server only with its own host, origin and key"
+        }
+      ]
     }
   ]
 }

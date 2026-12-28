@@ -678,3 +678,24 @@ h2 {
 .suggestion input[type='checkbox'] {
   width: 17px;
 }
+/* Touch screens: fields at 16px so that iOS does not zoom on focus, and targets a finger can hit. */
+@media (pointer: coarse) {
+  select,
+  input:not([type='checkbox']),
+  textarea {
+    font-size: 16px;
+  }
+  button,
+  select {
+    min-height: 40px;
+  }
+  .controls select {
+    max-width: 31%;
+    padding-inline: 4px;
+    font-size: 16px;
+  }
+  dialog {
+    padding: 16px;
+    width: min(670px, 96vw);
+  }
+}

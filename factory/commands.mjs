@@ -1,6 +1,7 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
 import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
+import { providerOf, usageState, isLimit } from './settings.mjs'
 import {
   verify,
   profile,
@@ -111,6 +112,10 @@ export function createEngine({
   db,
   models = ['manual'],
   labels = {},
+  roles = {},
+  meter,
+  limits = {},
+  onLimit = 'tell',
   edit = false,
   allowNode = false,
   allowPython = false,
@@ -288,7 +293,7 @@ export function createEngine({
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
     ensure(operations.includes(a.op), 'Tuntematon tai estetty komento.')
     if (a.op === 'init')
-      return { protocol, operations, projects, models, labels, edit: !!db && edit, allowNode, allowPython, history: !!db }
+      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db }
     ensure(db || !a.id, 'Historia ei ole käytössä.')
     const p = projects.find((x) => x.id === a.project)
     ensure(p)
@@ -978,15 +983,30 @@ export function createEngine({
       ensure(models.includes(a.model) && !c.archived)
       // A drafting request carries what is in force, computed here and never taken from the caller.
       const work = workFor(p, c, ['req', 'auto'].includes(a.mode) ? { ...a, known: knownOf(p) } : { ...a, known: undefined })
+      // What this subscription has spent lately, and a model of another subscription that has room.
+      const spent = (model) => {
+        const provider = providerOf(model)
+        return meter && provider ? usageState(meter.read(), provider, limits[provider], Date.now()) : undefined
+      }
+      const use = work.mode === 'note' ? undefined : spent(work.model)
       if (a.op === 'preview')
         return {
           ...work,
+          usage: use && {
+            ...use,
+            other: use.state === 'ok' ? undefined : models.find((m) => providerOf(m) && providerOf(m) !== use.provider && spent(m).state === 'ok'),
+          },
           files: undefined,
           selected: work.files.map(({ name, start, end }) => ({ name, start, end })),
         }
       if (work.mode !== 'note')
         ensure(a.digest === work.digest, 'Lähde tai keskustelu muuttui. Esikatsele uudelleen.')
       const manual = work.model === 'manual'
+      // A full subscription starts nothing new unless the person says so for this one call.
+      ensure(
+        !use || use.state !== 'over' || a.over === true,
+        use && 'Tilauksen ' + use.provider + ' raja on täynnä' + (use.refused ? ' (palvelu kieltäytyi)' : '') + '. Vaihda mallia, odota tai lähetä silti.',
+      )
       if (!manual && work.mode !== 'note')
         room(c)
       if (manual && work.mode !== 'note')
@@ -1036,6 +1056,7 @@ export function createEngine({
               ? { text: a.answer }
               : await invoke(work.model, work.prompt, controller.signal)
             ensure(!controller.signal.aborted && text.trim(), 'Vastaus keskeytettiin tai jäi tyhjäksi.')
+            if (!manual) meter?.add({ at: Date.now(), provider: providerOf(work.model), in: usage?.input || 0, out: usage?.output || 0 })
             let proposal, problem
             if (work.mode === 'edit') {
               try {
@@ -1076,6 +1097,8 @@ export function createEngine({
               rejected: problem,
             }
           } catch (e) {
+            // The provider's refusal is remembered, so that the next call is not started blind.
+            if (!manual && !controller.signal.aborted && isLimit(e.message)) meter?.add({ at: Date.now(), provider: providerOf(work.model), limited: true })
             message = {
               role: 'error',
               model: work.model,

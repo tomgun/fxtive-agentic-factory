@@ -1,0 +1,94 @@
+// Pure: the settings file becomes the same start options a person could type, and the use of a
+// subscription is counted from Fxtive's own calls. Nothing here reads a file, a clock or a network.
+const fail = (msg) => {
+  throw Error('Asetustiedosto: ' + msg)
+}
+const only = (o, keys, where) => {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) fail(where + ' ei ole objekti')
+  for (const k of Object.keys(o)) if (!keys.includes(k)) fail('tuntematon kenttä ' + where + '.' + k)
+  return o
+}
+export const roleNames = ['chat', 'review', 'work']
+const modelIds = ['manual', 'fable', 'claude', 'opus', 'codex', 'vm-fable', 'vm-claude', 'vm-codex']
+// Which subscription a model spends. A model that is carried by hand spends none.
+export const providerOf = (model) => (model === 'manual' ? null : model.endsWith('codex') ? 'codex' : 'claude')
+// has(name) tells whether a provider's program is installed. Permissions to write, to run project
+// code and to start an agent are never inferred: each is on only when the file says so.
+export function readSettings(text, { home, has }) {
+  let o
+  try {
+    o = JSON.parse(text)
+  } catch {
+    fail('JSON ei kelpaa')
+  }
+  only(o, ['projects', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
+  const dirs = o.projects ?? []
+  if (!Array.isArray(dirs) || !dirs.length || dirs.length > 12 || !dirs.every((d) => typeof d === 'string' && d && !d.startsWith('--')))
+    fail('projects: anna 1–12 projektikansiota')
+  const flags = []
+  if (o.port !== undefined) {
+    if (!Number.isInteger(o.port) || o.port < 1024 || o.port > 65535) fail('port: 1024–65535')
+    flags.push('--port=' + o.port)
+  }
+  if (o.origin !== undefined) {
+    if (typeof o.origin !== 'string' || o.port === undefined) fail('origin vaatii myös portin')
+    flags.push('--origin=' + o.origin)
+  }
+  const allow = only(o.allow ?? {}, ['edit', 'nodeTests', 'pythonTests', 'vm'], 'allow')
+  for (const [key, flag] of [['edit', '--edit'], ['nodeTests', '--node-tests'], ['pythonTests', '--python-tests'], ['vm', '--vm']]) {
+    if (allow[key] !== undefined && typeof allow[key] !== 'boolean') fail('allow.' + key + ' on true tai false')
+    if (allow[key] === true) flags.push(flag)
+  }
+  // Without a word about models, the installed programs are offered. Every call is still confirmed.
+  const models = only(o.models ?? { claude: has('claude'), codex: has('codex') }, ['claude', 'codex'], 'models')
+  if (models.claude !== undefined && typeof models.claude !== 'boolean') fail('models.claude on true tai false')
+  if (models.claude) flags.push('--claude')
+  if (typeof models.codex === 'string') flags.push('--codex=' + models.codex)
+  else if (models.codex === true) flags.push('--codex')
+  else if (models.codex !== undefined && models.codex !== false) fail('models.codex on true, false tai MALLI[:TASO]')
+  const roles = only(o.roles ?? {}, roleNames, 'roles')
+  for (const [role, model] of Object.entries(roles)) if (!modelIds.includes(model)) fail('roles.' + role + ': tuntematon malli ' + model)
+  const limits = only(o.limits ?? {}, ['claude', 'codex'], 'limits')
+  for (const [name, l] of Object.entries(limits)) {
+    only(l, ['calls', 'tokens', 'hours'], 'limits.' + name)
+    for (const k of ['calls', 'tokens', 'hours'])
+      if (l[k] !== undefined && !(Number.isInteger(l[k]) && l[k] >= 1 && l[k] <= 1e9)) fail('limits.' + name + '.' + k + ' on positiivinen kokonaisluku')
+  }
+  const onLimit = o.onLimit ?? 'tell'
+  if (!['tell', 'switch'].includes(onLimit)) fail('onLimit on tell tai switch')
+  if (o.awake !== undefined && typeof o.awake !== 'boolean') fail('awake on true tai false')
+  return {
+    flags,
+    dirs: dirs.map((d) => (d === '~' || d.startsWith('~/') ? home + d.slice(1) : d)),
+    roles,
+    limits,
+    onLimit,
+    awake: o.awake !== false,
+  }
+}
+// What Fxtive itself has spent of one subscription inside the rolling window. The provider's real
+// limit is not readable from here, so the limit is the one the user wrote down, and a refusal by the
+// provider counts as full until the window has passed.
+export function usageState(entries, provider, limit, now) {
+  const hours = limit?.hours ?? 5,
+    from = now - hours * 3600000
+  const mine = entries.filter((e) => e.provider === provider && e.at > from && e.at <= now)
+  const done = mine.filter((e) => !e.limited)
+  const calls = done.length,
+    tokens = done.reduce((n, e) => n + (e.in || 0) + (e.out || 0), 0)
+  const hit = mine.findLast((e) => e.limited)
+  const share = Math.max(limit?.calls ? calls / limit.calls : 0, limit?.tokens ? tokens / limit.tokens : 0)
+  const state = hit || share >= 1 ? 'over' : share >= 0.8 ? 'near' : 'ok'
+  return {
+    provider,
+    calls,
+    tokens,
+    hours,
+    limit: limit ? { calls: limit.calls, tokens: limit.tokens } : null,
+    state,
+    refused: Boolean(hit),
+    resets: state === 'ok' ? null : (hit ? hit.at : mine[0].at) + hours * 3600000,
+  }
+}
+// A provider's own words for a spent allowance. Anything else is an ordinary failure.
+export const isLimit = (message) => /usage limit|rate limit|quota|limit reached|too many requests|käyttöraja/i.test(String(message))

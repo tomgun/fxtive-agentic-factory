@@ -45,7 +45,8 @@ const allowed = {
     './adapters.mjs',
   ],
   'workflow.mjs': ['./batch.mjs', './chat.mjs', './context.mjs', './verify.mjs', './project.mjs'],
-  'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs', './ledger.mjs', './trace.mjs'],
+  'settings.mjs': [],
+  'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs', './ledger.mjs', './trace.mjs', './settings.mjs'],
   'store.mjs': ['./project.mjs', 'node:sqlite', 'node:crypto'],
   'provider.mjs': ['node:child_process', 'node:fs', 'node:path', 'node:os', './project.mjs'],
   'server.mjs': [
@@ -61,6 +62,7 @@ const allowed = {
     './store.mjs',
     './provider.mjs',
     './ledger.mjs',
+    './settings.mjs',
   ],
   'terminal.mjs': [
     'node:fs',

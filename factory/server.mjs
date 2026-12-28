@@ -10,8 +10,19 @@ import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
 import { trustStore } from './ledger.mjs'
 import { invoke, command, auth, work, codexChoice } from './provider.mjs'
+import { readSettings } from './settings.mjs'
 process.umask(0o077)
-const flags = process.argv.slice(2)
+// One command: without a project on the command line the settings file says what to open and how.
+// With one, the command line decides and the file only adds roles, limits and the limit policy.
+const home = path.join(homedir(), '.fxtive')
+const typed = process.argv.slice(2)
+const file = path.join(home, 'config.json')
+const onPath = (name) =>
+  (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, name)))
+const settings = fs.existsSync(file) ? readSettings(fs.readFileSync(file, 'utf8'), { home: homedir(), has: onPath }) : undefined
+const bare = !typed.some((x) => !x.startsWith('--'))
+ensure(!bare || settings, 'Anna projektikansio tai luo ' + file)
+const flags = bare ? [...settings.flags, ...typed, ...settings.dirs] : typed
 const options = flags.filter((x) => x.startsWith('--'))
 ensure(
   options.every(
@@ -32,11 +43,11 @@ ensure(
 const allowNode = options.includes('--node-tests')
 const edit = options.includes('--edit'),
   models = ['manual']
-if (options.includes('--claude')) models.push('fable', 'claude')
+if (options.includes('--claude')) models.push('fable', 'opus', 'claude')
 const choice = codexChoice(options)
 if (options.some((x) => x === '--codex' || x.startsWith('--codex='))) models.push('codex')
 if (options.includes('--vm')) models.push('vm-fable', 'vm-claude', 'vm-codex')
-const dir = path.join(homedir(), '.fxtive')
+const dir = home
 fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
 const db = store(path.join(dir, 'factory.sqlite'))
 const root = fileURLToPath(new URL('.', import.meta.url))
@@ -80,6 +91,23 @@ function remoteKey() {
   return made
 }
 const key = remote ? remoteKey() : randomBytes(32).toString('hex')
+// Fxtive's own calls per subscription, kept for a week. Only times, provider and token counts.
+const usageFile = path.join(dir, 'usage.json')
+const meter = {
+  read() {
+    try {
+      const rows = JSON.parse(fs.readFileSync(usageFile, 'utf8'))
+      return Array.isArray(rows) ? rows : []
+    } catch {
+      return []
+    }
+  },
+  add(entry) {
+    const rows = [...meter.read().filter((e) => e.at > Date.now() - 7 * 86400000).slice(-4999), entry]
+    fs.writeFileSync(usageFile + '.tmp', JSON.stringify(rows), { mode: 0o600 })
+    fs.renameSync(usageFile + '.tmp', usageFile)
+  },
+}
 // The menu names what is asked for, so that nobody has to assume which model answers.
 const labels = { codex: 'Codex · ' + (choice ? choice.model + (choice.effort ? ' · ' + choice.effort : '') : 'oletusmalli') }
 const engine = createEngine({
@@ -91,6 +119,10 @@ const engine = createEngine({
   allowPython: options.includes('--python-tests'),
   invoke: (model, prompt, signal) => invoke(model, prompt, signal, choice),
   labels,
+  roles: settings?.roles,
+  limits: settings?.limits,
+  onLimit: settings?.onLimit,
+  meter,
   work: options.includes('--vm') ? work : undefined,
   trust: trustStore(path.join(dir, 'trust')),
   operator: userInfo().username,
@@ -175,6 +207,9 @@ server.listen(fixed, '127.0.0.1', () => {
       '\nPidä osoite omana tietonasi. Lopeta Ctrl-C.' +
       (remote ? '\nEtäosoite: ' + remote + '/#' + key : ''),
   )
+  // A sleeping machine answers nobody. The helper ends with this process.
+  if (bare && settings.awake && process.platform === 'darwin')
+    spawn('/usr/bin/caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {})
   if (options.includes('--open') && process.platform === 'darwin')
     spawn('/usr/bin/open', [url], { stdio: 'ignore' }).on('error', () => {})
 })

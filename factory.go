@@ -56,11 +56,14 @@ func uiLab(dir string) {
 }
 
 func serveFactory(args []string) {
-	if len(args) == 0 || args[0] == "--help" {
+	home, _ := os.UserHomeDir()
+	_, missing := os.Stat(filepath.Join(home, ".fxtive", "config.json"))
+	if (len(args) == 0 && missing != nil) || (len(args) > 0 && args[0] == "--help") {
 		fmt.Println(`Fxtive Agentic Factory · paikallinen työtila
+ fxtive serve   ilman valintoja lukee tiedoston ~/.fxtive/config.json (projektit, portti, mallit, roolit, rajat)
  fxtive serve [--claude] [--codex] [--vm] [--edit] [--node-tests] [--open] KANSIO [TOINEN ...]
  Oletuksena muistiinpanot, käsin siirrettävä keskustelu ja paikalliset tarkistukset.
- --claude   salli erikseen vahvistetut Claude Code -kutsut tällä koneella
+ --claude   salli erikseen vahvistetut Claude Code -kutsut tällä koneella (Fable, Opus, oletusmalli)
  --codex    salli vahvistettu Codex CLI -kutsu ChatGPT-kirjautumisella
  --codex=MALLI[:TASO]  sama nimetyllä mallilla ja päättelytasolla, esimerkiksi --codex=gpt-6.3-astra:high
  --vm       tarjoa aiemmin määritetty Isolagent (Fable, Claude, Codex)

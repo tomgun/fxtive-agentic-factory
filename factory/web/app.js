@@ -43,7 +43,8 @@ const names = {
   manual: 'Käsin',
   fable: 'Fable',
   codex: 'Codex',
-  claude: 'Claude',
+  claude: 'Claude · oletusmalli',
+  opus: 'Opus',
   local: 'Paikallinen',
   'vm-fable': 'Fable · VM',
   'vm-claude': 'Claude · VM',
@@ -708,6 +709,9 @@ document.querySelectorAll('[data-start]').forEach(
   (b) =>
     (b.onclick = () => {
       $('text').value = b.dataset.start
+      // Planning and review go to the model named for them. The menu shows it and can change it.
+      const role = conf.roles?.[b.dataset.role]
+      if (role && conf.models.includes(role)) $('model').value = role
       $('text').focus()
     }),
 )
@@ -869,6 +873,7 @@ async function submit(repair = null) {
     }
     const manual = args.model === 'manual'
     const info = el('p'),
+      limit = el('div'),
       picked = el('div'),
       included = el('p'),
       payload = el('pre'),
@@ -883,6 +888,7 @@ async function submit(repair = null) {
     dialog(
       manual ? 'Siirrä keskustelu käsin' : 'Lähetä · ' + names[args.model],
       info,
+      limit,
       picked,
       included,
       repair == null
@@ -893,7 +899,7 @@ async function submit(repair = null) {
           ),
       details,
     )
-    const who = ['fable', 'claude'].includes(args.model) ? el('p', 'Tarkistetaan tiliä…') : null
+    const who = ['fable', 'claude', 'opus'].includes(args.model) ? el('p', 'Tarkistetaan tiliä…') : null
     const reply = el('textarea')
     reply.rows = 5
     reply.placeholder = 'Liitä mallin vastaus tähän'
@@ -977,6 +983,37 @@ async function submit(repair = null) {
         ' tavua · arviolta ' +
         x.estimate +
         ' syötetokenia (karkea arvio)'
+      // What Fxtive itself has spent of this subscription. The provider's real limit is not visible.
+      limit.replaceChildren()
+      const u = x.usage
+      if (u) {
+        const until = u.resets ? ' Vapautuu noin ' + new Date(u.resets).toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' }) + '.' : ''
+        limit.append(
+          el(
+            'p',
+            'Tilaus ' + u.provider + ': ' + u.calls + (u.limit?.calls ? ' / ' + u.limit.calls : '') + ' kutsua ja ' + u.tokens + (u.limit?.tokens ? ' / ' + u.limit.tokens : '') + ' tokenia viimeisen ' + u.hours + ' h aikana.' +
+              (u.state === 'over' ? (u.refused ? ' Palvelu kieltäytyi viimeksi: raja on täynnä.' : ' Asettamasi raja on täynnä.') + until : u.state === 'near' ? ' Raja on lähellä.' + until : ''),
+            u.state === 'ok' ? '' : 'warning',
+          ),
+        )
+        args.over = undefined
+        if (u.state !== 'ok' && u.other) {
+          const move = () => {
+            close()
+            $('model').value = u.other
+            toast('Tilauksen ' + u.provider + ' raja on ' + (u.state === 'over' ? 'täynnä' : 'lähellä') + '. Malliksi vaihdettiin ' + names[u.other] + '.')
+            // The send in progress ends first, then the same message is previewed for the other model.
+            setTimeout(() => submit(), 0)
+          }
+          // The setting decides whether the other subscription is taken at once. Sending is still confirmed.
+          if (conf.onLimit === 'switch' && u.state === 'over') return move()
+          limit.append(btn('Vaihda malliin ' + names[u.other], move))
+        }
+        if (u.state === 'over') {
+          args.over = true
+          ok.textContent = 'Lähetä silti'
+        }
+      }
       if (who) who.textContent = 'Tili: ' + (await api('auth')).account
       ok.disabled = false
     }
@@ -1408,6 +1445,8 @@ async function init() {
   if (conf.models.includes('fable')) $('model').value = 'fable'
   else if (conf.models.includes('codex')) $('model').value = 'codex'
   else if (conf.models.includes('vm-fable')) $('model').value = 'vm-fable'
+  // The model named for conversation and requirements is the default; the menu shows it.
+  if (conf.models.includes(conf.roles?.chat)) $('model').value = conf.roles.chat
   await projectChange()
 }
 init()

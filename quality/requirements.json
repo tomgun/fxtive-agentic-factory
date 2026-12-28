@@ -2341,6 +2341,88 @@
           "test": "factory/tests/terminal.mjs#a named Codex model and effort reach the call, and nothing is chosen for the user otherwise"
         }
       ]
+    },
+    {
+      "id": "FX-MODEL-05",
+      "must": "Yksi käynnistyskomento lukee asetustiedoston: projektit, portin, etäosoitteen, mallit, roolien mallit, tilauskohtaiset rajat ja rajakäytännön. Asennetut palveluohjelmat tarjotaan ilman eri mainintaa, mutta kirjoitus, projektikoodin ajo ja agenttiajo ovat päällä vain, kun tiedosto sallii ne. Tuntematon kenttä tai arvo hylätään nimettynä. Fxtive laskee omat kutsunsa ja tokeninsa tilauksittain liukuvassa ikkunassa: neljä viidesosaa käyttäjän kirjaamasta rajasta on lähellä, koko raja tai palvelun oma kieltäytyminen on täynnä ikkunan loppuun. Täysi tilaus ei aloita uutta kutsua ilman käyttäjän nimenomaista valintaa tälle kutsulle, ja esikatselu nimeää toisen tilauksen mallin, jolla on tilaa. Käsin siirrettävä malli ei kuluta mitään.",
+      "files": [
+        "factory/settings.mjs",
+        "factory/commands.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js",
+        "factory/provider.mjs"
+      ],
+      "tests": [
+        "factory/tests/settings.mjs#the settings file becomes start options, and permissions are never inferred",
+        "factory/tests/settings.mjs#use of a subscription is counted in a rolling window, and a refusal counts as full until it passes",
+        "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named",
+        "factory/tests/adapters.mjs#one command: the settings file names the projects, the port, the roles and what is allowed"
+      ],
+      "mutations": [
+        {
+          "id": "M-INFERALLOW",
+          "file": "factory/settings.mjs",
+          "before": "if (allow[key] === true) flags.push(flag)",
+          "after": "if (allow[key] !== false) flags.push(flag)",
+          "test": "factory/tests/settings.mjs#the settings file becomes start options, and permissions are never inferred"
+        },
+        {
+          "id": "M-ANYFIELD",
+          "file": "factory/settings.mjs",
+          "before": "for (const k of Object.keys(o)) if (!keys.includes(k)) fail('tuntematon kenttä ' + where + '.' + k)",
+          "after": "",
+          "test": "factory/tests/settings.mjs#the settings file becomes start options, and permissions are never inferred"
+        },
+        {
+          "id": "M-NOWINDOW",
+          "file": "factory/settings.mjs",
+          "before": "e.provider === provider && e.at > from && e.at <= now",
+          "after": "e.provider === provider",
+          "test": "factory/tests/settings.mjs#use of a subscription is counted in a rolling window, and a refusal counts as full until it passes"
+        },
+        {
+          "id": "M-NEARLATE",
+          "file": "factory/settings.mjs",
+          "before": "share >= 0.8 ? 'near'",
+          "after": "share >= 0.95 ? 'near'",
+          "test": "factory/tests/settings.mjs#use of a subscription is counted in a rolling window, and a refusal counts as full until it passes"
+        },
+        {
+          "id": "M-REFUSALFORGOT",
+          "file": "factory/settings.mjs",
+          "before": "const state = hit || share >= 1 ? 'over'",
+          "after": "const state = share >= 1 ? 'over'",
+          "test": "factory/tests/settings.mjs#use of a subscription is counted in a rolling window, and a refusal counts as full until it passes"
+        },
+        {
+          "id": "M-OVERSENDS",
+          "file": "factory/commands.mjs",
+          "before": "!use || use.state !== 'over' || a.over === true,",
+          "after": "true,",
+          "test": "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named"
+        },
+        {
+          "id": "M-NOMETER",
+          "file": "factory/commands.mjs",
+          "before": "if (!manual) meter?.add({ at: Date.now(), provider: providerOf(work.model), in: usage?.input || 0, out: usage?.output || 0 })",
+          "after": "",
+          "test": "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named"
+        },
+        {
+          "id": "M-ANYERRORLIMIT",
+          "file": "factory/commands.mjs",
+          "before": "!controller.signal.aborted && isLimit(e.message)",
+          "after": "!controller.signal.aborted",
+          "test": "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named"
+        },
+        {
+          "id": "M-NOSETTINGS",
+          "file": "factory/server.mjs",
+          "before": "const flags = bare ? [...settings.flags, ...typed, ...settings.dirs] : typed",
+          "after": "const flags = bare ? [...typed, ...settings.dirs] : typed",
+          "test": "factory/tests/adapters.mjs#one command: the settings file names the projects, the port, the roles and what is allowed"
+        }
+      ]
     }
   ]
 }

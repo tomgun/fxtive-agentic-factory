@@ -193,7 +193,7 @@ export async function invoke(model, prompt, signal, choice) {
           900000,
         ),
       }
-    ensure(['fable', 'claude'].includes(model))
+    ensure(['fable', 'claude', 'opus'].includes(model))
     await auth(dir, signal)
     const args = [
       '-p',
@@ -208,7 +208,8 @@ export async function invoke(model, prompt, signal, choice) {
       '--output-format',
       'json',
     ]
-    if (model === 'fable') args.push('--model', 'fable')
+    // 'claude' names no model: Claude Code's own default answers, and the reply says which it was.
+    if (model !== 'claude') args.push('--model', model)
     const raw = await command('claude', args, prompt, dir, signal, 660000, 500000)
     const r = JSON.parse(raw)
     ensure(

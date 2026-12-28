@@ -418,3 +418,43 @@ test(
     }
   },
 )
+test('one command: the settings file names the projects, the port, the roles and what is allowed', { timeout: 20000 }, async (t) => {
+  const home = fixture(t),
+    dir = path.join(home, 'project')
+  fs.mkdirSync(dir)
+  fs.mkdirSync(path.join(home, '.fxtive'))
+  fs.writeFileSync(path.join(dir, 'a.ts'), 'export const a = 1')
+  const env = { HOME: home, PATH: path.dirname(process.execPath) }
+  const entry = fileURLToPath(new URL('../server.mjs', import.meta.url))
+  const config = path.join(home, '.fxtive', 'config.json')
+  const start = (...args) => spawnSync(process.execPath, [entry, ...args], { env, encoding: 'utf8', timeout: 5000 })
+  // Nothing to open and nothing written down: it says where the file goes.
+  let r = start()
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /Anna projektikansio tai luo .*config\.json/)
+  fs.writeFileSync(config, JSON.stringify({ projects: [dir], allow: { write: true } }))
+  r = start()
+  assert.match(r.stderr, /Asetustiedosto: tuntematon kenttä allow\.write/)
+  const probe = net.createServer().listen(0, '127.0.0.1')
+  await once(probe, 'listening')
+  const port = probe.address().port
+  probe.close()
+  await once(probe, 'close')
+  fs.writeFileSync(config, JSON.stringify({ projects: [dir], port, roles: { chat: 'manual', review: 'codex' }, onLimit: 'switch', awake: false }))
+  const server = spawn(process.execPath, [entry], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = new URL(String((await once(server.stdout, 'data'))[0]).split('\n')[1])
+    assert.equal(url.origin, 'http://127.0.0.1:' + port)
+    const res = await fetch(url.origin + '/api', {
+      method: 'POST',
+      headers: { Origin: url.origin, 'Content-Type': 'application/json', 'X-Fxtive': url.hash.slice(1) },
+      body: JSON.stringify({ v: 1, op: 'init' }),
+    })
+    const init = await res.json()
+    // No provider program on the path and no permission in the file: by hand only, read only.
+    assert.deepEqual([init.projects.length, init.models, init.edit, init.allowNode, init.roles, init.onLimit], [1, ['manual'], false, false, { chat: 'manual', review: 'codex' }, 'switch'])
+  } finally {
+    server.kill()
+    await once(server, 'exit')
+  }
+})

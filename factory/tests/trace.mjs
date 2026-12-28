@@ -1991,3 +1991,49 @@ test('one field for everything: a reply is an answer or a proposal by its block,
   assert.deepEqual([...fs.readdirSync(p.root)].sort().map((n) => [n, fs.statSync(path.join(p.root, n)).isFile() ? text(n) : '']), before)
   assert.equal(trust.load(p).approvals.length, 0)
 })
+
+test('a full subscription starts nothing new unless the person says so, and another one with room is named', async (t) => {
+  const log = []
+  const meter = { read: () => log, add: (e) => log.push(e) }
+  let fail
+  const invoke = async (model) => {
+    if (fail) throw Error(fail)
+    return { text: 'vastaus ' + model, usage: { input: 900, output: 100 } }
+  }
+  const { run } = setup(t, { ...both, options: { models: ['manual', 'fable', 'codex'], invoke, waitForReply: true, meter, limits: { claude: { calls: 2 } }, roles: { chat: 'fable', review: 'codex' }, onLimit: 'switch' } })
+  assert.deepEqual((({ roles, onLimit }) => [roles, onLimit])(await run('init')), [{ chat: 'fable', review: 'codex' }, 'switch'])
+  let chat = await run('new')
+  chat = await run('quota', { id: chat.id, rev: chat.rev, amount: 12 })
+  const look = (model, mode = 'talk') => run('preview', { id: chat.id, rev: chat.rev, model, mode, files: [], text: 'Kysymys' })
+  const send = async (model, extra = {}) => {
+    const args = { id: chat.id, rev: chat.rev, model, mode: 'talk', files: [], text: 'Kysymys', ...extra }
+    chat = await run('send', { ...args, digest: (await run('preview', args)).digest })
+    return chat.body.at(-1)
+  }
+  assert.deepEqual((({ calls, state, other }) => [calls, state, other])((await look('fable')).usage), [0, 'ok', undefined])
+  await send('fable')
+  assert.deepEqual([log.length, log[0]?.provider, log[0]?.in, log[0]?.out], [1, 'claude', 900, 100])
+  await send('fable')
+  // Two of two: full. The preview says so and names the model whose subscription has room.
+  const full = (await look('fable')).usage
+  assert.deepEqual([full.calls, full.state, full.refused, full.other], [2, 'over', false, 'codex'])
+  await assert.rejects(send('fable'), /Tilauksen claude raja on täynnä/)
+  assert.equal(log.length, 2)
+  // The other subscription is counted on its own, and a model carried by hand spends nothing.
+  assert.equal((await send('codex')).text, 'vastaus codex')
+  assert.deepEqual([log.length, log[2].provider, (await look('codex')).usage.state, (await look('manual')).usage], [3, 'codex', 'ok', undefined])
+  // For this one call the person may go on anyway.
+  assert.equal((await send('fable', { over: true })).text, 'vastaus fable')
+  // The provider's own refusal is remembered: the next call is not started blind, and nothing is left to offer.
+  fail = 'Codex usage limit reached'
+  assert.equal((await send('codex')).role, 'error')
+  assert.deepEqual(log.at(-1).limited, true)
+  const refused = (await look('codex')).usage
+  assert.deepEqual([refused.state, refused.refused, refused.other], ['over', true, undefined])
+  await assert.rejects(send('codex'), /palvelu kieltäytyi/)
+  // An ordinary failure is not a limit.
+  fail = 'Claude ei palauttanut valmista vastausta.'
+  const before = log.length
+  assert.equal((await send('fable', { over: true })).role, 'error')
+  assert.equal(log.length, before)
+})

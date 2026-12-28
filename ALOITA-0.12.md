@@ -113,6 +113,25 @@ Kun haluat suorat malliyhteydet, valitse vain tarvitsemasi valinnat.
 ./fxtive serve --open --claude --codex --edit harjoitus
 ```
 
+### Yksi käynnistyskomento ja asetustiedosto
+
+`fxtive serve` ilman valintoja lukee tiedoston `~/.fxtive/config.json` ja pitää Macin hereillä. Esimerkki:
+
+```json
+{
+  "projects": ["~/code/retkipeli"],
+  "port": 4173,
+  "origin": "https://KONE.VERKKO.ts.net",
+  "allow": { "edit": true, "nodeTests": true },
+  "models": { "claude": true, "codex": "gpt-6.3-astra:high" },
+  "roles": { "chat": "fable", "review": "codex", "work": "vm-fable" },
+  "limits": { "claude": { "calls": 40, "hours": 5 }, "codex": { "calls": 30 } },
+  "onLimit": "tell"
+}
+```
+
+Ilman kenttää `models` tarjotaan asennetut ohjelmat (`claude`, `codex`). Kirjoitus, testien ajo ja agentti ovat päällä vain kentässä `allow`. `roles.chat` on oletusmalli, `roles.review` valitaan painikkeista Suunnittele ja Katselmoi. `limits` on oma arviosi tilauksen rajasta: Fxtive ei näe palvelun todellista kiintiötä, vaan laskee omat kutsunsa. Kun raja on täynnä, uutta kutsua ei aloiteta ilman valintaa Lähetä silti. `onLimit: "switch"` vaihtaa valikon suoraan toisen tilauksen malliin, mutta lähetys vahvistetaan aina.
+
 ### Selainkäyttö kännykältä yksityisen verkon yli
 
 Palvelin kuuntelee aina vain osoitetta 127.0.0.1. Kännykältä sen tavoittaa, kun samalla koneella oleva yksityisen verkon välitys (esimerkiksi Tailscale) ohjaa siihen ja osoite nimetään käynnistyksessä:

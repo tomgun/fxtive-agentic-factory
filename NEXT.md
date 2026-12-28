@@ -89,6 +89,8 @@ Commitit 3a999f0, 86e36e3 ja dokumentit 409ec1b, pushattu 28.12.2026. Perustelut
 
 - **FX-MODEL-04** (28.12.2026): `--codex=MALLI[:TASO]` välittää Codexille mallin ja päättelytason; ilman valintaa käytössä on Codexin oma oletus ja vastaus sanoo sen. Operaattorin koneella Codex CLI 0.180.0 on asennettu ja kirjautunut, ja sen mallilistassa on `gpt-6.3-astra` (oletustaso low). Oikeaa Codex-kutsua ei ole tehty. Operaattorin toive: paras malli suunnitteluun, designiin ja katselmointiin, kevyempi triviaaliin; yksi käynnistyskomento ja asetustiedosto (ei toteutettu).
 
+- **FX-MODEL-05** (28.12.2026): `fxtive serve` ilman valintoja lukee `~/.fxtive/config.json`; roolit `chat` ja `review` valitsevat selaimen oletusmallin, Opus on valittavissa (`--claude`), tilauskohtainen käyttö lasketaan tiedostoon `~/.fxtive/usage.json` ja täysi tilaus pysäyttää uuden kutsun (D19 tarkennus). Kokeilematta oikeilla palveluilla: rajan tunnistus palvelun virheviestistä on arvaus sanoista (usage limit, rate limit, quota). Rooli `work` on asetuksessa mutta pääte käyttää yhä mallia vm-fable. Gemini: operaattori toivoo sovitinta, CLI ei ole asennettu.
+
 Viimeisin ajo 24.12.2026 (ennen vaatimustenhallintaa): `./dev quick` (57 Node-testiä), `python3 -m unittest discover -s checks` (45 ok), `./dev full` selaimella ja `python3 checks/integration.py` (läpi). `./dev full` ei välitä `--docker`-lippua, joten Docker-vaihe ajetaan erikseen.
 
 Kokeiltu oikealla ohjelmalla pelin kopioilla ilman mallikutsuja: RETKI-2:n muutos ja uusi RETKI-3 omalla testitiedostollaan oikeassa järjestyksessä, väärä tai puuttuva vaatimuksen nimi hylättiin, kansiot päätyivät identtisiksi.

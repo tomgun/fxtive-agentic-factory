@@ -102,9 +102,9 @@ test('an empty project asks what to build, a quiet one says so, and trouble is n
   assert.match(red.next.action.text, /Mikä on rikki/)
   assert.equal(home({ ...live, last: { ok: false, current: false } }).next.action.text, undefined)
   // A subscription is mentioned only when it is near its limit or full, with the provider's own figure.
-  const use = (state, used) => ({ provider: 'claude', state, reported: used === undefined ? null : { five: { used } } })
-  assert.doesNotMatch(home({ ...live, usage: [use('ok', 10)] }).facts.join(' '), /Tilaus/)
-  assert.match(home({ ...live, usage: [use('near', 91.4)] }).facts.join(' '), /Tilaus claude on lähellä rajaa \(5 h: 91 % käytetty\)\./)
+  const use = (state, used) => ({ provider: 'claude', state, reported: used === undefined ? null : { at: 1, five: used, week: null } })
+  assert.doesNotMatch(home({ ...live, usage: [use('ok', 0.1)] }).facts.join(' '), /Tilaus/)
+  assert.match(home({ ...live, usage: [use('near', 0.914)] }).facts.join(' '), /Tilaus claude on lähellä rajaa \(5 h: 91 % käytetty\)\./)
   assert.match(home({ ...live, usage: [use('over')] }).facts.join(' '), /Tilaus claude on täynnä\./)
   assert.match(home({ ...live, findings: [{ level: 'block', code: 'TEST-FAILED', message: 'Testi T100 epäonnistui.' }] }).facts.join(' '), /Este: Testi T100 epäonnistui\./)
   assert.equal(about('# Otsikko\n\n| a | b |\n\n```sh\nnpm i\n```\n'), '')

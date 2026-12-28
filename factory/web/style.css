@@ -952,3 +952,20 @@ body:not(.advanced) #mode {
     padding: 14px;
   }
 }
+
+label.check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--muted);
+  font-size: 13px;
+}
+label.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+#worktask {
+  width: 100%;
+}

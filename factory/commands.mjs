@@ -124,6 +124,12 @@ export function createEngine({
   invoke,
   authenticate,
   waitForReply = false,
+  // Waits until a time or until the work is stopped. A stop ends the wait without an error.
+  sleep = (ms, signal) =>
+    new Promise((done) => {
+      const timer = setTimeout(done, ms)
+      signal.addEventListener('abort', () => (clearTimeout(timer), done()), { once: true })
+    }),
   audit,
   work,
   trust,
@@ -155,6 +161,7 @@ export function createEngine({
     return last && { ok: last.ok, at: last.at, current: last.digest === snapshot(p).digest }
   }
   const used = (c) => c.body.filter((m) => m.charged).length
+  const clock = (at) => new Date(at).toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' })
   const room = (c) => ensure(used(c) < c.quota, 'Kutsuraja täynnä. Avaa Rajat ja päätä jatkosta.')
   const publicChat = (c) => ({
     ...c,
@@ -833,7 +840,16 @@ export function createEngine({
       return audit(p, a.level)
     }
     const c = upgrade(p, db.get(p, a.id))
-    if (a.op === 'get') return publicChat(c)
+    if (a.op === 'get') {
+      // Agent work that no process holds any more, well past its limit: said once, never run again.
+      const last = c.body.at(-1)
+      const due = last?.work ? last.at + (last.work.minutes + 5) * 60000 : last?.waiting ? last.waiting + 10 * 60000 : 0
+      if (due && !running.has(c.id) && Date.now() > due) {
+        c.body.push({ role: 'error', model: 'manual', text: 'Agenttityö keskeytyi, koska Fxtive sammui tai käynnistyi uudelleen kesken työn. Työtä ei jatketa eikä uusita. Työkopiossa voi olla keskeneräisiä muutoksia.', at: Date.now() })
+        db.save(c)
+      }
+      return publicChat(c)
+    }
     if (a.op === 'stop') {
       running.get(c.id)?.abort()
       return { ok: true }
@@ -924,59 +940,106 @@ export function createEngine({
         Array.isArray(changes) && changes.length <= 8 && changes.every((id) => /^[A-Z][A-Z0-9]*-\d+$/.test(id)),
         'Tarkista vaatimusten tunnisteet.',
       )
+      ensure([undefined, true, false].includes(a.background) && [undefined, true, false].includes(a.resume) && [undefined, true, false].includes(a.over), 'Tuntematon valinta.')
+      // A full subscription starts no agent work unless the person says so for this one start.
+      const allowance = () => (meter ? usageState(meter.read(), 'claude', limits.claude, Date.now()) : undefined)
+      ensure(allowance()?.state !== 'over' || a.over === true, 'Tilauksen claude raja on täynnä. Agenttityötä ei aloiteta ilman nimenomaista valintaasi.')
       room(c)
-      const made = workCopy(p, a.dir)
+      // Without a named folder the copy goes beside the project.
+      const made = workCopy(p, a.dir ?? p.root.replace(/[\\/]+$/, '') + '-tyo-' + Date.now().toString(36))
       const frame = changes.length ? brief({ refs: changes, ...(({ t, candidate, decision }) => ({ decision, register: candidate.register, baseline: t.baseline }))(judge(p)) }) : null
-      c.body.push({ role: 'user', text: a.text, model: a.model, at: Date.now(), files: [], charged: true })
+      c.body.push({ role: 'user', text: a.text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true } })
       db.save(c)
       const controller = new AbortController()
       running.set(c.id, controller)
-      try {
-        const result = await work(
-          a.model.slice(3),
-          taskFor(a.text, changes, frame?.text),
-          made.dir,
-          { turns, minutes },
-          controller.signal,
-        )
-        const how = result.ok
-          ? ''
-          : result.stopped === 'time'
-            ? '\n\nAikaraja täyttyi. Työkopiossa voi olla keskeneräisiä muutoksia.'
-            : '\n\nTyö päättyi kesken (vuororaja tai virhe). Työkopiossa voi olla keskeneräisiä muutoksia.'
-        c.body.push({
-          role: 'assistant',
-          model: a.model,
-          text: (String(result.summary || '').trim() || 'Tekijä ei palauttanut yhteenvetoa.') + how,
-          at: Date.now(),
-        })
+      // Everything the work leaves is added to the latest stored conversation, so a decision made
+      // meanwhile in another window is kept.
+      const add = (...rows) => db.amend(p, c.id, (now) => now.body.push(...rows.map((m) => ({ at: Date.now(), ...m }))))
+      // The permission is read once, at the start. Nothing later can turn it on.
+      const resume = a.resume === true
+      const attempt = async (text) => {
+        let end
         try {
-          // A named requirement the worker never created opens nothing.
-          const known = profile(project(made.dir)).requirements
-          bring(
-            p,
-            c,
-            made.dir,
-            changes.filter((id) => Object.hasOwn(known, id)),
-          )
+          const result = await work(a.model.slice(3), taskFor(text, changes, frame?.text), made.dir, { turns, minutes }, controller.signal)
+          end = { result, limited: !result.ok && isLimit(result.summary) }
         } catch (e) {
-          c.body.push({
-            role: 'assistant',
-            model: 'työkopio',
-            text: 'Tuonti ei onnistunut: ' + e.message + ' Työkopio on kansiossa ' + made.dir,
-            at: Date.now(),
-          })
+          end = { error: e, limited: isLimit(e.message) && !controller.signal.aborted }
         }
-      } catch (e) {
-        c.body.push({
-          role: 'error',
-          model: a.model,
-          text: 'Agenttityö epäonnistui: ' + e.message + ' Työtä ei uusita automaattisesti.',
-          at: Date.now(),
-        })
-      } finally {
-        running.delete(c.id)
+        try {
+          meter?.add(end.limited ? { at: Date.now(), provider: 'claude', limited: true } : { at: Date.now(), provider: 'claude', in: 0, out: 0 })
+        } catch {}
+        return end
       }
+      const job = async () => {
+        try {
+          let end = await attempt(a.text)
+          // One continuation after the five-hour window resets, and only with the permission given
+          // at the start. Every condition is checked again when the wait ends.
+          if (end.limited && resume && !controller.signal.aborted) {
+            // The reset time and the week's share come from the provider's own latest report. Without
+            // them nothing is waited for: a guess would be a hidden retry.
+            const told = () => meter?.read().findLast((e) => e.provider === 'claude' && e.reported)?.reported
+            const week = () => (told()?.week?.resets > Date.now() ? told().week.used : 1)
+            const at = told()?.five?.resets > Date.now() ? told().five.resets : 0,
+              wait = at + 120000 - Date.now()
+            // The words of a failed run are not proof of a spent window: the provider's report must
+            // have shown the five-hour window nearly or fully used.
+            const spent = (told()?.five?.used ?? 0) >= 0.8
+            if (!at || !spent || week() >= 0.9 || wait > 5.5 * 3600000)
+              add({ role: 'note', model: 'manual', text: 'Tilauksen raja täyttyi. Työtä ei jatketa itsestään: palvelun oma ilmoitus ei näytä viiden tunnin rajan täyttyneen, nollausaikaa ei ole tai viikon käyttöaste on vähintään 90 %.' })
+            else {
+              add({ role: 'note', model: 'manual', text: 'Tilauksen viiden tunnin raja täyttyi. Antamallasi luvalla työ jatkuu kerran samassa työkopiossa samoin rajoin noin kello ' + clock(at + 120000) + '. Pysäytä peruu jatkon.', waiting: at + 120000 })
+              await sleep(wait, controller.signal)
+              const chat = db.get(p, c.id)
+              if (controller.signal.aborted) end = { error: Error('pysäytetty') }
+              else if (told()?.five?.used >= 1 && told().five.resets > Date.now()) add({ role: 'note', model: 'manual', text: 'Jatko peruttu: palvelun uusin ilmoitus näyttää viiden tunnin rajan yhä täyttyneen.' })
+              else if (week() >= 0.9) add({ role: 'note', model: 'manual', text: 'Jatko peruttu: viikon käyttöaste on noussut vähintään 90 %:iin.' })
+              else if (used(chat) >= chat.quota) add({ role: 'note', model: 'manual', text: 'Jatko peruttu: keskustelun kutsuraja on täynnä.' })
+              else {
+                add({ role: 'user', model: a.model, text: 'Jatka keskeneräistä tehtävää (lupa annettu aloituksessa, raja nollautui).', files: [], charged: true, resumed: true, work: { dir: made.dir, turns, minutes, resume: false } })
+                end = await attempt('Continue the unfinished task. The copy already holds your earlier changes: inspect them first and do not repeat finished work. Original task:\n' + a.text)
+              }
+            }
+          }
+          if (controller.signal.aborted) return add({ role: 'error', model: a.model, text: 'Agenttityö pysäytettiin. Mitään ei tuotu. Työkopio on kansiossa ' + made.dir })
+          if (end.error) return add({ role: 'error', model: a.model, text: 'Agenttityö epäonnistui: ' + end.error.message + ' Työtä ei uusita automaattisesti. Työkopio on kansiossa ' + made.dir })
+          const result = end.result
+          const how = result.ok
+            ? ''
+            : result.stopped === 'time'
+              ? '\n\nAikaraja täyttyi. Työkopiossa voi olla keskeneräisiä muutoksia.'
+              : '\n\nTyö päättyi kesken (vuororaja tai virhe). Työkopiossa voi olla keskeneräisiä muutoksia.'
+          db.amend(p, c.id, (now) => {
+            now.body.push({ role: 'assistant', model: a.model, text: (String(result.summary || '').trim() || 'Tekijä ei palauttanut yhteenvetoa.') + how, at: Date.now() })
+            try {
+              // A named requirement the worker never created opens nothing.
+              const known = profile(project(made.dir)).requirements
+              bring(
+                p,
+                now,
+                made.dir,
+                changes.filter((id) => Object.hasOwn(known, id)),
+              )
+            } catch (e) {
+              now.body.push({ role: 'assistant', model: 'työkopio', text: 'Tuonti ei onnistunut: ' + e.message + ' Työkopio on kansiossa ' + made.dir, at: Date.now() })
+            }
+          })
+        } finally {
+          running.delete(c.id)
+        }
+      }
+      // In the background the request returns at once and the conversation shows the work as running.
+      if (a.background === true && !waitForReply) {
+        pending.set(
+          c.id,
+          job()
+            .catch(() => console.error('Agenttityön tallennus epäonnistui.'))
+            .finally(() => pending.delete(c.id)),
+        )
+        return publicChat(c)
+      }
+      await job()
+      return publicChat(upgrade(p, db.get(p, c.id)))
     } else if (a.op === 'apply' || a.op === 'undo') {
       const m = c.body[a.index],
         d = m?.batch,

@@ -72,8 +72,9 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   if (blocked) facts.push('Este: ' + cut(blocked.message || blocked.code, 140))
   for (const u of usage) {
     if (u.state !== 'near' && u.state !== 'over') continue
-    const pct = u.reported?.five?.used
-    facts.push('Tilaus ' + u.provider + (u.state === 'over' ? ' on täynnä' : ' on lähellä rajaa') + (Number.isFinite(pct) ? ' (5 h: ' + Math.round(pct) + ' % käytetty)' : '') + '.')
+    // The provider's own figure for its five-hour window, as a share of one.
+    const pct = u.reported?.five
+    facts.push('Tilaus ' + u.provider + (u.state === 'over' ? ' on täynnä' : ' on lähellä rajaa') + (Number.isFinite(pct) ? ' (5 h: ' + Math.round(pct * 100) + ' % käytetty)' : '') + '.')
   }
   // Exactly one thing to do next. What waits for the person comes before anything new.
   const first = waiting[0]

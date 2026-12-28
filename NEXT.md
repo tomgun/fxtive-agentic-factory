@@ -130,6 +130,17 @@ Syy: operaattorin ensimmäinen päätekokeilu ("mistä tiedän mitä ollaan rake
 - Operaattorin linjaus D20 (yleiskäyttöinen työkalu, projektista erillinen, Isolagent suositus) kirjattu; puuttuva työ on ROADMAP A4. Mitään D20:n kohtaa ei ole vielä toteutettu.
 - Tekemättä: "mitä muuttui viimeksi" aloitusnäkymään, päätteen vastaava tiedostonäkymä.
 
+## Valmistunut 28.12.2026 · käyttöönoton tarkistus ja agenttityö taustalla (Fable, macOS arm64)
+
+Operaattorin lupa: jatka suunniteltuja töitä itsenäisesti ja käytä Codexia suunnittelun ja katselmoinnin tukena. Codexilta (`gpt-6.3-astra`, high) pyydettiin suunnitelma-arvio ja koodikatselmointi, yksi kutsu kumpaankin.
+
+- **`fxtive doctor` (FX-SETUP-01, D20, ROADMAP A4 kohta 1):** asennukset ryhmittäin, Claude Coden ja Codexin kirjautuminen, asetustiedosto ja mitä puuttuva asia estää. Ajaa vain `claude auth status` ja `codex login status`.
+- **Agenttityö taustalla (FX-WORK-02, ROADMAP E5):** `delegate` ottaa valinnan `background: true`, palaa heti ja lisää tuloksen keskustelun uusimpaan tilaan (`db.amend`). Pysäytys ei tuo mitään. Sammuneen palvelimen jälkeen työ todetaan kerran keskeytyneeksi, kun aikaraja + 5 min on ohi. Täysi tilaus ei aloita työtä ilman valintaa `over`. Kansio on valinnainen: oletus `PROJEKTI-tyo-…` projektin vieressä. Pääte odottaa työn loppuun kuten ennen.
+- **Yksi jatko rajan nollauduttua (FX-WORK-02):** operaattorin pyytämä, tarkoituksellinen poikkeus sääntöön "ei automaattisia uusintoja". Vain aloituksessa annetulla luvalla (`resume: true`), vain jos palvelun viimeisin oma ilmoitus näyttää 5 h ikkunan vähintään 80-prosenttisesti käytetyksi ja antaa tulevan nollausajan ja viikko on alle 90 %. Odotus kirjataan keskusteluun kellonaikoineen, ehdot tarkistetaan uudelleen, jatko on uusi kiintiöön laskettava kutsu samassa työkopiossa, enintään kerran.
+- **Selain:** hyväksyttyjen kriteerien muistiinpanossa ja aloitusnäkymässä on Toteuta agentilla. Dialogi näyttää tehtävän, katot ja kulutusvaroituksen; jatkolupa on valitsematon valintaruutu.
+- **Codexin katselmoinnista korjattu:** lupa luetaan kerran aloituksessa, mittarin virhe ei voi hukata tulosta, palautettu rajavirhe kirjataan rajaksi, pelkkä virheteksti ei riitä jatkon perusteeksi, täynnä pysyvä ikkuna peruu jatkon. Ei muutettu: aikarajaan päättyneen työn osittainen tulos tuodaan yhä ehdotukseksi (vanha, tarkoituksellinen käytös).
+- **Rajoitteet:** agenttityö virtuaalikoneessa ei itse tuota palvelun rajailmoitusta, joten jatko toimii vain, jos samalla tilauksella on tehty tavallinen Claude-kutsu, jonka ilmoitus on tallessa. Selaimen Toteuta-polulla ei ole selainkoetta (vaatii virtuaalikoneen); moottorin puoli on yksikkötesteissä. Palvelimen sammuessa virtuaalikoneen työ voi jäädä käyntiin omaan aikarajaansa asti. Ensimmäinen oikea agenttiajo on yhä tekemättä.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

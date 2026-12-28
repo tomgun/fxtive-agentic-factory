@@ -411,10 +411,11 @@ async function homeView() {
     if (a.do === 'proposal') return proposalDialog({ index: a.index })
     if (a.do === 'land') return conf.operations.includes('land') ? landDialog() : undefined
     if (a.do === 'approve' || a.do === 'baseline') return $('overview').click()
+    if (a.do === 'work') return workDialog(a.criteria)
     if (a.do === 'write' && a.text) $('text').value = a.text
     $('text').focus()
   }
-  const label = { proposal: 'Lue ehdotus', land: 'Avaa muutos', approve: 'Avaa päätökset', baseline: 'Avaa vahvistus', work: 'Avaa tehtävä', open: 'Avaa tehtävä', write: 'Kirjoita' }
+  const label = { proposal: 'Lue ehdotus', land: 'Avaa muutos', approve: 'Avaa päätökset', baseline: 'Avaa vahvistus', work: 'Toteuta agentilla', open: 'Avaa tehtävä', write: 'Kirjoita' }
   const names = ['Pyyntö', 'Vaatimus', 'Toteutus', 'Katselmointi', 'Valmis']
   // Where a task is on its way from a request to finished work.
   const track = (stage) => {
@@ -613,6 +614,9 @@ function message(m, index) {
       m.taken?.length ? el('small', 'Vaatimusehdotus, kirjattu: ' + m.taken.map((x) => x.ref).join(', ')) : el('span'),
       btn('Tarkista vaatimusehdotus', () => proposalDialog({ index })),
     )
+  // Accepted criteria can be handed to the agent from here. The start is confirmed in its own dialog.
+  if (m.scope?.length && !c.busy && !c.archived && conf.operations.includes('delegate') && index === c.body.findLastIndex((x) => x.scope?.length))
+    a.append(btn('Toteuta agentilla', () => workDialog(m.scope), 'primary'))
   if (m.batch) {
     const d = m.batch,
       r = m.report
@@ -1455,6 +1459,43 @@ async function proposalDialog(source, select, edits = {}) {
       },
       true,
     )
+}
+// Agent work on accepted criteria, in the background. The person sees the task, the limits and what
+// it costs, and may allow one continuation after the five-hour limit resets. Nothing is allowed by default.
+function workDialog(criteria) {
+  const ids = [...new Set(criteria.map((ref) => ref.split('/')[0]))].slice(0, 8)
+  const model = conf.models.includes(conf.roles?.work) && conf.roles.work.startsWith('vm-') ? conf.roles.work : conf.models.find((x) => x.startsWith('vm-'))
+  const task = el('textarea'),
+    resume = el('input'),
+    line = el('label', null, 'check')
+  task.id = 'worktask'
+  task.rows = 4
+  task.value = 'Toteuta hyväksytyt vaatimukset ' + ids.join(', ') + '.'
+  resume.type = 'checkbox'
+  resume.id = 'workresume'
+  line.append(resume, el('span', 'Jos tilauksen viiden tunnin raja täyttyy kesken työn, jatka kerran itsestään rajan nollauduttua. Jatko on uusi kutsu samassa työkopiossa, yhteensä enintään 40 vuoroa ja 30 minuuttia, ja vain jos viikon käyttöaste on alle 90 %. Fxtiven pitää olla käynnissä.'))
+  dialog(
+    'Toteuta agentilla',
+    el('p', 'Agentti (' + (names[model] || model) + ') tekee työn virtuaalikoneessa erillisessä työkopiossa, enintään 20 vuoroa ja 15 minuuttia. Tulos palaa ehdotuksena, jonka testaat ja hyväksyt. Projektiin ei kirjoiteta mitään ennen sitä.'),
+    el('p', 'Agenttityö kuluttaa tilauksen käyttörajaa selvästi enemmän kuin yksi kysymys.', 'warning'),
+    el('small', 'Testit saavat muuttua vaatimuksille: ' + ids.join(', ')),
+    task,
+    line,
+  )
+  const begin = (over) => async () => {
+    try {
+      const chat = await api('delegate', { model, text: task.value, changes: ids, background: true, resume: resume.checked, ...(over ? { over: true } : {}) })
+      close()
+      show(chat)
+    } catch (e) {
+      if (!/raja on täynnä/.test(e.message) || over) throw e
+      // A full subscription: the person may still start this one work.
+      $('buttons').replaceChildren()
+      $('body').append(el('p', e.message, 'warning'))
+      action('Aloita silti', begin(true))
+    }
+  }
+  action('Aloita agenttityö', begin(false), true)
 }
 // A worker edits a separate copy. Its changes come back as ordinary proposals to verify and approve.
 $('work').onclick = () => {

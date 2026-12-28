@@ -1117,7 +1117,7 @@
     },
     {
       "id": "FX-WORK-01",
-      "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita.",
+      "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [
         "factory/commands.mjs",
         "vm.go",
@@ -2661,6 +2661,83 @@
           "before": "\tcase !node:\n",
           "after": "\tcase !node || !vm:\n",
           "test": "local/fxtive#TestDoctor"
+        }
+      ]
+    },
+    {
+      "id": "FX-WORK-02",
+      "must": "Agenttityön voi aloittaa taustalle: pyyntö palaa heti, keskustelu on varattu työn ajan ja tulos lisätään keskustelun uusimpaan tallennettuun tilaan. Pysäytetyn työn työkopiosta ei tuoda mitään. Työ, jota mikään prosessi ei enää pidä ja jonka aikaraja on selvästi ohi, todetaan kerran keskeytyneeksi eikä sitä jatketa. Täysi tilaus ei aloita agenttityötä ilman käyttäjän nimenomaista valintaa tälle aloitukselle. Käyttäjä voi aloituksessa antaa luvan yhteen jatkoon: jos työ päättyy tilauksen rajaan, palvelun oma viimeisin ilmoitus näyttää viiden tunnin ikkunan vähintään 80-prosenttisesti käytetyksi ja kertoo sen nollausajan ja viikon käyttöaste on alle 90 %, Fxtive kirjaa keskusteluun odotuksen kellonaikoineen, odottaa nollausaikaan ja ajaa työn kerran uudelleen samassa työkopiossa samoin rajoin. Jatko on uusi kutsu, joka vaatii tilaa kutsukiintiössä, ja ehdot tarkistetaan uudelleen odotuksen päätyttyä. Ilman lupaa, ilman palvelun ilmoittamaa nollausaikaa, pysäytettynä tai toisen kieltäytymisen jälkeen mitään ei ajeta.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#agent work can run in the background: the start returns at once, a stop imports nothing and lost work is said once",
+        "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
+      ],
+      "mutations": [
+        {
+          "id": "M-RESUMEDEFAULT",
+          "file": "factory/commands.mjs",
+          "before": "if (end.limited && resume && !controller.signal.aborted) {",
+          "after": "if (end.limited && !controller.signal.aborted) {",
+          "test": "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
+        },
+        {
+          "id": "M-FULLWEEKWAIT",
+          "file": "factory/commands.mjs",
+          "before": "if (!at || !spent || week() >= 0.9 || wait > 5.5 * 3600000)",
+          "after": "if (!at || !spent || wait > 5.5 * 3600000)",
+          "test": "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
+        },
+        {
+          "id": "M-GUESSRESET",
+          "file": "factory/commands.mjs",
+          "before": "if (!at || !spent || week() >= 0.9 || wait > 5.5 * 3600000)",
+          "after": "if (!spent || week() >= 0.9 || wait > 5.5 * 3600000)",
+          "test": "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
+        },
+        {
+          "id": "M-RESUMEFREE",
+          "file": "factory/commands.mjs",
+          "before": "else if (used(chat) >= chat.quota)",
+          "after": "else if (false)",
+          "test": "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
+        },
+        {
+          "id": "M-OVERSTART",
+          "file": "factory/commands.mjs",
+          "before": "ensure(allowance()?.state !== 'over' || a.over === true,",
+          "after": "ensure(true,",
+          "test": "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
+        },
+        {
+          "id": "M-STOPIMPORTS",
+          "file": "factory/commands.mjs",
+          "before": "if (controller.signal.aborted) return add(",
+          "after": "if (false) return add(",
+          "test": "factory/tests/commands.mjs#agent work can run in the background: the start returns at once, a stop imports nothing and lost work is said once"
+        },
+        {
+          "id": "M-LOSTSOON",
+          "file": "factory/commands.mjs",
+          "before": "if (due && !running.has(c.id) && Date.now() > due) {",
+          "after": "if (due && !running.has(c.id)) {",
+          "test": "factory/tests/commands.mjs#agent work can run in the background: the start returns at once, a stop imports nothing and lost work is said once"
+        },
+        {
+          "id": "M-WORDSASPROOF",
+          "file": "factory/commands.mjs",
+          "before": "if (!at || !spent || week() >= 0.9 || wait > 5.5 * 3600000)",
+          "after": "if (!at || week() >= 0.9 || wait > 5.5 * 3600000)",
+          "test": "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
+        },
+        {
+          "id": "M-STILLFULL",
+          "file": "factory/commands.mjs",
+          "before": "else if (told()?.five?.used >= 1 && told().five.resets > Date.now()) add(",
+          "after": "else if (false) add(",
+          "test": "factory/tests/commands.mjs#agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds"
         }
       ]
     }

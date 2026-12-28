@@ -24,7 +24,7 @@ function setup(t, options = {}) {
     fs.rmSync(home, { recursive: true, force: true })
   })
   const run = (op, args = {}) => engine.execute({ v: 1, project: p.id, op, ...args })
-  return { run, file, home, p, engine }
+  return { run, file, home, p, engine, db }
 }
 test('commands default to local project reads without storage', async (t) => {
   const { run, engine } = setup(t)
@@ -489,6 +489,170 @@ test('a second process cannot start another model call in a chat while a recent 
   await ask(second)
   assert.equal(calls, 2)
 })
+test('agent work can run in the background: the start returns at once, a stop imports nothing and lost work is said once', async (t) => {
+  let release, started
+  const gate = () => new Promise((done) => (release = done))
+  const { run, home, p, db } = setup(t, {
+    history: true,
+    edit: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir, limits, signal) => {
+      started?.()
+      await gate()
+      if (signal.aborted) throw Error('keskeytetty')
+      fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7')
+      return { ok: true, stopped: '', summary: 'Muutin luvun.' }
+    },
+  })
+  let chat = await run('new')
+  const begin = () => new Promise((done) => (started = done))
+  const settled = async () => {
+    for (let i = 0; i < 200 && (await run('get', { id: chat.id })).busy; i++) await new Promise((r) => setTimeout(r, 5))
+    return (chat = await run('get', { id: chat.id }))
+  }
+  let up = begin()
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', background: true })
+  // The request is back before the worker ends, and the conversation is held until it does.
+  assert.deepEqual([chat.busy, chat.body.length, chat.body[0].work.resume], [true, 1, false])
+  assert.ok(chat.body[0].work.dir.startsWith(p.root + '-tyo-'))
+  await up
+  await assert.rejects(run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Toinen' }), /Vastaus on kesken/)
+  release()
+  await settled()
+  assert.deepEqual(chat.body.map((m) => [m.role, !!m.batch]), [['user', false], ['assistant', false], ['assistant', true]])
+  // A stop ends the work, and what the copy holds is not brought in.
+  up = begin()
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda taas', background: true })
+  await up
+  await run('stop', { id: chat.id })
+  release()
+  await settled()
+  assert.deepEqual([chat.body.at(-1).role, chat.body.at(-1).batch], ['error', undefined])
+  assert.match(chat.body.at(-1).text, /pysäytettiin\. Mitään ei tuotu/)
+  assert.equal(chat.body.filter((m) => m.batch).length, 1)
+  // Work that no process holds, well past its limit, is named once when the conversation is read.
+  const lost = db.get(p, chat.id)
+  lost.body.push({ role: 'user', text: 'Kadonnut työ', model: 'vm-fable', at: Date.now() - 19 * 60000, charged: true, work: { dir: home, turns: 20, minutes: 15, resume: true } })
+  db.save(lost)
+  assert.equal((await run('get', { id: chat.id })).body.at(-1).role, 'user')
+  const old = db.get(p, chat.id)
+  old.body.at(-1).at = Date.now() - 21 * 60000
+  db.save(old)
+  const seen = await run('get', { id: chat.id })
+  assert.match(seen.body.at(-1).text, /Työtä ei jatketa eikä uusita/)
+  assert.equal((await run('get', { id: chat.id })).body.length, seen.body.length)
+})
+
+test('agent work continues once after the five-hour limit resets, only with the permission given at the start and only if every condition still holds', async (t) => {
+  const hour = 3600000
+  const make = (week = 0.4) => {
+    const log = []
+    const calls = [],
+      naps = []
+    let wake = () => {}
+    const reported = (five, status, w = week) => ({ status, five: { used: five, resets: Date.now() + hour }, week: { used: w, resets: Date.now() + 100 * hour } })
+    const x = setup(t, {
+      history: true,
+      edit: true,
+      models: ['manual', 'vm-fable'],
+      meter: { read: () => log, add: (e) => log.push(e) },
+      sleep: async (ms) => (naps.push(ms), wake()),
+      work: async (model, prompt, dir) => {
+        calls.push(prompt)
+        if (calls.length === 1) {
+          log.push({ at: Date.now(), provider: 'claude', probe: true, reported: reported(1, 'rejected') })
+          throw Error('Claude usage limit reached')
+        }
+        fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7')
+        return { ok: true, stopped: '', summary: 'Valmis.' }
+      },
+    })
+    return { ...x, log, calls, naps, reported, onWake: (f) => (wake = f) }
+  }
+  const give = async (x, extra) => {
+    const chat = await x.run('new')
+    return x.run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', ...extra })
+  }
+  // Without the permission a spent allowance ends the work, as before.
+  let x = make()
+  let chat = await give(x)
+  assert.deepEqual([x.calls.length, x.naps.length, chat.body.at(-1).role], [1, 0, 'error'])
+  assert.match(chat.body.at(-1).text, /Työtä ei uusita automaattisesti/)
+  // With it: the wait is said with its time, the allowance is read again, and the work runs once more in the same copy.
+  x = make()
+  x.onWake(() => x.log.push({ at: Date.now(), provider: 'claude', probe: true, reported: x.reported(0.02, 'allowed') }))
+  chat = await give(x, { resume: true })
+  assert.equal(x.calls.length, 2)
+  assert.ok(x.naps[0] > 50 * 60000 && x.naps[0] <= hour + 120000)
+  assert.match(x.calls[1], /Continue the unfinished task[\s\S]*Vaihda luku/)
+  assert.deepEqual(chat.body.map((m) => [m.role, !!m.waiting, !!m.resumed, !!m.batch]), [
+    ['user', false, false, false],
+    ['note', true, false, false],
+    ['user', false, true, false],
+    ['assistant', false, false, false],
+    ['assistant', false, false, true],
+  ])
+  assert.match(chat.body[1].text, /Antamallasi luvalla työ jatkuu kerran/)
+  assert.deepEqual([chat.body[0].work.resume, chat.body[2].work.dir, chat.used], [true, chat.body[0].work.dir, 2])
+  // The words of a failure are not proof: the provider's report must show the window as spent.
+  x = make()
+  const soft = x.log.push.bind(x.log)
+  x.log.push = (e) => soft(e.reported ? { ...e, reported: { ...e.reported, five: { ...e.reported.five, used: 0.3 } } } : e)
+  chat = await give(x, { resume: true })
+  assert.deepEqual([x.calls.length, x.naps.length], [1, 0])
+  assert.match(chat.body.at(-2).text, /ei näytä viiden tunnin rajan täyttyneen/)
+  // A reset time that has already passed is not a time to wait for.
+  x = make()
+  const late = x.log.push.bind(x.log)
+  x.log.push = (e) => late(e.reported ? { ...e, reported: { ...e.reported, five: { used: 1, resets: Date.now() - 1000 } } } : e)
+  chat = await give(x, { resume: true })
+  assert.deepEqual([x.calls.length, x.naps.length], [1, 0])
+  // Still shown as full when the wait ends: nothing is run.
+  x = make()
+  chat = await give(x, { resume: true })
+  assert.deepEqual([x.calls.length, x.naps.length], [1, 1])
+  assert.match(chat.body.at(-2).text, /yhä täyttyneen/)
+  // The week filled up during the wait: nothing is run.
+  x = make()
+  x.onWake(() => x.log.push({ at: Date.now(), provider: 'claude', probe: true, reported: x.reported(0.02, 'allowed', 0.95) }))
+  chat = await give(x, { resume: true })
+  assert.deepEqual([x.calls.length, x.naps.length], [1, 1])
+  assert.match(chat.body.at(-2).text, /Jatko peruttu: viikon käyttöaste/)
+  // Without the provider's own reset time nothing is waited for.
+  x = make()
+  const plain = x.log.push.bind(x.log)
+  x.log.push = (e) => plain(e.reported ? { ...e, reported: undefined, probe: undefined, limited: true } : e)
+  chat = await give(x, { resume: true })
+  assert.deepEqual([x.calls.length, x.naps.length], [1, 0])
+  assert.match(chat.body.at(-2).text, /nollausaikaa ei ole/)
+  // A week that is nearly spent is never waited for.
+  x = make(0.93)
+  chat = await give(x, { resume: true })
+  assert.deepEqual([x.calls.length, x.naps.length], [1, 0])
+  assert.match(chat.body.at(-2).text, /Työtä ei jatketa itsestään/)
+  // The second run is a call like any other: without room in the conversation it does not start.
+  x = make()
+  x.onWake(() => x.log.push({ at: Date.now(), provider: 'claude', probe: true, reported: x.reported(0.02, 'allowed') }))
+  let c = await x.run('new')
+  c = await x.run('quota', { id: c.id, rev: c.rev, amount: 1 })
+  chat = await x.run('delegate', { id: c.id, rev: c.rev, model: 'vm-fable', text: 'Vaihda luku', resume: true })
+  assert.equal(x.calls.length, 1)
+  assert.match(chat.body.at(-2).text, /Jatko peruttu: keskustelun kutsuraja on täynnä/)
+  // A second refusal is final: one continuation, never a loop.
+  x = make()
+  x.onWake(() => x.log.push({ at: Date.now(), provider: 'claude', probe: true, reported: x.reported(0.02, 'allowed') }))
+  const fail = x.calls
+  fail.push = function (v) {
+    Array.prototype.push.call(this, v)
+    if (this.length === 2) throw Error('Claude usage limit reached')
+    return this.length
+  }
+  chat = await give(x, { resume: true })
+  assert.deepEqual([x.calls.length, x.naps.length, chat.body.at(-1).role], [2, 1, 'error'])
+  // A full subscription starts no agent work unless the person says so for this start.
+  await assert.rejects(give(x), /raja on täynnä/)
+})
+
 test('delegated work runs in a fresh copy within limits and comes back only as proposals to verify and approve', async (t) => {
   const seen = []
   let act = (dir) => fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7')

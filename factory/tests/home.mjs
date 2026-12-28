@@ -1,0 +1,106 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { home, stageOf, about } from '../home.mjs'
+
+const crit = (ref, verification = 'passed', intent = 'accepted') => ({ ref, intent, accepted: { verification } })
+const proposal = (request) => ({ role: 'assistant', text: 'Ehdotan.', proposal: { request, items: [] }, at: 5 })
+const batch = (applied = false) => ({ role: 'assistant', text: 'Tein.', batch: { id: 'b', applied }, at: 6 })
+const scope = { role: 'note', text: 'Tehtävän kriteerit: R-1/C-1', scope: ['R-1/C-1'], at: 7 }
+const done = { role: 'note', text: 'Tehtävä suljettu', done: { criteria: ['R-1/C-1'] }, at: 9 }
+const talk = [{ role: 'user', text: 'Mitä täällä on?' }, { role: 'assistant', text: 'Peli.' }]
+
+test('the start view gives the goal, exactly one next step and then what else waits, each thing once', () => {
+  const view = home({
+    name: 'retkipeli',
+    readme: '# Retkipeli\n\n![kuva](a.png)\n\nPelaaja suunnittelee **retken** ja yrittää selvitä perille.\n\nToinen kappale.',
+    criteria: [crit('R-1/C-1'), crit('R-2/C-1', 'missing'), crit('R-3/C-1', 'passed', 'retired')],
+    findings: [{ level: 'review', code: 'CHANGED', key: 'criterion:R-2/C-1', message: 'Kriteerin teksti muuttui.' }, { level: 'info', code: 'X' }],
+    trust: 'baseline',
+    last: { ok: true, current: true },
+    chats: [
+      { id: 'a', title: 'Sää', body: [...talk, proposal('Sade kastelee varusteet')] },
+      { id: 'b', title: 'Uusi keskustelu', body: [{ role: 'user', text: 'Kartta' }, scope, batch()] },
+      { id: 'c', title: 'Reppu', body: [proposal('Repun paino'), { ...proposal('Repun paino'), taken: [{ ref: 'R-1' }] }, scope] },
+      { id: 'd', title: 'Varusteet', body: [scope, { ...batch(true) }, done] },
+      { id: 'e', title: 'Kysymys', body: talk },
+      { id: 'f', title: 'Teltta', body: [proposal('Teltan pystytys')], busy: true },
+      { id: 'g', title: 'Vanha', body: [batch()], archived: 1 },
+    ],
+    can: { accept: true, delegate: true },
+  })
+  assert.equal(view.about, 'Pelaaja suunnittelee retken ja yrittää selvitä perille.')
+  // A change that waits for review comes first, then proposals, then decisions, then work to hand out.
+  assert.deepEqual(
+    view.waiting.map((w) => [w.action.do, w.action.chat, w.title]),
+    [
+      ['land', 'b', 'Kartta'],
+      ['proposal', 'a', 'Sade kastelee varusteet'],
+      ['approve', undefined, 'Kriteerin teksti muuttui.'],
+      ['work', 'c', 'Repun paino'],
+    ],
+  )
+  assert.equal(view.waiting[1].action.index, 2)
+  assert.deepEqual(view.next, { text: 'Tarkista ja tallenna muutos · Kartta', action: { do: 'land', chat: 'b' } })
+  assert.deepEqual(view.running, [{ title: 'Teltan pystytys', chat: 'f' }])
+  assert.equal(view.finished, 'Varusteet')
+  // A plain conversation and an archived one are not tasks.
+  assert.deepEqual(view.tasks.map((t) => [t.chat, t.label]), [['a', 'Vaatimus'], ['b', 'Katselmointi'], ['c', 'Toteutus'], ['d', 'Valmis'], ['f', 'Vaatimus']])
+  assert.equal(view.facts[0], '2 hyväksymiskriteeriä, joista 1 on osoitettu testillä.')
+  // The text form keeps the order of the person's decisions and names the next step once.
+  const text = view.lines.join('\n')
+  assert.ok(text.startsWith('retkipeli · Pelaaja suunnittelee retken'))
+  assert.ok(text.indexOf('Seuraavaksi: Tarkista ja tallenna muutos · Kartta') < text.indexOf('Odottaa myös sinua:'))
+  assert.ok(text.indexOf('Odottaa myös sinua:') < text.indexOf('Käynnissä: Teltan pystytys'))
+  assert.ok(text.indexOf('Käynnissä:') < text.indexOf('Projektin kunto:'))
+  assert.equal(text.split('Kartta').length, 2)
+  assert.match(text, /\n {2}2 {2}Hyväksy tai hylkää vaatimusehdotus · Sade kastelee varusteet\n/)
+})
+
+test('the stage of a task follows its latest state, and a settled decision no longer waits', () => {
+  assert.deepEqual(stageOf([]), { stage: 0, index: -1 })
+  assert.deepEqual(stageOf(talk), { stage: 0, index: -1 })
+  assert.equal(stageOf([proposal('x')]).stage, 1)
+  assert.equal(stageOf([{ ...proposal('x'), taken: [{ ref: 'R-1' }] }]).stage, 0)
+  assert.deepEqual(stageOf([proposal('x'), scope]), { stage: 2, index: 1, criteria: ['R-1/C-1'] })
+  assert.equal(stageOf([scope, batch()]).stage, 3)
+  assert.equal(stageOf([scope, batch(true)]).stage, 2)
+  assert.equal(stageOf([scope, { ...batch(), superseded: true }]).stage, 2)
+  assert.equal(stageOf([scope, batch(true), done]).stage, 4)
+  // New work after a closed task is a task again, and a waiting change set is seen even after a closed mark.
+  assert.equal(stageOf([scope, done, proposal('y')]).stage, 1)
+  assert.equal(stageOf([scope, done, scope]).stage, 2)
+  assert.equal(stageOf([scope, done, batch()]).stage, 3)
+  // Without an agent the accepted work is continued in its conversation.
+  const quiet = { chats: [{ id: 'c', title: 'Reppu', body: [scope] }], criteria: [crit('R-1/C-1')], trust: 'baseline' }
+  assert.deepEqual(home({ ...quiet, can: {} }).next.action, { do: 'open', chat: 'c' })
+  assert.deepEqual(home({ ...quiet, can: { delegate: true } }).next.action, { do: 'work', chat: 'c', criteria: ['R-1/C-1'] })
+  // A call in progress waits for nobody.
+  assert.deepEqual(home({ chats: [{ id: 'c', title: 'Reppu', body: [batch()], busy: true }] }).waiting, [])
+})
+
+test('an empty project asks what to build, a quiet one says so, and trouble is named in plain words', () => {
+  const empty = home({ name: 'uusi' })
+  assert.deepEqual(empty.next.action, { do: 'write' })
+  assert.match(empty.next.text, /mitä haluat rakentaa/)
+  assert.equal(empty.lines[0], 'uusi')
+  assert.doesNotMatch(empty.lines.join('\n'), /Mikään ei odota|0 hyväksymis/)
+  const live = { name: 'p', criteria: [crit('R-1/C-1')], trust: 'baseline', last: { ok: true, current: true } }
+  const quiet = home(live)
+  assert.match(quiet.lines.join('\n'), /Mikään ei odota sinua juuri nyt\./)
+  assert.deepEqual(quiet.next, { text: 'Kerro seuraava muutos tai kysy projektista.', action: { do: 'write' } })
+  // Requirements that nobody has confirmed are confirmed first, when the person may do that here.
+  assert.deepEqual(home({ ...live, trust: 'advisory', can: { accept: true } }).next.action, { do: 'baseline' })
+  assert.deepEqual(home({ ...live, trust: 'advisory', can: {} }).next.action, { do: 'write' })
+  // Failing tests of the current content come before new work, and the question is ready to send.
+  const red = home({ ...live, last: { ok: false, current: true } })
+  assert.equal(red.next.action.do, 'write')
+  assert.match(red.next.action.text, /Mikä on rikki/)
+  assert.equal(home({ ...live, last: { ok: false, current: false } }).next.action.text, undefined)
+  // A subscription is mentioned only when it is near its limit or full, with the provider's own figure.
+  const use = (state, used) => ({ provider: 'claude', state, reported: used === undefined ? null : { five: { used } } })
+  assert.doesNotMatch(home({ ...live, usage: [use('ok', 10)] }).facts.join(' '), /Tilaus/)
+  assert.match(home({ ...live, usage: [use('near', 91.4)] }).facts.join(' '), /Tilaus claude on lähellä rajaa \(5 h: 91 % käytetty\)\./)
+  assert.match(home({ ...live, usage: [use('over')] }).facts.join(' '), /Tilaus claude on täynnä\./)
+  assert.match(home({ ...live, findings: [{ level: 'block', code: 'TEST-FAILED', message: 'Testi T100 epäonnistui.' }] }).facts.join(' '), /Este: Testi T100 epäonnistui\./)
+  assert.equal(about('# Otsikko\n\n| a | b |\n\n```sh\nnpm i\n```\n'), '')
+})

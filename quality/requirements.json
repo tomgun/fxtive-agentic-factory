@@ -2548,6 +2548,88 @@
           "test": "factory/tests/trace.mjs#a full subscription starts nothing new unless the person says so, and another one with room is named"
         }
       ]
+    },
+    {
+      "id": "FX-HOME-01",
+      "must": "Pääte ja selain alkavat samasta aloitusnäkymästä, jonka yksi puhdas funktio laskee projektin tilasta ilman mallikutsua ja mitään muuttamatta. Näkymä kertoo järjestyksessä: mitä projekti on (README:n ensimmäinen kappale), täsmälleen yhden seuraavan askeleen, muut käyttäjää odottavat asiat, käynnissä olevat kutsut ja projektin kunnon. Sama asia näkyy vain kerran ja tyhjä osio jää pois. Keskustelu on tehtävä vasta, kun siinä on päätettävää, ja sen vaihe (Vaatimus, Toteutus, Katselmointi, Valmis) seuraa viimeisintä tilaa: kirjattu ehdotus, tallennettu tai korvattu muutosjoukko, arkistoitu keskustelu ja kesken oleva kutsu eivät odota käyttäjää. Tehtävä nimetään pyynnön mukaan. Odottava muutos tulee ennen uutta ehdotusta. Tyhjä projekti kysyy, mitä rakennetaan, ja hiljainen sanoo, ettei mikään odota. Tilaus mainitaan vain lähellä rajaa tai täynnä. Näkymän askel vain avaa kohteen: hyväksyntä, tallennus ja mallikutsu kysytään edelleen omassa kohdassaan. Päätteessä Enter avaa seuraavan askeleen ja numero muun odottavan kohdan vain aloitusnäkymässä, ja askeleen jälkeen näkymä näytetään uudelleen.",
+      "files": [
+        "factory/home.mjs",
+        "factory/commands.mjs",
+        "factory/terminal.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/home.mjs#the start view gives the goal, exactly one next step and then what else waits, each thing once",
+        "factory/tests/home.mjs#the stage of a task follows its latest state, and a settled decision no longer waits",
+        "factory/tests/home.mjs#an empty project asks what to build, a quiet one says so, and trouble is named in plain words",
+        "factory/tests/trace.mjs#the start view follows a request from proposal to accepted requirement, reads only and asks no model",
+        "factory/tests/terminal.mjs#the terminal opens on the start view: Enter or a number opens what waits, and opening decides nothing"
+      ],
+      "mutations": [
+        {
+          "id": "M-TAKENWAITS",
+          "file": "factory/home.mjs",
+          "before": "(m) => m.proposal && !m.taken?.length",
+          "after": "(m) => m.proposal",
+          "test": "factory/tests/home.mjs#the stage of a task follows its latest state, and a settled decision no longer waits"
+        },
+        {
+          "id": "M-APPLIEDWAITS",
+          "file": "factory/home.mjs",
+          "before": "m.batch && !m.batch.applied && !m.superseded)",
+          "after": "m.batch && !m.superseded)",
+          "test": "factory/tests/home.mjs#the stage of a task follows its latest state, and a settled decision no longer waits"
+        },
+        {
+          "id": "M-BUSYWAITS",
+          "file": "factory/home.mjs",
+          "before": "const idle = tasks.filter((t) => !t.busy)",
+          "after": "const idle = tasks",
+          "test": "factory/tests/home.mjs#the start view gives the goal, exactly one next step and then what else waits, each thing once"
+        },
+        {
+          "id": "M-ARCHIVEDTASK",
+          "file": "factory/home.mjs",
+          "before": "    .filter((c) => !c.archived)\n",
+          "after": "",
+          "test": "factory/tests/home.mjs#the start view gives the goal, exactly one next step and then what else waits, each thing once"
+        },
+        {
+          "id": "M-NEXTTWICE",
+          "file": "factory/home.mjs",
+          "before": "const others = waiting.slice(1, 9)",
+          "after": "const others = waiting.slice(0, 9)",
+          "test": "factory/tests/home.mjs#the start view gives the goal, exactly one next step and then what else waits, each thing once"
+        },
+        {
+          "id": "M-NEARSILENT",
+          "file": "factory/home.mjs",
+          "before": "if (u.state !== 'near' && u.state !== 'over') continue",
+          "after": "if (u.state !== 'over') continue",
+          "test": "factory/tests/home.mjs#an empty project asks what to build, a quiet one says so, and trouble is named in plain words"
+        },
+        {
+          "id": "M-HOMECAN",
+          "file": "factory/commands.mjs",
+          "before": "can: { accept: operations.includes('baseline'), delegate: operations.includes('delegate') },",
+          "after": "can: { accept: true, delegate: true },",
+          "test": "factory/tests/trace.mjs#the start view follows a request from proposal to accepted requirement, reads only and asks no model"
+        },
+        {
+          "id": "M-NUMBERANYWHERE",
+          "file": "factory/terminal.mjs",
+          "before": "        view = undefined\n",
+          "after": "",
+          "test": "factory/tests/terminal.mjs#the terminal opens on the start view: Enter or a number opens what waits, and opening decides nothing"
+        },
+        {
+          "id": "M-NOBACK",
+          "file": "factory/terminal.mjs",
+          "before": "back = item.action.do !== 'write' && item.action.do !== 'open'",
+          "after": "back = false",
+          "test": "factory/tests/terminal.mjs#the terminal opens on the start view: Enter or a number opens what waits, and opening decides nothing"
+        }
+      ]
     }
   ]
 }

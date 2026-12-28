@@ -234,8 +234,8 @@ test('the terminal is one field: orientation first, a short preview, Enter sends
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((x) => JSON.parse(x)) : [])
   // What the project holds and what to do is said before any command is needed.
   let out = run('', ['--fable'])
-  assert.match(out, /Projektissa on 0 vaatimusta\./)
-  assert.match(out, /Kirjoita kysymys tai kerro, mitä haluat muuttaa/)
+  assert.match(out, /Seuraavaksi: Kerro omin sanoin, mitä haluat rakentaa\./)
+  assert.match(out, /Komennot ovat valinnaisia: \/help/)
   // Plain text is sent with Enter. The instructions to the model are not printed, only what leaves.
   out = run('Mitä source.js tekee?\n', ['--fable'])
   assert.match(out, /FABLE-ANSWER/)
@@ -257,4 +257,32 @@ test('the terminal is one field: orientation first, a short preview, Enter sends
   assert.match(out, /Ymmärretty: Pisteille tulee yläraja\./)
   assert.match(out, /kyllä = hyväksy ✔-merkityt/)
   assert.match(out, /Peruttu\. Mitään ei kirjattu\./)
+})
+
+test('the terminal opens on the start view: Enter or a number opens what waits, and opening decides nothing', (t) => {
+  const { run, log, file } = fixture(t)
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').length : 0)
+  const register = path.join(path.dirname(file), 'fxtive.requirements.json')
+  const proposal = { format: 'fxtive-proposal', version: 1, request: 'Lisää pisteraja', understood: 'Pisteille tulee yläraja.', items: [{ key: 'a', by: 'user', op: 'add', text: 'Pisteet ovat enintään 100.' }] }
+  const flags = ['--fable', '--edit']
+  run('Lisää pisteraja\n\n', flags, { MOCK_REPLY: 'Ehdotan.\n~~~fxtive-proposal\n' + JSON.stringify(proposal) + '\n~~~\n' })
+  const before = calls()
+  // The next start names the waiting proposal by what was asked, before anything is typed.
+  let out = run('/quit', flags)
+  assert.match(out, /Seuraavaksi: Hyväksy tai hylkää vaatimusehdotus · Lisää pisteraja\nEnter avaa sen\./)
+  assert.doesNotMatch(out, /Ymmärretty/)
+  // Enter opens it for review. Leaving without an answer records nothing and calls no model.
+  for (const key of ['', '1']) {
+    out = run(key + '\n', flags)
+    assert.match(out, /Ymmärretty: Pisteille tulee yläraja\./)
+    assert.match(out, /Peruttu\. Mitään ei kirjattu\./)
+  }
+  assert.match(run('7', flags), /Kohtaa 7 ei ole\./)
+  assert.equal(calls(), before)
+  assert.equal(fs.existsSync(register), false)
+  // After a step the view is shown again, and /home shows it on request.
+  assert.equal(run('\n', flags).split('Seuraavaksi: Hyväksy tai hylkää').length, 3)
+  assert.equal(run('/help\n/home', flags).split('Seuraavaksi: Hyväksy tai hylkää').length, 3)
+  // A number typed elsewhere is a message like any other, not a step.
+  assert.match(run('/help\n1\ne', flags), /Mallille fable lähtee viestisi/)
 })

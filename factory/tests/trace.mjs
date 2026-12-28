@@ -1992,6 +1992,36 @@ test('one field for everything: a reply is an answer or a proposal by its block,
   assert.equal(trust.load(p).approvals.length, 0)
 })
 
+test('the start view follows a request from proposal to accepted requirement, reads only and asks no model', async (t) => {
+  let calls = 0,
+    answer = ''
+  const invoke = async () => (calls++, { text: answer })
+  const { run, confirm, text, p, trust } = setup(t, { ...both, options: { models: ['manual', 'fable'], invoke, waitForReply: true } })
+  // Requirements nobody has confirmed: confirming them is the next step, and only a step the person takes.
+  assert.deepEqual((await run('home')).next.action, { do: 'baseline' })
+  assert.equal(trust.load(p).baseline ?? null, null)
+  await confirm()
+  let view = await run('home')
+  assert.deepEqual([view.name, view.waiting, view.next.action], ['laskutus', [], { do: 'write' }])
+  let chat = await run('new')
+  chat = await run('quota', { id: chat.id, rev: chat.rev, amount: 12 })
+  answer = 'Ehdotan.\n~~~fxtive-proposal\n' + JSON.stringify(csv) + '\n~~~\n'
+  const args = { id: chat.id, rev: chat.rev, model: 'fable', mode: 'auto', files: [], text: csv.request }
+  chat = await run('send', { ...args, digest: (await run('preview', args)).digest })
+  const state = () => [text('fxtive.requirements.json'), JSON.stringify(trust.load(p)), calls]
+  const before = state()
+  view = await run('home')
+  // The proposal waits for the person, named by what was asked. Looking at it changed nothing.
+  assert.deepEqual(view.next, { text: 'Hyväksy tai hylkää vaatimusehdotus · ' + csv.request, action: { do: 'proposal', chat: chat.id, index: chat.body.length - 1 } })
+  assert.deepEqual(state(), before)
+  const seen = await run('propose', { id: chat.id, index: view.next.action.index })
+  await run('propose', { id: chat.id, index: view.next.action.index, confirm: seen.token })
+  view = await run('home')
+  // Accepted: the task is now work to do, in its own conversation when no agent is in use.
+  assert.deepEqual([view.tasks[0]?.label, view.next.action], ['Toteutus', { do: 'open', chat: chat.id }])
+  assert.equal(calls, 1)
+})
+
 test('a full subscription starts nothing new unless the person says so, and another one with room is named', async (t) => {
   const log = []
   const meter = { read: () => log, add: (e) => log.push(e) }

@@ -181,6 +181,14 @@ try {
   await click('#close')
   await stop()
   await page.goto(await start())
+  // A visit starts from the start view, with no conversation open.
+  await q('#home .next b').waitFor()
+  assert.equal(await q('article').count(), 0)
+  // The change that was left waiting is the one next step, and its button opens the review of it.
+  await q('#home .next b').getByText('Tarkista ja tallenna muutos · turn one').waitFor()
+  await button('Avaa muutos')
+  await q('#modal').getByText('Katselmoi ja tallenna').first().waitFor()
+  await click('#close')
   await q('#messages .plus').first().waitFor()
   await q('#find').fill('Selkeytä')
   await q('#chats button').first().waitFor()
@@ -353,6 +361,16 @@ try {
   await click('#send')
   await q('#body textarea').fill('Ehdotan.\n~~~fxtive-proposal\n' + JSON.stringify({ format: 'fxtive-proposal', version: 1, request: 'Lisää pelaajalle nimimerkki', understood: 'Pelaaja saa nimimerkin.', items: [{ key: 'a', by: 'user', op: 'add', text: 'Pelaajalla on nimimerkki.' }] }) + '\n~~~\n')
   await button('Tallenna vastaus')
+  await page.getByRole('button', { name: 'Tarkista vaatimusehdotus' }).waitFor()
+  // The start view has one next step and lists the waiting proposal by what was asked. Its button
+  // opens the review and accepts nothing.
+  await click('#menu')
+  await click('#brand')
+  await q('#home .waiting').getByText('Hyväksy tai hylkää vaatimusehdotus · Lisää pelaajalle nimimerkki').waitFor()
+  assert.equal(await q('#home .next button').count(), 1)
+  await button('Lue ehdotus')
+  await q('#modal').getByText('Pelaaja saa nimimerkin.').waitFor()
+  await click('#close')
   await page.getByRole('button', { name: 'Tarkista vaatimusehdotus' }).waitFor()
   await ways(true)
   // The conversation now has a reply, so the composer is folded until the field is tapped.

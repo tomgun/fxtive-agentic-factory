@@ -25,6 +25,7 @@ const say = (...xs) => console.log(xs.map(safe).join(' '))
 const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jokaista lähetystä.
 /list · /open TUNNUS · /new · /log · /pin N · /note TEKSTI
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
+/home · aloitusnäkymä: missä mennään ja mikä odottaa sinua
 /input · näytä viimeksi mallille lähtenyt koko syöte
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N | stale] · /repair N · /apply N · /undo N · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
@@ -168,6 +169,40 @@ async function main() {
     if (mode !== 'note' && repair == null) files = []
     show(chat.body.at(-1), chat.body.length - 1)
   }
+  let view,
+    back = false
+  const start = async () => {
+    view = await api('home')
+    say('')
+    const step = view.next.action.do !== 'write'
+    for (const line of view.lines) {
+      say(line)
+      if (step && line.startsWith('Seuraavaksi: ')) say('Enter avaa sen.')
+    }
+    say((view.waiting.length > 1 ? 'Numero avaa muun kohdan. ' : '') + (step ? 'Voit myös kirjoittaa kysymyksen tai muutospyynnön omin sanoin. ' : '') + 'Komennot ovat valinnaisia: /help')
+  }
+  // What a named step of the start view means here: the command the person could have typed.
+  const act = async (a) => {
+    if (a.chat) {
+      chat = await api('get', { id: a.chat })
+      files = []
+    }
+    if (a.do === 'proposal') return '/req review ' + (a.index + 1)
+    if (a.do === 'land') return '/land'
+    if (a.do === 'approve') return '/req approve'
+    if (a.do === 'baseline') return '/req baseline'
+    if (a.do === 'work') {
+      const ids = [...new Set(a.criteria.map((ref) => ref.split('/')[0]))].slice(0, 8)
+      return '/delegate ' + ids.join(' ') + ' Toteuta hyväksytyt vaatimukset ' + ids.join(', ') + '.'
+    }
+    if (a.do === 'open') {
+      say(chat.title)
+      chat.body.slice(-4).forEach((m, i, all) => show(m, i + chat.body.length - all.length))
+      return say('Jatka kirjoittamalla, mitä tehdään seuraavaksi.')
+    }
+    if (a.text) return a.text
+    say('Kirjoita viestisi ja paina Enter.')
+  }
   const stop = () => {
     ended = true
     rl.close()
@@ -177,20 +212,38 @@ async function main() {
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   try {
-    say('Fxtive ·', p.name)
-    // Where the project stands and what to do next, before any command is needed.
-    try {
-      const x = await api('status')
-      const open = x.requirements.filter((r) => r.state !== 'linkitetty').length
-      say('Projektissa on', x.requirements.length, 'vaatimusta' + (x.requirements.length ? ', joista ' + open + ' ilman testiä tai speksiä.' : '.'))
-    } catch {}
-    say('Kirjoita kysymys tai kerro, mitä haluat muuttaa. Esimerkiksi: Mitä tässä projektissa on tehty ja mitä puuttuu?')
-    say('Muutospyynnöstä tulee vaatimusehdotus, jonka hyväksyt ennen kuin mitään tehdään. Komennot ovat valinnaisia: /help')
+    say('Fxtive')
+    // Where the project stands and the one next step, before any command is needed.
+    await start()
     if (allowNode) say('Node-testit voivat suorittaa ehdotettua koodia tällä koneella.')
     while (!ended) {
       try {
+        // A step taken from the start view ends back on it, so the next one is always in sight.
+        if (back && forced === undefined && !ended) {
+          back = false
+          await start()
+        }
         const line = forced ?? (await ask('[' + model + '] > ')).trim()
         forced = undefined
+        const shown = view
+        view = undefined
+        if (line === '/home') {
+          await start()
+          continue
+        }
+        // On the start view Enter opens the next step and a number opens another waiting one.
+        // Opening shows the thing. Every decision about it is still asked where it is made.
+        if (shown && (!line || /^\d$/.test(line))) {
+          const item = line ? shown.waiting[Number(line) - 1] : shown.next
+          if (!item) {
+            say('Kohtaa ' + line + ' ei ole.')
+            view = shown
+            continue
+          }
+          back = item.action.do !== 'write' && item.action.do !== 'open'
+          forced = await act(item.action)
+          continue
+        }
         if (!line) continue
         if (!line.startsWith('/')) {
           // One field: a question gets an answer, a request for a change comes back as a proposal

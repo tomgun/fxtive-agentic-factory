@@ -36,6 +36,7 @@ test('commands default to local project reads without storage', async (t) => {
     'context',
     'verify',
     'status',
+    'home',
     'req',
     'impact',
     'brief',
@@ -44,6 +45,8 @@ test('commands default to local project reads without storage', async (t) => {
     'propose',
   ])
   assert.deepEqual((await run('list')).files, ['example.js'])
+  // The start view is a read like the others: without storage it has no tasks and still names a next step.
+  assert.deepEqual((({ name, waiting, next }) => [name, waiting, next.action])(await run('home')), ['project', [], { do: 'write' }])
   assert.equal((await run('context', { text: 'example.js' })).picks[0].name, 'example.js')
   for (const op of ['auth', 'apply', 'new', 'shell', 'send', 'draft', 'link', 'approve', 'baseline', 'manual', 'probe', 'covers', 'scope', 'done'])
     await assert.rejects(run(op, { edit: true, history: true }), /estetty/)

@@ -2,6 +2,7 @@
 import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
+import { home } from './home.mjs'
 import {
   verify,
   profile,
@@ -43,7 +44,7 @@ import {
 } from './trace.mjs'
 
 export const protocol = 1
-const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status']
+const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status', 'home']
 // Requirement tracing. Reading needs no permission. Writing needs --edit and the trusted store.
 const tracing = ['req', 'impact', 'brief', 'export', 'adopt', 'propose']
 // Moving accepted state to another machine. Both directions belong to the person, never to a worker.
@@ -147,6 +148,11 @@ export function createEngine({
     closed = true
     for (const c of running.values()) c.abort()
     await Promise.allSettled([...pending.values()])
+  }
+  // The latest test run of this process, and whether it still describes the project.
+  const recent = (p) => {
+    const last = lastRun.get(p.id)
+    return last && { ok: last.ok, at: last.at, current: last.digest === snapshot(p).digest }
   }
   const used = (c) => c.body.filter((m) => m.charged).length
   const room = (c) => ensure(used(c) < c.quota, 'Kutsuraja täynnä. Avaa Rajat ja päätä jatkosta.')
@@ -746,10 +752,9 @@ export function createEngine({
       return { attested: rows.map((x) => x.check), ...report(p) }
     }
     if (a.op === 'status') {
-      const last = lastRun.get(p.id)
       return {
         ...overview(p),
-        last: last && { ok: last.ok, at: last.at, current: last.digest === snapshot(p).digest },
+        last: recent(p),
         // The same decision the apply gate and /req use, in brief.
         trace: (() => {
           try {
@@ -760,6 +765,36 @@ export function createEngine({
           }
         })(),
       }
+    }
+    if (a.op === 'home') {
+      // Where the project stands and the one thing to do next. Read only, and no model is asked.
+      let readme = '',
+        seen = {}
+      try {
+        readme = read(p, 'README.md').text
+      } catch {}
+      try {
+        seen = report(p)
+      } catch {}
+      const chats = db
+        ? db
+            .list(p)
+            .filter((c) => !c.archived)
+            .slice(0, 30)
+            .map((c) => ({ id: c.id, title: c.title, body: db.get(p, c.id).body, busy: running.has(c.id) }))
+        : []
+      const providers = [...new Set(models.map(providerOf).filter(Boolean))]
+      return home({
+        name: p.name,
+        readme,
+        criteria: seen.criteria,
+        findings: seen.findings,
+        trust: seen.trust,
+        last: recent(p),
+        chats,
+        usage: meter ? providers.map((x) => usageState(meter.read(), x, limits[x], Date.now())) : [],
+        can: { accept: operations.includes('baseline'), delegate: operations.includes('delegate') },
+      })
     }
     if (a.op === 'list') return { chats: db ? db.list(p) : [], ...list(p) }
     if (a.op === 'find') return db.search(p, a.query)

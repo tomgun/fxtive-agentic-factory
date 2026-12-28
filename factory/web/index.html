@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fxtive Agentic Factory</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
 <body>
 <aside id="left">
-<div class="brand"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#125944"/><path d="M8 11 16 7H30L22 11ZM8 15H25L18 19H8ZM8 23H17L8 30Z" fill="#b9f4ad"/></svg><div>Fxtive<small>Agentic Factory</small></div></div>
+<div class="brand" id="brand" role="button" tabindex="0" title="Aloitus: missä mennään ja mikä odottaa sinua"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#125944"/><path d="M8 11 16 7H30L22 11ZM8 15H25L18 19H8ZM8 23H17L8 30Z" fill="#b9f4ad"/></svg><div>Fxtive<small>Agentic Factory</small></div></div>
 <label class="caption" for="projects">Projekti</label><select id="projects"></select>
 <button class="primary" id="new"><i data-i="plus"></i>Uusi keskustelu</button>
 <label class="search"><i data-i="search"></i><input id="find" placeholder="Hae keskusteluista" aria-label="Hae keskusteluista"></label>
@@ -27,7 +27,8 @@
 <g fill="none" stroke="#20694e" stroke-width="2.6" stroke-linejoin="round"><path d="M-17-40l12-6m-12 6 12 6M17-40 5-46m12 6L5-34M-6-31 6-49"/></g></g>
 <path d="M41 32v14m-7-7h14m143 49v14m-7-7h14" stroke="#397b59" stroke-width="2"/>
 </svg>
-<h1>Mitä rakennetaan?</h1><p id="subtitle"></p>
+<h1 id="homeName">Mitä rakennetaan?</h1><p id="subtitle"></p>
+<div id="home"></div>
 <div class="ideas">
 <button data-start="Tutki valittuja tiedostoja. Miten projekti toimii ja mistä kehitys kannattaa aloittaa?"><i data-i="folder"></i>Tutki projektia</button>
 <button data-role="review" data-start="Suunnitellaan muutos yhdessä. Kysy ensin tarkentavat kysymykset ja ehdota hyväksymistestejä. Tavoitteeni on "><i data-i="plan"></i>Suunnittele</button>

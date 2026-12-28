@@ -112,6 +112,17 @@ Riskit ja rajat:
 - Agenttityötä ei ole ajettu oikeassa VM:ssä eikä oikealla mallilla. `/delegate` on vain päätteessä ja odottaa työn loppuun, enintään noin puoli tuntia. Codex-työtila puuttuu. Kiintiö laskee agenttityön yhdeksi kutsuksi.
 - SOURCE-MANIFEST.json:ia ei ole päivitetty 0.12.0:n jälkeen. Seuraamaton Fxtive-0.12.0-handoff-source.zip on operaattorin tiedosto, älä commitoi sitä.
 
+## Valmistunut 28.12.2026 · aloitusnäkymä päätteeseen ja selaimeen (Fable, macOS arm64) · FX-HOME-01
+
+Syy: operaattorin ensimmäinen päätekokeilu ("mistä tiedän mitä ollaan rakentamassa tai mihin tarttua"). Codexilta (`gpt-6.3-astra`, high) pyydettiin operaattorin luvalla yksi arvio suunnitelmasta; siitä otettiin järjestys (tavoite → yksi seuraava askel → muu odottava → käynnissä → kunto), tehtävän nimeäminen pyynnön mukaan, tyhjien osioiden piilotus ja se, ettei jokaista keskustelua pakoteta vaiheisiin.
+
+- `factory/home.mjs` (puhdas) laskee näkymän; moottorin lukukomento `home` kokoaa sille README:n ensimmäisen kappaleen, vaatimuspäätöksen, keskustelut ja tilausten tilan. Ei mallikutsua, ei kirjoitusta.
+- Pääte alkaa näkymästä. Enter avaa seuraavan askeleen, numero muun odottavan kohdan, `/home` näyttää näkymän uudelleen. Askel on sama komento, jonka käyttäjä voisi kirjoittaa (`/req review N`, `/land`, `/req approve`, `/req baseline`, `/delegate …`), joten jokainen päätös kysytään edelleen omassa kohdassaan.
+- Selain alkaa näkymästä eikä enää avaa viimeisintä keskustelua itse (tarkoituksellinen muutos; selainkoe päivitetty). Logon painallus palaa näkymään.
+- Tarkoitukselliset odotusmuutokset: päätteen alkutekstin kaksi väitettä (`Projektissa on 0 vaatimusta`, `Kirjoita kysymys…`) korvattu näkymän teksteillä; `commands.mjs`-testin oletuskomentoihin lisätty `home`; selainkokeen uudelleenkäynnistyskohta avaa keskustelun näkymän painikkeesta.
+- Ei tehty Codexin ehdotuksista: käyttäjän vahvistama projektin tavoite omana tietonaan (nyt README), ehdotusdialogin painikkeet "Pyydä korjausta / Jätä myöhemmäksi", selkokielinen kuvaus muutoksesta ennen tallennusta, keskeytyneen tai epäonnistuneen työn oma tila näkymässä. Codex ehdotti myös mallikutsun vahvistukseksi "l = lähetä, Enter = peru"; pidettiin Enter lähettää, koska operaattori nimenomaan valitti ylimääräisestä vahvistussanasta.
+- Selaimessa askel `work` vain avaa tehtävän: `toteuta`-painike odottaa taustatyötä (ROADMAP E5).
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

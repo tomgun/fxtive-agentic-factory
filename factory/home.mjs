@@ -1,0 +1,103 @@
+// Where a project stands and what the person does next, for every interface. Pure: the same
+// state gives the same view, no model is asked and nothing here can approve or change anything.
+// An action is a name the interface maps to a command the person still confirms.
+export const stages = ['Pyyntö', 'Vaatimus', 'Toteutus', 'Katselmointi', 'Valmis']
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
+// What the project says about itself: the first paragraph of its README, as written.
+export function about(readme = '') {
+  const lines = readme.replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '').split('\n')
+  const rows = []
+  let code = false
+  for (const line of lines) {
+    const s = line.trim()
+    if (/^(```|~~~)/.test(s)) code = !code
+    if (code || !s || /^(#|```|~~~|\||!\[|\[!|<|---|===)/.test(s)) {
+      if (rows.length) break
+      continue
+    }
+    rows.push(s.replace(/[*_`]/g, ''))
+  }
+  return cut(rows.join(' '), 220)
+}
+// The stage of one conversation as a task. The latest state wins: a change set that waits is
+// reviewed before a closed mark of earlier work counts.
+export function stageOf(body = []) {
+  const at = (test) => body.findLastIndex(test)
+  const batch = at((m) => m.batch && !m.batch.applied && !m.superseded),
+    done = at((m) => m.done),
+    scope = at((m) => m.scope?.length),
+    proposal = at((m) => m.proposal && !m.taken?.length)
+  if (batch >= 0) return { stage: 3, index: batch }
+  if (proposal > Math.max(done, scope)) return { stage: 1, index: proposal }
+  if (done >= 0 && done > scope) return { stage: 4, index: done }
+  if (scope >= 0) return { stage: 2, index: scope, criteria: body[scope].scope }
+  return { stage: 0, index: -1 }
+}
+const count = (n, one, many) => n + ' ' + (n === 1 ? one : many)
+export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {} }) {
+  const live = criteria.filter((c) => c.intent !== 'retired')
+  const proven = live.filter((c) => (c.accepted || c.proposed)?.verification === 'passed').length
+  // A task is named by what was asked, when the conversation holds that. Otherwise by its title,
+  // and an untitled one by its first message.
+  const purpose = (c, i) => cut((i >= 0 && c.body[i]?.proposal?.request) || c.body.findLast((m) => m.proposal?.request)?.proposal.request || (c.title !== 'Uusi keskustelu' && c.title) || c.body.find((m) => m.role === 'user' && m.text)?.text || 'Nimetön', 70)
+  const tasks = chats
+    .filter((c) => !c.archived)
+    .map((c) => {
+      const s = stageOf(c.body)
+      return { chat: c.id, title: purpose(c, s.index), busy: !!c.busy, at: c.body[s.index]?.at || 0, ...s }
+    })
+  const waiting = []
+  // A finished change is reviewed before a new proposal is read.
+  const idle = tasks.filter((t) => !t.busy)
+  for (const t of idle) if (t.stage === 3) waiting.push({ text: 'Tarkista ja tallenna muutos', title: t.title, action: { do: 'land', chat: t.chat } })
+  for (const t of idle) if (t.stage === 1) waiting.push({ text: 'Hyväksy tai hylkää vaatimusehdotus', title: t.title, action: { do: 'proposal', chat: t.chat, index: t.index } })
+  // A changed requirement or test waits for the person's decision wherever it was made.
+  const open = findings.filter((f) => f.key && ['block', 'review'].includes(f.level))
+  if (open.length) waiting.push({ text: 'Päätä ' + open.length + ' muutoksesta vaatimuksiin tai suojattuihin testeihin', title: cut(open[0].message || '', 80), action: { do: 'approve' } })
+  for (const t of tasks)
+    if (t.stage === 2 && !t.busy)
+      waiting.push(
+        can.delegate
+          ? { text: 'Anna hyväksytty vaatimus toteutettavaksi', title: t.title, action: { do: 'work', chat: t.chat, criteria: t.criteria } }
+          : { text: 'Jatka toteutusta keskustelussa', title: t.title, action: { do: 'open', chat: t.chat } },
+      )
+  const blocked = findings.find((f) => f.level === 'block' && !f.key)
+  const running = tasks.filter((t) => t.busy).map((t) => ({ title: t.title, chat: t.chat }))
+  const facts = []
+  if (live.length) {
+    facts.push(count(live.length, 'hyväksymiskriteeri', 'hyväksymiskriteeriä') + ', joista ' + proven + ' on osoitettu testillä.')
+    if (trust !== 'baseline') facts.push('Vaatimuksia ei ole vielä vahvistettu lähtötasoksi, joten valvonta on vain neuvoa antava.')
+  }
+  facts.push(!last ? 'Testejä ei ole ajettu tämän käynnistyksen aikana.' : (last.ok ? 'Viimeisin testiajo meni läpi' : 'Viimeisin testiajo epäonnistui') + (last.current ? '.' : ', mutta projekti on muuttunut sen jälkeen.'))
+  if (blocked) facts.push('Este: ' + cut(blocked.message || blocked.code, 140))
+  for (const u of usage) {
+    if (u.state !== 'near' && u.state !== 'over') continue
+    const pct = u.reported?.five?.used
+    facts.push('Tilaus ' + u.provider + (u.state === 'over' ? ' on täynnä' : ' on lähellä rajaa') + (Number.isFinite(pct) ? ' (5 h: ' + Math.round(pct) + ' % käytetty)' : '') + '.')
+  }
+  // Exactly one thing to do next. What waits for the person comes before anything new.
+  const first = waiting[0]
+  const next = first
+    ? { text: first.text + (first.title ? ' · ' + first.title : ''), action: first.action }
+    : last && !last.ok && last.current
+      ? { text: 'Testit eivät mene läpi. Kysy, mikä on rikki ja miten se korjataan.', action: { do: 'write', text: 'Testit eivät mene läpi. Mikä on rikki ja miten se korjataan?' } }
+      : !live.length
+        ? { text: 'Kerro omin sanoin, mitä haluat rakentaa. Siitä tehdään ensimmäinen vaatimus.', action: { do: 'write' } }
+        : live.length && trust !== 'baseline' && can.accept
+          ? { text: 'Vahvista nykyiset vaatimukset lähtötasoksi, jotta niiden muutokset vaativat päätöksesi.', action: { do: 'baseline' } }
+          : { text: 'Kerro seuraava muutos tai kysy projektista.', action: { do: 'write' } }
+  const shown = tasks.filter((t) => t.stage > 0).slice(0, 8)
+  const finished = tasks.filter((t) => t.stage === 4).sort((x, y) => y.at - x.at)[0]
+  const goal = about(readme)
+  // The order of the person's decisions: what this is, the one next step, what else waits, what runs, health.
+  const lines = [name + (goal ? ' · ' + goal : ''), ...(finished ? ['Viimeksi valmistui: ' + finished.title] : []), '', 'Seuraavaksi: ' + next.text]
+  const others = waiting.slice(1, 9)
+  if (others.length) {
+    lines.push('', 'Odottaa myös sinua:')
+    others.forEach((w, i) => lines.push('  ' + (i + 2) + '  ' + w.text + (w.title ? ' · ' + w.title : '')))
+  }
+  if (running.length) lines.push('', 'Käynnissä: ' + running.map((r) => r.title).join(', '))
+  if (!waiting.length && !running.length && live.length) lines.push('Mikään ei odota sinua juuri nyt.')
+  lines.push('', 'Projektin kunto: ' + facts.join(' '))
+  return { name, about: goal, finished: finished?.title, facts, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines }
+}

@@ -351,7 +351,54 @@ function show(chat) {
   render()
   sidebar()
   trace()
+  if (!c) homeView()
 }
+// The start view: what this project is, the one next step, what else waits, what runs and how
+// things stand. The engine computes it; a button here only opens the thing it names.
+async function homeView() {
+  const pid = p.id
+  let x
+  try {
+    x = await api('home')
+  } catch {
+    return $('home').replaceChildren()
+  }
+  if (c || p.id !== pid) return
+  $('homeName').textContent = x.name
+  $('subtitle').textContent = x.about || (x.tasks.length ? '' : 'Kerro omin sanoin, mitä haluat rakentaa.')
+  const go = (a) => async () => {
+    if (a.chat) await openChat(a.chat)
+    if (a.do === 'proposal') return proposalDialog({ index: a.index })
+    if (a.do === 'land') return conf.operations.includes('land') ? landDialog() : undefined
+    if (a.do === 'approve' || a.do === 'baseline') return $('overview').click()
+    if (a.do === 'write' && a.text) $('text').value = a.text
+    $('text').focus()
+  }
+  const label = { proposal: 'Lue ehdotus', land: 'Avaa muutos', approve: 'Avaa päätökset', baseline: 'Avaa vahvistus', work: 'Avaa tehtävä', open: 'Avaa tehtävä', write: 'Kirjoita' }
+  const next = el('section', null, 'next')
+  next.append(el('small', 'Seuraavaksi'), el('b', x.next.text), btn(label[x.next.action.do], go(x.next.action), 'primary'))
+  const parts = [next]
+  if (x.finished) parts.unshift(el('small', 'Viimeksi valmistui: ' + x.finished))
+  const others = x.waiting.slice(1)
+  if (others.length) {
+    const list = el('section', null, 'waiting')
+    list.append(el('small', 'Odottaa myös sinua'))
+    for (const w of others) {
+      const row = el('div', null, 'row')
+      row.append(el('span', w.text + (w.title ? ' · ' + w.title : '')), btn(label[w.action.do], go(w.action)))
+      list.append(row)
+    }
+    parts.push(list)
+  }
+  if (x.running.length) parts.push(el('p', 'Käynnissä: ' + x.running.map((r) => r.title).join(', ')))
+  // Picking up where the person left off, when that is not already named above.
+  const last = chats.find((t) => !t.archived)
+  if (last && !x.waiting.some((w) => w.action.chat === last.id)) parts.push(btn('Jatka keskustelua: ' + last.title, () => openChat(last.id), 'resume'))
+  parts.push(el('small', x.facts.join(' ')))
+  $('home').replaceChildren(...parts)
+}
+$('brand').onclick = () => $('new').click()
+$('brand').onkeydown = (e) => e.key === 'Enter' && $('new').click()
 // Requirement summary of the task. The decision and its wording come from the engine as they are.
 async function trace() {
   const id = c?.id,
@@ -403,14 +450,12 @@ async function projectChange() {
   selected.clear()
   $('text').value = ''
   $('projects').title = p.root
-  $('subtitle').textContent = p.name + ' · Valitse tiedostot tai aloita kysymyksellä.'
   arch = false
   $('filter').value = ''
   $('find').value = ''
   await refresh()
-  const last = chats.find((t) => !t.archived)
-  if (last) await openChat(last.id)
-  else show(null)
+  // Every visit starts from the start view. The latest conversation is one press away on it.
+  show(null)
 }
 $('projects').onchange = projectChange
 function message(m, index) {

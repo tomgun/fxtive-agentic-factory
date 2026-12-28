@@ -77,6 +77,7 @@ const allowed = {
     './provider.mjs',
     './ledger.mjs',
     './trace.mjs',
+    './settings.mjs',
   ],
   'stdio.mjs': [
     'node:fs',

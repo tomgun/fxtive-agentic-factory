@@ -478,6 +478,19 @@ async function homeView() {
   // Picking up where the person left off, when that is not already named above.
   const last = chats.find((t) => !t.archived)
   if (last && !x.waiting.some((w) => w.action.chat === last.id)) parts.push(btn('Jatka keskustelua: ' + last.title, () => openChat(last.id), 'resume'))
+  // The files of the latest saved change open from here, and the change itself is one press away.
+  if (x.changed) {
+    const row = el('p', 'Viimeksi tallennettu muutos: ', 'changed')
+    for (const name of x.changed.files) row.append(fileLink(name, name), ' ')
+    if (x.changed.count > x.changed.files.length) row.append('ja ' + (x.changed.count - x.changed.files.length) + ' muuta ')
+    row.append(
+      btn('Näytä muutos', async () => {
+        await openChat(x.changed.chat)
+        $('messages').children[x.changed.index]?.scrollIntoView({ block: 'start' })
+      }),
+    )
+    parts.push(row)
+  }
   const notes = x.facts.filter((f) => /^(Este|Tilaus|Vaatimuksia ei ole vielä vahvistettu)/.test(f))
   if (notes.length) parts.push(el('small', notes.join(' '), 'notes'))
   $('home').replaceChildren(...parts)

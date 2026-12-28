@@ -15,7 +15,7 @@ export function about(readme = '') {
       if (rows.length) break
       continue
     }
-    rows.push(s.replace(/[*_`]/g, ''))
+    rows.push(s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, ''))
   }
   return cut(rows.join(' '), 220)
 }
@@ -90,8 +90,15 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   const shown = tasks.filter((t) => t.stage > 0).slice(0, 8)
   const finished = tasks.filter((t) => t.stage === 4).sort((x, y) => y.at - x.at)[0]
   const goal = about(readme)
+  // The latest change that was saved to the project, so its files are one step away.
+  const saved = chats
+    .flatMap((c) => (c.archived ? [] : c.body.map((m, index) => ({ chat: c.id, index, m }))))
+    .filter((x) => x.m.batch?.applied && !x.m.superseded)
+    .sort((x, y) => (y.m.at || 0) - (x.m.at || 0))[0]
+  const names = saved ? saved.m.batch.changes.map((f) => f.name) : []
+  const changed = saved && { chat: saved.chat, index: saved.index, count: names.length, files: names.slice(0, 6) }
   // The order of the person's decisions: what this is, the one next step, what else waits, what runs, health.
-  const lines = [name + (goal ? ' · ' + goal : ''), ...(finished ? ['Viimeksi valmistui: ' + finished.title] : []), '', 'Seuraavaksi: ' + next.text]
+  const lines = [name + (goal ? ' · ' + goal : ''), ...(finished ? ['Viimeksi valmistui: ' + finished.title] : []), ...(changed ? ['Viimeksi tallennettu muutos: ' + changed.files.join(', ') + (changed.count > changed.files.length ? ' ja ' + (changed.count - changed.files.length) + ' muuta' : '')] : []), '', 'Seuraavaksi: ' + next.text]
   const others = waiting.slice(1, 9)
   if (others.length) {
     lines.push('', 'Odottaa myös sinua:')
@@ -102,5 +109,5 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   lines.push('', 'Projektin kunto: ' + facts.join(' '))
   // The same state as figures, for an interface that draws it.
   const health = { criteria: live.length, proven, tests: !last ? 'none' : !last.ok ? 'failed' : last.current ? 'ok' : 'stale' }
-  return { name, about: goal, finished: finished?.title, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines }
+  return { name, about: goal, finished: finished?.title, changed, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines }
 }

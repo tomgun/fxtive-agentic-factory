@@ -9,6 +9,7 @@ import { store } from './store.mjs'
 import { trustStore } from './ledger.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
+import { readSettings, chatArgs } from './settings.mjs'
 process.umask(0o077)
 process.on('exit', () => {
   const d = process.env.FX_RUNTIME
@@ -38,7 +39,12 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 Olemassa oleva testi saa muuttua vain nimetyn vaatimuksen osalta, ja testimuutos hyväksytään erikseen ensin.
 N on viestin numero alkaen yhdestä. Käsin-tilassa lopeta vastaus omalle riville kirjoitetulla pisteellä.`
 async function main() {
-  const args = process.argv.slice(2),
+  // Without options the settings file says what is allowed and which models are in use.
+  const file = path.join(homedir(), '.fxtive', 'config.json')
+  const onPath = (name) => (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, name)))
+  const settings = fs.existsSync(file) ? readSettings(fs.readFileSync(file, 'utf8'), { home: homedir(), has: onPath }) : undefined
+  const started = chatArgs(process.argv.slice(2), settings, (d) => fs.existsSync(d))
+  const args = started.args,
     dirs = args.filter((x) => !x.startsWith('--'))
   ensure(
     dirs.length === 1 &&
@@ -74,7 +80,7 @@ async function main() {
   const rl = createInterface({ input: process.stdin, output: process.stdout, crlfDelay: Infinity })
   const iter = rl[Symbol.asyncIterator]()
   let chat,
-    model = models[1] || 'manual',
+    model = (models.includes(started.model) && started.model) || models[1] || 'manual',
     files = [],
     history = 'recent',
     budget = 'small',

@@ -4,7 +4,7 @@ import { home, stageOf, about } from '../home.mjs'
 
 const crit = (ref, verification = 'passed', intent = 'accepted') => ({ ref, intent, accepted: { verification } })
 const proposal = (request) => ({ role: 'assistant', text: 'Ehdotan.', proposal: { request, items: [] }, at: 5 })
-const batch = (applied = false) => ({ role: 'assistant', text: 'Tein.', batch: { id: 'b', applied }, at: 6 })
+const batch = (applied = false, at = 6, names = ['src/a.js']) => ({ role: 'assistant', text: 'Tein.', batch: { id: 'b', applied, changes: names.map((name) => ({ name })) }, at })
 const scope = { role: 'note', text: 'Tehtävän kriteerit: R-1/C-1', scope: ['R-1/C-1'], at: 7 }
 const done = { role: 'note', text: 'Tehtävä suljettu', done: { criteria: ['R-1/C-1'] }, at: 9 }
 const talk = [{ role: 'user', text: 'Mitä täällä on?' }, { role: 'assistant', text: 'Peli.' }]
@@ -12,7 +12,7 @@ const talk = [{ role: 'user', text: 'Mitä täällä on?' }, { role: 'assistant'
 test('the start view gives the goal, exactly one next step and then what else waits, each thing once', () => {
   const view = home({
     name: 'retkipeli',
-    readme: '# Retkipeli\n\n![kuva](a.png)\n\nPelaaja suunnittelee **retken** ja yrittää selvitä perille.\n\nToinen kappale.',
+    readme: '# Retkipeli\n\n![kuva](a.png)\n\nPelaaja suunnittelee **retken** ja yrittää selvitä [perille](docs/idea.md).\n\nToinen kappale.',
     criteria: [crit('R-1/C-1'), crit('R-2/C-1', 'missing'), crit('R-3/C-1', 'passed', 'retired')],
     findings: [{ level: 'review', code: 'CHANGED', key: 'criterion:R-2/C-1', message: 'Kriteerin teksti muuttui.' }, { level: 'info', code: 'X' }],
     trust: 'baseline',
@@ -45,6 +45,13 @@ test('the start view gives the goal, exactly one next step and then what else wa
   assert.deepEqual(view.next, { text: 'Tarkista ja tallenna muutos · Kartta', action: { do: 'land', chat: 'b' } })
   assert.deepEqual(view.running, [{ title: 'Teltan pystytys', chat: 'f' }])
   assert.equal(view.finished, 'Varusteet')
+  // The latest saved change names its files. A waiting or archived one is not a saved change.
+  assert.deepEqual(view.changed, { chat: 'd', index: 1, count: 1, files: ['src/a.js'] })
+  assert.match(view.lines.join('\n'), /Viimeksi tallennettu muutos: src\/a\.js\n/)
+  const many = home({ chats: [{ id: 'x', title: 'X', body: [batch(true, 1), batch(true, 9, ['1', '2', '3', '4', '5', '6', '7', '8']), { ...batch(true, 12), superseded: true }] }, { id: 'y', title: 'Y', archived: 1, body: [batch(true, 20)] }] })
+  assert.deepEqual([many.changed.index, many.changed.count, many.changed.files.length], [1, 8, 6])
+  assert.match(many.lines.join('\n'), /Viimeksi tallennettu muutos: 1, 2, 3, 4, 5, 6 ja 2 muuta/)
+  assert.equal(home({ chats: [{ id: 'x', title: 'X', body: [batch()] }] }).changed, undefined)
   // A plain conversation and an archived one are not tasks.
   assert.deepEqual(view.tasks.map((t) => [t.chat, t.label]), [['a', 'Vaatimus'], ['b', 'Katselmointi'], ['c', 'Toteutus'], ['d', 'Valmis'], ['f', 'Vaatimus']])
   assert.equal(view.facts[0], '2 hyväksymiskriteeriä, joista 1 on osoitettu testillä.')

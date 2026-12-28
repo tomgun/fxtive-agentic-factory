@@ -141,6 +141,12 @@ Operaattorin lupa: jatka suunniteltuja töitä itsenäisesti ja käytä Codexia 
 - **Codexin katselmoinnista korjattu:** lupa luetaan kerran aloituksessa, mittarin virhe ei voi hukata tulosta, palautettu rajavirhe kirjataan rajaksi, pelkkä virheteksti ei riitä jatkon perusteeksi, täynnä pysyvä ikkuna peruu jatkon. Ei muutettu: aikarajaan päättyneen työn osittainen tulos tuodaan yhä ehdotukseksi (vanha, tarkoituksellinen käytös).
 - **Rajoitteet:** agenttityö virtuaalikoneessa ei itse tuota palvelun rajailmoitusta, joten jatko toimii vain, jos samalla tilauksella on tehty tavallinen Claude-kutsu, jonka ilmoitus on tallessa. Selaimen Toteuta-polulla ei ole selainkoetta (vaatii virtuaalikoneen); moottorin puoli on yksikkötesteissä. Palvelimen sammuessa virtuaalikoneen työ voi jäädä käyntiin omaan aikarajaansa asti. Ensimmäinen oikea agenttiajo on yhä tekemättä.
 
+## Valmistunut 28.12.2026 · viimeksi tallennettu muutos ja pääte asetustiedostosta (Fable, macOS arm64)
+
+- Aloitusnäkymä nimeää viimeksi projektiin tallennetun muutoksen tiedostot (`changed`, FX-HOME-01, M-UNSAVEDCHANGED). Selaimessa nimet avaavat tiedoston ja Näytä muutos vie keskustelun kohtaan. README:n Markdown-linkit näytetään tekstinä.
+- `fxtive chat` ilman valintoja lukee `~/.fxtive/config.json`:n: `fxtive chat` (yksi projekti) tai `fxtive chat NIMI` (kansion nimi). Luvat ja mallit tulevat tiedostosta, oletusmalli on `roles.chat`. Mikä tahansa kirjoitettu valinta tai olemassa oleva kansio toimii kuten ennen (FX-MODEL-05, `chatArgs`, M-FILEADDSFLAGS, M-ANYPROJECT).
+- Tekemättä: pääte ei kirjaa kulutusta mittariin eikä näytä tilauksen rajoja; `fxtive setup` (ROADMAP A4 kohta 2); tutkimusrooli (C0).
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

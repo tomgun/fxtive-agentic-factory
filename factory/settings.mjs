@@ -107,3 +107,17 @@ export function usageState(entries, provider, limit, now) {
 }
 // A provider's own words for a spent allowance. Anything else is an ordinary failure.
 export const isLimit = (message) => /usage limit|rate limit|quota|limit reached|too many requests|out of credits|credits? (?:are )?depleted|käyttöraja/i.test(String(message))
+
+// The terminal starts from the same file. Anything typed as an option, or a folder that exists,
+// means the command line decides as before. Otherwise the file gives the permissions and models,
+// and a project is picked by its folder name, or without a name when the file has only one.
+export function chatArgs(typed, settings, isDir) {
+  const names = typed.filter((x) => !x.startsWith('--'))
+  if (typed.some((x) => x.startsWith('--')) || names.length > 1 || (names.length === 1 && isDir(names[0]))) return { args: typed }
+  if (!settings) throw Error('Anna projektikansio tai luo ~/.fxtive/config.json')
+  const base = (d) => d.replace(/[\\/]+$/, '').split(/[\\/]/).pop()
+  const hits = names.length ? settings.dirs.filter((d) => base(d) === names[0]) : settings.dirs
+  if (hits.length !== 1) throw Error((names.length ? 'Projektia ' + names[0] + ' ei löydy asetuksista yksikäsitteisesti.' : 'Asetuksissa on useita projekteja.') + ' Valitse: ' + settings.dirs.map((d) => 'fxtive chat ' + base(d)).join(' · '))
+  const flags = settings.flags.filter((x) => !x.startsWith('--port=') && !x.startsWith('--origin=')).map((x) => (x === '--claude' ? '--fable' : x))
+  return { args: [...flags, hits[0]], model: settings.roles.chat }
+}

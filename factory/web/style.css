@@ -969,3 +969,14 @@ label.check input {
 #worktask {
   width: 100%;
 }
+
+#home .changed {
+  margin: 0;
+  font-size: 13px;
+  line-height: 2;
+}
+#home .changed button:last-child {
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  font-size: 12px;
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readSettings, usageState, providerOf, isLimit } from '../settings.mjs'
+import { readSettings, usageState, providerOf, isLimit, chatArgs } from '../settings.mjs'
 
 const env = { home: '/Users/x', has: (n) => n === 'claude' }
 const read = (o, e = env) => readSettings(JSON.stringify(o), e)
@@ -113,4 +113,22 @@ test('a look at the provider\'s figures is not a call, and a newer report ends a
   assert.deepEqual(pick(usageState([refusal, look(now - h, 0)], 'codex', undefined, now)), { calls: 0, tokens: 0, state: 'ok', refused: false })
   // A report from before the refusal changes nothing.
   assert.equal(usageState([look(now - 3 * h, 0), refusal], 'codex', undefined, now).state, 'over')
+})
+
+test('the terminal starts from the same settings file, and anything typed keeps the command line in charge', () => {
+  const settings = read({ projects: ['~/code/peli', '/abs/toinen'], port: 4173, origin: 'https://kone.verkko.ts.net', allow: { edit: true, nodeTests: true, vm: true }, models: { claude: true, codex: 'gpt-6.3-astra:high' }, roles: { chat: 'codex' } })
+  const isDir = (d) => d === '/tmp/x'
+  // An option or an existing folder: nothing is read from the file, so no permission arrives unasked.
+  assert.deepEqual(chatArgs(['--fable', '/tmp/x'], settings, isDir), { args: ['--fable', '/tmp/x'] })
+  assert.deepEqual(chatArgs(['/tmp/x'], settings, isDir), { args: ['/tmp/x'] })
+  assert.deepEqual(chatArgs(['--edit', 'peli'], settings, isDir), { args: ['--edit', 'peli'] })
+  // A project by its folder name: the file's permissions and models, without the server's own options.
+  assert.deepEqual(chatArgs(['peli'], settings, isDir), { args: ['--edit', '--node-tests', '--vm', '--fable', '--codex=gpt-6.3-astra:high', '/Users/x/code/peli'], model: 'codex' })
+  // Several projects and no name, or a name the file does not have: the choices are listed.
+  assert.throws(() => chatArgs([], settings, isDir), /useita projekteja\. Valitse: fxtive chat peli · fxtive chat toinen/)
+  assert.throws(() => chatArgs(['muu'], settings, isDir), /Projektia muu ei löydy/)
+  assert.throws(() => chatArgs([], undefined, isDir), /config\.json/)
+  // One project needs no name, and what the file does not allow stays off.
+  const one = read({ projects: ['/abs/ainoa'], models: { claude: true } })
+  assert.deepEqual(chatArgs([], one, isDir), { args: ['--fable', '/abs/ainoa'], model: undefined })
 })

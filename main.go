@@ -298,8 +298,9 @@ func cli(a []string) {
 		arg = a[1]
 	}
 	if a[0] == "chat" {
-		if len(a) == 1 || a[1] == "--help" {
+		if (len(a) == 1 && !exists(path(home(), ".fxtive", "config.json"))) || (len(a) > 1 && a[1] == "--help") {
 			fmt.Println(`fxtive chat [--fable] [--codex] [--vm] [--edit] [--node-tests] KANSIO
+fxtive chat [NIMI]   asetustiedoston ~/.fxtive/config.json projekti, mallit ja luvat
 Paikallinen keskustelu. /help näyttää komennot. Kummankin mallin voi sallia.
 Ilman mallivalintaa vastaukset liitetään käsin. --edit sallii vahvistetun kirjoituksen.
 --node-tests sallii projektikoodin suorituksen testien kautta.

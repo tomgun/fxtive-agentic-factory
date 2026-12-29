@@ -1,6 +1,10 @@
 // The full-screen terminal view as pure functions: raw input to keys, a key to the next state, and a
 // state to the lines of the screen. Nothing here reads, writes or calls the engine.
+import { blocks, spans } from './web/prose.mjs'
 const reverse = (s) => '\x1b[7m' + s + '\x1b[0m'
+// The few looks a piece of text can have, as terminal attributes.
+const looks = { b: '1', c: '36', h: '1;4', d: '2', q: '3;2', user: '1;32', assistant: '1;36', error: '1;31', note: '1;33', pending: '1;33', bar: '1;97;44', key: '1', add: '32', cut: '31' }
+const paint = (look, text) => (look && looks[look] ? '\x1b[' + looks[look] + 'm' + text + '\x1b[0m' : text)
 /** Text that cannot move the cursor or change the terminal. */
 export const clean = (s) =>
   String(s)
@@ -8,24 +12,131 @@ export const clean = (s) =>
     .replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '�')
 /** A drawn line without its highlighting. */
 export const plain = (line) => line.replace(/\x1b\[[0-9;]*m/g, '')
+// Columns a character takes: two for East Asian wide characters and emoji, none for marks that join the one before.
+const cell = (ch) => {
+  const cp = ch.codePointAt(0)
+  if ((cp >= 0x300 && cp <= 0x36f) || (cp >= 0x200b && cp <= 0x200f) || (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0x1f3fb && cp <= 0x1f3ff)) return 0
+  return cp >= 0x1100 && (cp <= 0x115f || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe30 && cp <= 0xfe4f) || (cp >= 0xff00 && cp <= 0xff60) || (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1faff) || (cp >= 0x20000 && cp <= 0x3fffd)) ? 2 : 1
+}
+/** The columns a text takes on the screen. */
+export const width = (s) => Array.from(s).reduce((n, ch) => n + cell(ch), 0)
+// As many whole characters from the start as fit in n columns: [how many, columns used].
+const take = (chars, n) => {
+  let k = 0,
+    used = 0
+  while (k < chars.length && used + cell(chars[k]) <= n) used += cell(chars[k++])
+  return [k, used]
+}
 // Exactly n columns: cut with an ellipsis or filled with spaces.
 const fit = (s, n) => {
-  const a = Array.from(s)
   if (n <= 0) return ''
-  return a.length > n ? a.slice(0, n - 1).join('') + '…' : s + ' '.repeat(n - a.length)
+  const total = width(s)
+  if (total <= n) return s + ' '.repeat(n - total)
+  const a = Array.from(s),
+    [k, used] = take(a, n - 1)
+  return a.slice(0, k).join('') + '…' + ' '.repeat(n - 1 - used)
+}
+// A drawn line is plain text or a list of [look, text] runs. Exactly n columns either way.
+const line = (runs, n) => {
+  if (typeof runs === 'string') return fit(runs, n)
+  let used = 0,
+    out = ''
+  for (const [look, text] of runs) {
+    const a = Array.from(clean(text)),
+      size = width(a.join(''))
+    if (used + size > n) {
+      const [k, got] = take(a, Math.max(0, n - used - 1))
+      out += paint(look, a.slice(0, k).join('')) + (n > used + got ? '…' : '')
+      used += got + (n > used + got ? 1 : 0)
+      break
+    }
+    out += paint(look, a.join(''))
+    used += size
+  }
+  return out + ' '.repeat(Math.max(0, n - used))
+}
+// Runs flowed into lines of at most n columns. The first line starts with `first`, the others with `rest`.
+const flow = (runs, n, first = '', rest = first) => {
+  const out = []
+  let now = first ? [['d', first]] : [],
+    used = width(first),
+    filled = false,
+    wrapped = false
+  const turn = () => {
+    while (now.length && now.at(-1)[1].trim() === '' && now.at(-1)[1] !== first && now.at(-1)[1] !== rest) now.pop()
+    out.push(now)
+    now = rest ? [['', rest]] : []
+    used = width(rest)
+    filled = false
+    wrapped = true
+  }
+  for (const [look, text] of runs)
+    for (const word of clean(text).split(/( +)/)) {
+      if (!word) continue
+      if (word.trim() === '') {
+        // Spaces are kept where the writer put them, except where a line was broken.
+        if ((filled || !wrapped) && used + word.length <= n) {
+          now.push([look, word])
+          used += word.length
+          filled = true
+        }
+        continue
+      }
+      let a = Array.from(word)
+      if (filled && used + width(word) > n) turn()
+      // A word longer than the line is cut where the line ends.
+      while (width(a.join('')) > n - used) {
+        let [k, got] = take(a, n - used)
+        if (!k) {
+          if (filled) {
+            turn()
+            continue
+          }
+          k = 1
+          got = cell(a[0])
+        }
+        now.push([look, a.slice(0, k).join('')])
+        used += got
+        a = a.slice(k)
+        turn()
+      }
+      if (a.length) {
+        now.push([look, a.join('')])
+        used += width(a.join(''))
+        filled = true
+      }
+    }
+  out.push(now)
+  return out
 }
 /** Lines of at most n columns, broken at a space where there is one. */
 export function wrap(text, n) {
+  return clean(text)
+    .split('\n')
+    .flatMap((para) => flow([['', para]], n).map((l) => l.map((x) => x[1]).join('')))
+}
+/** A written message as drawn lines: headings, lists, quotes and code keep their shape at any width. */
+export function prose(text, n) {
   const out = []
-  for (const para of clean(text).split('\n')) {
-    let rest = Array.from(para)
-    while (rest.length > n) {
-      let at = rest.lastIndexOf(' ', n)
-      if (at <= 0) at = n
-      out.push(rest.slice(0, at).join(''))
-      rest = rest.slice(rest[at] === ' ' ? at + 1 : at)
-    }
-    out.push(rest.join(''))
+  const runs = (t, base = '') => spans(t).map((x) => [x.code ? 'c' : x.bold ? 'b' : base, x.text])
+  for (const b of blocks(text)) {
+    if (b.type === 'gap') out.push([])
+    else if (b.type === 'heading') out.push(...flow([['h', spans(b.text).map((x) => x.text).join('')]], n))
+    else if (b.type === 'rule') out.push([['d', '─'.repeat(Math.min(n, 40))]])
+    else if (b.type === 'item') out.push(...flow(runs(b.text), n, '  '.repeat(b.depth) + b.mark + ' ', '  '.repeat(b.depth) + ' '.repeat(b.mark.length + 1)))
+    else if (b.type === 'quote') out.push(...flow(runs(b.text, 'q'), n, '│ ', '│ '))
+    else if (b.type === 'code')
+      for (const row of b.lines) {
+        let a = Array.from(clean(row)),
+          again = false
+        do {
+          const [k] = take(a, Math.max(1, n - 2))
+          out.push([['d', again ? '↪ ' : '  '], ['c', a.slice(0, Math.max(1, k)).join('')]])
+          a = a.slice(Math.max(1, k))
+          again = true
+        } while (a.length)
+      }
+    else out.push(...flow(runs(b.text), n))
   }
   return out
 }
@@ -51,6 +162,7 @@ const named = {
   '\x1b[1~': 'home',
   '\x1b[4~': 'end',
   '\x1b[Z': 'backtab',
+  '\x1b[3~': 'delete',
 }
 /** Raw terminal input as keys: a name for a control key, { text } for what was typed. An unknown sequence is dropped. */
 export function keys(raw) {
@@ -84,6 +196,24 @@ export function keys(raw) {
   flush()
   return out
 }
+// What a person most often does, in plain words. A row that needs more words puts its start in the message field.
+export const actions = [
+  { label: 'Aloitusnäkymä: mitä seuraavaksi', text: '/home', run: true },
+  { label: 'Uusi keskustelu', text: '/new', run: true },
+  { label: 'Aja projektin testit', text: '/verify', run: true },
+  { label: 'Katselmoi ja tallenna muutokset', text: '/land', run: true },
+  { label: 'Näytä muutokset Git-haarana', text: '/branch', run: true },
+  { label: 'Kommentoi agentin ehdotusta…', text: '/review ' },
+  { label: 'Lähetä kommentit agentille', text: '/review send', run: true },
+  { label: 'Anna työ agentille…', text: '/delegate ' },
+  { label: 'Vaatimusten tila', text: '/req', run: true },
+  { label: 'Projektin tilanne', text: '/status', run: true },
+  { label: 'Viestit numeroineen', text: '/log', run: true },
+  { label: 'Vaihda mallia…', text: '/model ' },
+  { label: 'Kaikki komennot', text: '/help', run: true },
+]
+const tabs = ['chats', 'files', 'actions'],
+  titles = { chats: 'Keskustelut', files: 'Tiedostot', actions: 'Toiminnot' }
 export const start = () => ({
   focus: 'input',
   tab: 'chats',
@@ -94,9 +224,15 @@ export const start = () => ({
   log: [],
   back: 0,
   input: '',
+  cur: 0,
+  past: [],
+  pick: null,
   prompt: '> ',
+  confirm: false,
   view: null,
   bar: '',
+  limits: '',
+  busy: null,
   note: '',
   open: undefined,
 })
@@ -117,18 +253,34 @@ export function entries(files, dir) {
 export const rows = (s) =>
   s.tab === 'chats'
     ? s.chats.map((c) => ({ label: (c.id === s.open ? '• ' : '') + (c.title || 'Nimetön'), chat: c.id }))
-    : [...(s.dir ? [{ label: '..', up: true }] : []), ...entries(s.files, s.dir).map((e) => ({ label: e.name + (e.dir ? '/' : ''), ...e }))]
+    : s.tab === 'actions'
+      ? actions.map((a) => ({ label: a.label, action: a }))
+      : [...(s.dir ? [{ label: '..', up: true }] : []), ...entries(s.files, s.dir).map((e) => ({ label: e.name + (e.dir ? '/' : ''), ...e }))]
 const parent = (dir) => dir.replace(/[^/]+\/$/, '')
 // Sizes of the panes for a screen. A narrow screen shows one pane at a time.
 const layout = (s, cols, rows_) => {
   cols = Math.max(20, cols)
   rows_ = Math.max(6, rows_)
   const wide = cols >= 60
-  const left = wide ? Math.min(36, Math.max(22, Math.floor(cols * 0.3))) : s.focus === 'side' ? cols : 0
+  const left = wide ? Math.min(40, Math.max(24, Math.floor(cols * 0.3))) : s.focus === 'side' ? cols : 0
   const right = wide ? cols - left - 1 : cols - left
   return { cols, rows: rows_, wide, left, right, body: rows_ - 3 }
 }
-const content = (s, width) => (s.view ? s.view.lines : s.log.flatMap((t) => wrap(t, Math.max(1, width))))
+// Text is easiest to read in lines of moderate length, however wide the terminal is.
+const readable = (width_) => Math.max(1, Math.min(width_, 100))
+const who = { user: 'Sinä', assistant: 'Malli', error: 'Virhe', note: 'Muistiinpano', pending: 'Kesken' }
+// A plain line of output keeps its words. A removed and an added line of a change, and an error, get a colour.
+const tone = (text) => (/^[−-] ?\S/.test(text) && !/^- /.test(text) ? 'cut' : /^\+/.test(text) ? 'add' : /^Virhe:/.test(text) ? 'error' : '')
+const content = (s, width_) =>
+  s.view
+    ? s.view.lines
+    : s.log.flatMap((t) =>
+        typeof t === 'string'
+          ? t.split('\n').flatMap((row) => wrap(row, readable(width_ - 1)).map((l) => (tone(row) ? [[tone(row), l]] : l)))
+          : [[], [[looks[t.kind] ? t.kind : 'note', '● ' + (t.who || who[t.kind] || t.kind)], ['d', (t.n ? ' · ' + t.n : '') + (t.pinned ? ' · ★' : '')]], ...prose(t.text, readable(width_ - 1) - 2).map((l) => [['', '  '], ...l])],
+      )
+// The message field with the typed text changed, the cursor after the change.
+const typed = (s, chars, cur) => ({ ...s, input: chars.join(''), cur, pick: null, note: '' })
 /** The state after one key, and what the key asks of the outside: [state, effect]. */
 export function press(s, key, cols = 80, rows_ = 24) {
   const g = layout(s, cols, rows_)
@@ -137,17 +289,42 @@ export function press(s, key, cols = 80, rows_ = 24) {
   // The file view counts from its top, the conversation from its end.
   const scroll = (by) => (s.view ? { ...s, view: { ...s.view, top: Math.min(most, Math.max(0, s.view.top - by)) } } : { ...s, back: Math.min(most, Math.max(0, s.back + by)) })
   if (key === 'ctrl-c') return [s, { do: 'quit' }]
-  if (typeof key === 'object') return [{ ...s, focus: 'input', input: s.input + key.text, note: '' }]
+  if (key === 'pgup') return [scroll(height)]
+  if (key === 'pgdn') return [scroll(-height)]
+  // A yes-or-no question takes one key. Nothing else can answer it by accident, Enter included.
+  if (s.confirm) {
+    const ch = typeof key === 'object' ? key.text[0].toLowerCase() : key === 'esc' ? 'e' : ''
+    if ('kyj'.includes(ch) && ch) return [{ ...s, confirm: false }, { do: 'submit', text: 'kyllä' }]
+    if ('en'.includes(ch) && ch) return [{ ...s, confirm: false }, { do: 'submit', text: 'ei' }]
+    return [s]
+  }
+  const row = s.focus === 'side' ? rows(s)[s.at] : undefined
+  // In the file list the space bar attaches the file to the next message.
+  if (typeof key === 'object' && key.text === ' ' && row && row.path && !row.dir) return [s, { do: 'attach', name: row.path }]
+  if (typeof key === 'object') {
+    const a = Array.from(s.input),
+      add = Array.from(key.text)
+    return [{ ...typed(s, [...a.slice(0, s.cur), ...add, ...a.slice(s.cur)], s.cur + add.length), focus: 'input' }]
+  }
   const order = ['input', 'side', 'main']
   if (key === 'tab' || key === 'backtab') return [{ ...s, focus: order[(order.indexOf(s.focus) + (key === 'tab' ? 1 : 2)) % 3], note: '' }]
   if (key === 'esc') return [s.view ? { ...s, view: null, focus: s.focus === 'main' ? 'side' : s.focus } : { ...s, focus: 'input' }]
-  if (key === 'pgup') return [scroll(height)]
-  if (key === 'pgdn') return [scroll(-height)]
   if (s.focus === 'input') {
-    if (key === 'backspace') return [{ ...s, input: Array.from(s.input).slice(0, -1).join('') }]
-    if (key === 'enter') return [{ ...s, input: '', back: 0 }, { do: 'submit', text: s.input }]
-    if (key === 'up') return [scroll(1)]
-    if (key === 'down') return [scroll(-1)]
+    const a = Array.from(s.input)
+    if (key === 'backspace') return [s.cur ? typed(s, [...a.slice(0, s.cur - 1), ...a.slice(s.cur)], s.cur - 1) : s]
+    if (key === 'delete') return [typed(s, [...a.slice(0, s.cur), ...a.slice(s.cur + 1)], s.cur)]
+    if (key === 'left') return [{ ...s, cur: Math.max(0, s.cur - 1) }]
+    if (key === 'right') return [{ ...s, cur: Math.min(a.length, s.cur + 1) }]
+    if (key === 'home') return [{ ...s, cur: 0 }]
+    if (key === 'end') return [{ ...s, cur: a.length }]
+    if (key === 'enter') return [{ ...s, input: '', cur: 0, pick: null, back: 0, past: s.input.trim() && s.past.at(-1) !== s.input ? [...s.past, s.input].slice(-100) : s.past }, { do: 'submit', text: s.input }]
+    // Earlier lines come back with the arrows, newest first.
+    if (key === 'up' || key === 'down') {
+      const at = key === 'up' ? (s.pick === null ? s.past.length - 1 : Math.max(0, s.pick - 1)) : s.pick === null ? null : s.pick + 1 >= s.past.length ? null : s.pick + 1
+      if (key === 'up' && !s.past.length) return [s]
+      const text = at === null ? '' : s.past[at]
+      return [{ ...s, input: text, cur: Array.from(text).length, pick: at }]
+    }
     return [s]
   }
   if (s.focus === 'main') {
@@ -162,12 +339,13 @@ export function press(s, key, cols = 80, rows_ = 24) {
   if (key === 'down') return [{ ...s, at: Math.min(Math.max(0, list.length - 1), s.at + 1) }]
   if (key === 'home') return [{ ...s, at: 0 }]
   if (key === 'end') return [{ ...s, at: Math.max(0, list.length - 1) }]
-  if (key === 'left' || key === 'right') return [{ ...s, tab: s.tab === 'chats' ? 'files' : 'chats', at: 0 }]
+  if (key === 'left' || key === 'right') return [{ ...s, tab: tabs[(tabs.indexOf(s.tab) + (key === 'right' ? 1 : 2)) % 3], at: 0 }]
   if (key === 'backspace' && s.tab === 'files' && s.dir) return [{ ...s, dir: parent(s.dir), at: 0 }]
   if (key === 'enter') {
-    const row = list[s.at]
     if (!row) return [s]
     if (row.chat !== undefined) return [s, { do: 'open', id: row.chat }]
+    // An action that is complete runs. One that needs more words waits for them in the message field.
+    if (row.action) return row.action.run ? [s, { do: 'command', text: row.action.text }] : [{ ...typed(s, Array.from(row.action.text), Array.from(row.action.text).length), focus: 'input' }]
     if (row.up) return [{ ...s, dir: parent(s.dir), at: 0 }]
     if (row.dir) return [{ ...s, dir: row.path, at: 0 }]
     return [s, { do: 'read', name: row.path }]
@@ -175,26 +353,31 @@ export function press(s, key, cols = 80, rows_ = 24) {
   return [s]
 }
 const hints = {
-  input: 'Enter: lähetä · Tab: listat · PgUp/PgDn: vieritä · /help · Ctrl-C: lopeta',
-  side: '↑↓: liiku · Enter: avaa · ←→: vaihda listaa · ⌫: ylempi kansio · Tab: seuraava',
-  main: '↑↓ PgUp/PgDn: vieritä · Esc: sulje tiedosto · Tab: seuraava · Ctrl-C: lopeta',
+  input: 'Enter: lähetä · Tab: keskustelut, tiedostot ja toiminnot · ↑↓: aiemmat rivit · PgUp/PgDn: vieritä · Ctrl-C: lopeta',
+  side: '↑↓: liiku · Enter: avaa · ←→: vaihda listaa · Tab: seuraava ruutu',
+  files: '↑↓: liiku · Enter: avaa · Välilyönti: liitä viestiin · Askelpalautin: ylempi kansio · ←→: vaihda listaa',
+  main: '↑↓ PgUp/PgDn: vieritä · Esc: sulje tiedosto · Tab: seuraava ruutu · Ctrl-C: lopeta',
+  confirm: 'K: kyllä · E tai Esc: ei · PgUp/PgDn: vieritä ja lue ennen kuin vastaat',
 }
 /** The whole screen: exactly `rows` lines, each exactly `cols` columns wide when its highlighting is removed. */
 export function frame(s, cols = 80, rows_ = 24) {
   const g = layout(s, cols, rows_)
-  const out = [reverse(fit(' Fxtive' + (s.bar ? ' · ' + clean(s.bar) : ''), g.cols))]
+  // The top bar: where we are on the left, the latest limits on the right when there is room.
+  const where = ' Fxtive' + (s.bar ? ' · ' + clean(s.bar) : ''),
+    limits = clean(s.limits || '')
+  const gap = g.cols - width(where) - width(limits) - 1
+  const out = [paint('bar', fit(gap >= 2 && limits ? where + ' '.repeat(gap) + limits + ' ' : where, g.cols))]
   const side = []
   if (g.left) {
-    const tab = (id, label) => (s.tab === id ? '[' + label + ']' : ' ' + label + ' ')
-    side.push(fit(tab('chats', 'Keskustelut') + tab('files', 'Tiedostot'), g.left))
+    side.push(paint(s.focus === 'side' ? 'b' : 'd', fit('◂ [' + titles[s.tab] + '] ▸', g.left)))
     const list = rows(s)
-    side.push(fit(s.tab === 'files' ? ' /' + clean(s.dir) : ' ' + list.length + ' kpl', g.left))
+    side.push(paint('d', fit(s.tab === 'files' ? ' /' + clean(s.dir) : s.tab === 'chats' ? ' ' + list.length + ' kpl' : ' Enter tekee valitun', g.left)))
     const room = g.body - 2
     const first = Math.min(Math.max(0, s.at - Math.floor(room / 2)), Math.max(0, list.length - room))
     for (let i = first; i < first + room; i++) {
       const row = list[i]
       const text = fit(row ? (i === s.at ? '▸ ' : '  ') + clean(row.label) : '', g.left)
-      side.push(row && i === s.at && s.focus === 'side' ? reverse(text) : text)
+      side.push(row && i === s.at ? (s.focus === 'side' ? reverse(text) : text) : row?.dir ? paint('b', text) : text)
     }
   }
   const main = []
@@ -204,16 +387,34 @@ export function frame(s, cols = 80, rows_ = 24) {
     const most = Math.max(0, all.length - height)
     const top = s.view ? Math.min(most, s.view.top) : most - Math.min(most, s.back)
     const title = s.view ? 'Tiedosto ' + clean(s.view.name) + ' · rivit ' + (top + 1) + '–' + Math.min(all.length, top + height) + '/' + all.length + ' · Esc sulkee' : 'Keskustelu' + (top < most ? ' · vieritetty, PgDn palaa loppuun' : '')
-    main.push(s.focus === 'main' ? reverse(fit(' ' + title, g.right)) : fit(' ' + title, g.right))
+    main.push(s.focus === 'main' ? reverse(fit(' ' + title, g.right)) : paint('d', fit(' ' + title, g.right)))
     const digits = String(all.length).length
-    for (let i = top; i < top + height; i++) main.push(fit(i < all.length ? (s.view ? String(i + 1).padStart(digits) + ' ' + clean(all[i]) : all[i]) : '', g.right))
+    for (let i = top; i < top + height; i++) main.push(i >= all.length ? fit('', g.right) : s.view ? line([['d', String(i + 1).padStart(digits) + ' '], ['', all[i]]], g.right) : line(typeof all[i] === 'string' ? [['', ' '], ['', all[i]]] : [['', ' '], ...all[i]], g.right))
   }
-  for (let i = 0; i < g.body; i++) out.push((side[i] || '') + (g.wide ? '│' : '') + (main[i] || ''))
-  // The end of a long line stays in sight, where the typing happens.
-  const typed = Array.from(clean(s.prompt) + clean(s.input)),
-    room = g.cols - 1
-  const shown = typed.length > room ? '…' + typed.slice(typed.length - room + 1).join('') : typed.join('')
-  out.push(shown + (s.focus === 'input' ? reverse(' ') : ' ') + ' '.repeat(room - Array.from(shown).length))
-  out.push(fit(s.note ? clean(s.note) : hints[s.focus], g.cols))
+  for (let i = 0; i < g.body; i++) out.push((side[i] || '') + (g.wide ? paint('d', '│') : '') + (main[i] || ''))
+  if (s.confirm && !s.busy) {
+    // The question in the person's words, and the two keys that answer it.
+    out.push(paint('note', fit(clean(s.prompt).replace(/\s*(?:kirjoittamalla )?kyllä > $/, '').replace(/\?$/, '') + '?   [K] Kyllä   [E] Ei', g.cols)))
+    out.push(paint('d', fit(hints.confirm, g.cols)))
+    return out
+  }
+  // While a command runs there is no question to answer: a moving mark and the elapsed time show it.
+  const working = s.busy ? '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[s.busy.tick % 10] + ' Työskentelee… ' + s.busy.seconds + ' s' + (s.input ? ' · ' : '') : null
+  const lead = Array.from(working ?? clean(s.prompt)),
+    text = Array.from(clean(s.input))
+  const chars = [...lead, ...text, ' '],
+    at = lead.length + Math.min(s.cur, text.length)
+  // The cursor is always in sight: a long line shows the part around it.
+  let from = 0
+  while (width(chars.slice(from, at + 1).join('')) > g.cols - (from ? 1 : 0)) from++
+  const [k] = take(chars.slice(from), g.cols - (from ? 1 : 0))
+  const shown = chars.slice(from, from + k)
+  const draw = (a) => a.join('')
+  const before = draw(shown.slice(0, at - from)),
+    under = shown[at - from] ?? ' ',
+    after = draw(shown.slice(at - from + 1))
+  const used = (from ? 1 : 0) + width(before) + width(under) + width(after)
+  out.push((from ? '…' : '') + paint(working ? 'note' : 'key', before) + (s.focus === 'input' ? reverse(under) : under) + after + ' '.repeat(Math.max(0, g.cols - used)))
+  out.push(s.note ? paint('note', fit(clean(s.note), g.cols)) : paint('d', fit(s.focus === 'side' && s.tab === 'files' ? hints.files : hints[s.focus], g.cols)))
   return out
 }

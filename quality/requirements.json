@@ -3448,11 +3448,14 @@
     },
     {
       "id": "FX-TUI-01",
-      "must": "Valinta fxtive chat --full avaa päätteen koko ruudun näkymänä, joka on sama istunto ja sama komentosilmukka kuin rivipääte eikä tuo uusia oikeuksia: yläpalkissa projekti, malli ja palvelujen uusin tieto rajoista, vasemmalla keskustelujen lista ja kansio kerrallaan selattava tiedostolista, oikealla keskustelu tai luettavaksi avattu tiedosto rivinumeroin, alla viestikenttä ja näppäinohje. Kirjoitus menee aina viestikenttään ja Enter lähettää sen kysymykseen, joka odottaa; komennon aikana kirjoitettu rivi odottaa seuraavaa kysymystä. Keskustelun voi vaihtaa listasta vain komentojen välissä, ei vastauksena kesken olevan komennon kysymykseen. Uusi tuloste sulkee avatun tiedoston. Ruutu on aina täsmälleen päätteen kokoinen, kapea pääte näyttää yhden ruudun kerrallaan, vieritys ei mene sisällön ohi, eikä mallin tai tiedoston ohjausmerkki pääse päätteelle. Lopetus palauttaa päätteen ennalleen. Näkymä vaatii päätteen; näkymän tila ja piirto ovat puhtaita funktioita ilman riippuvuuksia.",
+      "must": "Kun fxtive chat käynnistetään päätteessä, se avautuu koko ruudun näkymänä; --plain pitää rivinäkymän, ja putki tai skripti saa aina rivit. Näkymä on sama istunto ja sama komentosilmukka kuin rivipääte eikä tuo uusia oikeuksia: yläpalkissa projekti, malli ja palvelujen uusin tieto rajoista, vasemmalla vaihdettava lista (keskustelut, kansio kerrallaan selattavat tiedostot, toiminnot selkokielisinä riveinä), oikealla keskustelu tai luettavaksi avattu tiedosto rivinumeroin, alla viestikenttä ja näppäinohje. Kirjoitus menee aina viestikenttään, jossa kohdistin liikkuu, tekstiä voi muokata keskeltä ja aiemmat rivit palaavat nuolilla. Enter lähettää rivin kysymykseen, joka odottaa; komennon aikana kirjoitettu rivi odottaa seuraavaa kysymystä, ja käynnissä oleva komento näkyy liikkuvana merkkinä ja kuluneena aikana. Kyllä tai ei -kysymykseen vastataan yhdellä näppäimellä, eikä Enter tai lista voi vastata siihen vahingossa. Keskustelun vaihto, toiminto ja tiedoston liittäminen listasta otetaan vastaan vain komentojen välissä. Viesti näytetään kirjoittajan ja numeron kanssa muotoiltuna: otsikot, luettelot, lihavointi, koodi ja lainaukset luetaan yhdellä jäsentimellä, jota myös selain käyttää, eikä merkintätapa tai koneluettava ehdotuksen häntä näy. Muutoksen poistettu ja lisätty rivi sekä virhe erottuvat värillä. Uusi tuloste sulkee avatun tiedoston. Ruutu on aina täsmälleen päätteen kokoinen myös leveillä merkeillä ja emojeilla, kapea pääte näyttää yhden ruudun kerrallaan, vieritys ei mene sisällön ohi, eikä mallin tai tiedoston ohjausmerkki pääse päätteelle. Lopetus palauttaa päätteen ennalleen. Näkymän tila ja piirto ovat puhtaita funktioita ilman riippuvuuksia.",
       "files": [
         "factory/tui.mjs",
         "factory/screen.mjs",
-        "factory/terminal.mjs"
+        "factory/terminal.mjs",
+        "factory/web/prose.mjs",
+        "factory/web/app.js",
+        "factory/server.mjs"
       ],
       "tests": [
         "factory/tests/tui.mjs#raw terminal input becomes named keys and typed text, and an unknown sequence is dropped",
@@ -3461,7 +3464,12 @@
         "factory/tests/tui.mjs#typing always goes to the message field, Enter submits it, and Tab moves between the field, the lists and the conversation",
         "factory/tests/tui.mjs#the lists open a conversation, walk folders like a file manager and open a file to read",
         "factory/tests/tui.mjs#the conversation scrolls back from its end and a file from its top, and neither goes past its content",
-        "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+        "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back",
+        "factory/tests/tui.mjs#the message field moves its cursor, edits in place and brings earlier lines back",
+        "factory/tests/tui.mjs#a yes-or-no question takes exactly one key, and the menu of actions runs a command or starts one in the message field",
+        "factory/tests/tui.mjs#a message keeps its shape: headings, lists, bold, code and quotes are read once for the terminal and the browser",
+        "factory/tests/tui.mjs#wide characters and emoji take two columns, joining marks none, and the screen keeps its width with them",
+        "factory/tests/terminal.mjs#the terminal start view shows what each service last told of its limits, from the record it shares with the browser"
       ],
       "mutations": [
         {
@@ -3479,20 +3487,6 @@
           "test": "factory/tests/tui.mjs#text wraps at spaces to the given width, and control characters never reach the screen"
         },
         {
-          "id": "M-TUIWIDTH",
-          "file": "factory/tui.mjs",
-          "before": "a.slice(0, n - 1).join('') + '…'",
-          "after": "a.slice(0, n).join('') + '…'",
-          "test": "factory/tests/tui.mjs#the screen is always exactly its size, on a wide and a narrow terminal and with long content"
-        },
-        {
-          "id": "M-TUITYPE",
-          "file": "factory/tui.mjs",
-          "before": "focus: 'input', input: s.input + key.text",
-          "after": "focus: s.focus, input: s.input + key.text",
-          "test": "factory/tests/tui.mjs#typing always goes to the message field, Enter submits it, and Tab moves between the field, the lists and the conversation"
-        },
-        {
           "id": "M-TUIFOLDER",
           "file": "factory/tui.mjs",
           "before": "if (row.dir) return [{ ...s, dir: row.path, at: 0 }]",
@@ -3507,13 +3501,6 @@
           "test": "factory/tests/tui.mjs#the conversation scrolls back from its end and a file from its top, and neither goes past its content"
         },
         {
-          "id": "M-TUIOPENREST",
-          "file": "factory/screen.mjs",
-          "before": "if (waiting && atRest(waiting.label)) deliver(",
-          "after": "if (waiting) deliver(",
-          "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
-        },
-        {
           "id": "M-TUIRESTORE",
           "file": "factory/screen.mjs",
           "before": "output.write('\\x1b[?25h\\x1b[?1049l')",
@@ -3521,11 +3508,109 @@
           "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
         },
         {
+          "id": "M-TUIWIDTH",
+          "file": "factory/tui.mjs",
+          "before": "+ '…' + ' '.repeat(n - 1 - used)",
+          "after": "+ '…' + ' '.repeat(n - used)",
+          "test": "factory/tests/tui.mjs#the screen is always exactly its size, on a wide and a narrow terminal and with long content"
+        },
+        {
+          "id": "M-TUITYPE",
+          "file": "factory/tui.mjs",
+          "before": "s.cur + add.length), focus: 'input' }]",
+          "after": "s.cur + add.length), focus: s.focus }]",
+          "test": "factory/tests/tui.mjs#typing always goes to the message field, Enter submits it, and Tab moves between the field, the lists and the conversation"
+        },
+        {
+          "id": "M-TUIOPENREST",
+          "file": "factory/screen.mjs",
+          "before": "if (waiting && atRest(waiting.label)) {",
+          "after": "if (waiting) {",
+          "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+        },
+        {
           "id": "M-TUIFRESH",
           "file": "factory/screen.mjs",
-          "before": "back: 0, view: null,",
-          "after": "back: 0,",
+          "before": "String(text)].slice(-2000), back: 0, view: null,",
+          "after": "String(text)].slice(-2000), back: 0,",
           "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+        },
+        {
+          "id": "M-TUIYESNO",
+          "file": "factory/screen.mjs",
+          "before": "confirm: yesNo(label)",
+          "after": "confirm: false",
+          "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+        },
+        {
+          "id": "M-TUICONFIRM",
+          "file": "factory/tui.mjs",
+          "before": "  if (s.confirm) {",
+          "after": "  if (false) {",
+          "test": "factory/tests/tui.mjs#a yes-or-no question takes exactly one key, and the menu of actions runs a command or starts one in the message field"
+        },
+        {
+          "id": "M-TUIATTACH",
+          "file": "factory/tui.mjs",
+          "before": "return [s, { do: 'attach', name: row.path }]",
+          "after": "return [s]",
+          "test": "factory/tests/tui.mjs#a yes-or-no question takes exactly one key, and the menu of actions runs a command or starts one in the message field"
+        },
+        {
+          "id": "M-TUIMENU",
+          "file": "factory/tui.mjs",
+          "before": "row.action.run ? [s, { do: 'command', text: row.action.text }] :",
+          "after": "false ? [s, { do: 'command', text: row.action.text }] :",
+          "test": "factory/tests/tui.mjs#a yes-or-no question takes exactly one key, and the menu of actions runs a command or starts one in the message field"
+        },
+        {
+          "id": "M-TUIHISTORY",
+          "file": "factory/tui.mjs",
+          "before": "s.past.at(-1) !== s.input ? [...s.past, s.input].slice(-100) : s.past",
+          "after": "s.past.at(-1) !== s.input ? s.past : s.past",
+          "test": "factory/tests/tui.mjs#the message field moves its cursor, edits in place and brings earlier lines back"
+        },
+        {
+          "id": "M-TUICURSOR",
+          "file": "factory/tui.mjs",
+          "before": "[...a.slice(0, s.cur), ...add, ...a.slice(s.cur)]",
+          "after": "[...a, ...add]",
+          "test": "factory/tests/tui.mjs#the message field moves its cursor, edits in place and brings earlier lines back"
+        },
+        {
+          "id": "M-TUIWIDE",
+          "file": "factory/tui.mjs",
+          "before": "(cp >= 0x20000 && cp <= 0x3fffd)) ? 2 : 1",
+          "after": "(cp >= 0x20000 && cp <= 0x3fffd)) ? 1 : 1",
+          "test": "factory/tests/tui.mjs#wide characters and emoji take two columns, joining marks none, and the screen keeps its width with them"
+        },
+        {
+          "id": "M-TUISPANS",
+          "file": "factory/web/prose.mjs",
+          "before": "if (parts.length % 2 === 0) parts.splice",
+          "after": "if (false) parts.splice",
+          "test": "factory/tests/tui.mjs#a message keeps its shape: headings, lists, bold, code and quotes are read once for the terminal and the browser"
+        },
+        {
+          "id": "M-TUIFENCE",
+          "file": "factory/web/prose.mjs",
+          "before": "  if (code) out.push({ type: 'code', lines: code })\n",
+          "after": "",
+          "test": "factory/tests/tui.mjs#a message keeps its shape: headings, lists, bold, code and quotes are read once for the terminal and the browser"
+        },
+        {
+          "id": "M-TUIDIFF",
+          "file": "factory/tui.mjs",
+          "before": "/^\\+/.test(text) ? 'add'",
+          "after": "false ? 'add'",
+          "test": "factory/tests/tui.mjs#a message keeps its shape: headings, lists, bold, code and quotes are read once for the terminal and the browser"
+        },
+        {
+          "id": "M-TUIPLAIN",
+          "file": "factory/terminal.mjs",
+          "before": "const full = tty && !process.argv.includes('--plain')",
+          "after": "const full = !process.argv.includes('--plain')",
+          "test": "factory/tests/terminal.mjs#the terminal start view shows what each service last told of its limits, from the record it shares with the browser"
         }
       ]
     }

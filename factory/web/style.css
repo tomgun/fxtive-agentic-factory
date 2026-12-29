@@ -454,6 +454,51 @@ article .who {
 .plus {
   background: #e1f6e8;
 }
+.bubble .gap {
+  height: 0.75em;
+}
+.bubble .h {
+  font-weight: 650;
+  line-height: 1.35;
+  margin: 0.5em 0 0.2em;
+}
+.bubble .h1 {
+  font-size: 1.25em;
+}
+.bubble .h2 {
+  font-size: 1.14em;
+}
+.bubble .h3 {
+  font-size: 1.05em;
+}
+.bubble .li {
+  display: flex;
+  gap: 0.5em;
+}
+.bubble .li .mark {
+  flex: none;
+  min-width: 1.2em;
+  opacity: 0.6;
+}
+.bubble .li.d1 {
+  margin-left: 1.4em;
+}
+.bubble .li.d2 {
+  margin-left: 2.8em;
+}
+.bubble .li.d3 {
+  margin-left: 4.2em;
+}
+.bubble .quote {
+  border-left: 3px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding-left: 0.8em;
+  opacity: 0.85;
+}
+.bubble hr {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  margin: 0.6em 0;
+}
 .bubble code {
   font: 0.92em ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 0 0.25em;

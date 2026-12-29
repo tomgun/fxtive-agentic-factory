@@ -67,6 +67,15 @@ let conf,
   queryID = 0,
   waiting = false
 const drafts = new Map()
+// The reader of message text, shared with the terminal. Until it has loaded, text is shown as before.
+let prose
+import('/prose.mjs').then(
+  (m) => {
+    prose = m
+    if (c) render()
+  },
+  () => {},
+)
 // Review comments on the agent's open proposal, per conversation, until they are sent as one round.
 const reviews = new Map()
 let ranges = new Map(),
@@ -608,16 +617,35 @@ function message(m, index) {
   const content = el('div', null, 'bubble')
   let text = m.batch || m.proposal ? m.text.split('~~~fxtive')[0] : m.text
   if (m.role === 'pending' && c.busy) text = 'Vastaus on tekeillä…'
-  for (const [j, chunk] of text.split('```').entries()) {
-    if (j % 2) content.append(el('pre', chunk.replace(/^\w*\n/, '')))
-    else
-      for (const [i, bold] of chunk.split('**').entries())
-        for (const [k, t] of bold.split('`').entries())
-          if (!t) continue
-          else if (k % 2) content.append(fileOf(t) ? fileLink(t, fileOf(t)) : el('code', t))
-          else if (i % 2) content.append(el('strong', t))
-          else for (const word of t.split(/(\s+)/)) if (word) content.append(fileOf(word) ? fileLink(word, fileOf(word)) : el('span', word))
+  // Bold, code and file names inside one line. A file name opens the file.
+  const inline = (to, chunk) => {
+    for (const [i, bold] of chunk.split('**').entries())
+      for (const [k, t] of bold.split('`').entries())
+        if (!t) continue
+        else if (k % 2) to.append(fileOf(t) ? fileLink(t, fileOf(t)) : el('code', t))
+        else if (i % 2) to.append(el('strong', t))
+        else for (const word of t.split(/(\s+)/)) if (word) to.append(fileOf(word) ? fileLink(word, fileOf(word)) : el('span', word))
+    return to
   }
+  if (prose)
+    // The same reading of the text as in the terminal: headings, lists, quotes and code keep their shape.
+    for (const b of prose.blocks(text)) {
+      if (b.type === 'code') content.append(el('pre', b.lines.join('\n')))
+      else if (b.type === 'gap') content.append(el('div', null, 'gap'))
+      else if (b.type === 'rule') content.append(el('hr'))
+      else if (b.type === 'heading') content.append(inline(el('div', null, 'h h' + Math.min(b.level, 3)), b.text))
+      else if (b.type === 'quote') content.append(inline(el('div', null, 'quote'), b.text))
+      else if (b.type === 'item') {
+        const row = el('div', null, 'li d' + b.depth)
+        row.append(el('span', b.mark, 'mark'), inline(el('div'), b.text))
+        content.append(row)
+      } else content.append(inline(el('div', null, 'p'), b.text))
+    }
+  else
+    for (const [j, chunk] of text.split('```').entries()) {
+      if (j % 2) content.append(el('pre', chunk.replace(/^\w*\n/, '')))
+      else inline(content, chunk)
+    }
   a.append(content)
   if (m.usage) {
     const u = m.usage

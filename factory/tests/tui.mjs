@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { start, press, frame, keys, wrap, entries, rows, plain, clean } from '../tui.mjs'
+import { start, press, frame, keys, wrap, entries, rows, plain, clean, prose, width, actions } from '../tui.mjs'
+import { blocks, spans } from '../web/prose.mjs'
 import { screen } from '../screen.mjs'
 
 const run = (s, ...ks) => ks.reduce(([state], k) => press(state, k, 80, 12), [s])
@@ -20,7 +21,7 @@ test('text wraps at spaces to the given width, and control characters never reac
   for (const line of frame(s, 80, 10)) assert.doesNotMatch(plain(line), /[\x00-\x1f\x7f]/)
 })
 test('the screen is always exactly its size, on a wide and a narrow terminal and with long content', () => {
-  const s = { ...start(), bar: 'projekti · fable · ' + 'x'.repeat(200), log: ['pitkä rivi '.repeat(40), 'toinen'], input: 'k'.repeat(300), chats: Array.from({ length: 50 }, (_, i) => ({ id: i, title: 'Keskustelu ' + i + ' ' + 'y'.repeat(60) })) }
+  const s = { ...start(), bar: 'projekti · fable · ' + 'x'.repeat(200), log: ['pitkä rivi '.repeat(40), 'toinen'], input: 'k'.repeat(300), cur: 300, chats: Array.from({ length: 50 }, (_, i) => ({ id: i, title: 'Keskustelu ' + i + ' ' + 'y'.repeat(60) })) }
   for (const [cols, lines] of [[120, 40], [80, 24], [60, 8], [40, 10], [20, 6], [5, 2]])
     for (const focus of ['input', 'side', 'main']) {
       const out = frame({ ...s, focus }, cols, lines)
@@ -111,19 +112,38 @@ test('the full screen gives typed lines to the question in wait, changes the con
   // A line typed while a command runs waits for the next question.
   input.emit('data', 'kyllä\r')
   assert.equal(await ui.ask('Tallenna kirjoittamalla kyllä > '), 'kyllä')
-  // Choosing a conversation does not answer a question in the middle of a command.
+  // A yes-or-no question is answered with one key, and neither Enter nor a list can answer it by accident.
   asked = ui.ask('Lähetä kirjoittamalla kyllä > ')
+  assert.match(seen(), /Lähetä\?   \[K\] Kyllä   \[E\] Ei/)
+  input.emit('data', '\r\t\r')
+  input.emit('data', 'e')
+  assert.equal(await asked, 'ei')
+  asked = ui.ask('Liitä kaikki seuraavaan viestiin? kyllä > ')
+  assert.match(seen(), /Liitä kaikki seuraavaan viestiin\?   \[K\] Kyllä/)
+  input.emit('data', 'k')
+  assert.equal(await asked, 'kyllä')
+  // Choosing a conversation does not answer a question in the middle of a command.
+  asked = ui.ask('Rikottu versio > ')
   input.emit('data', '\t\r')
   assert.match(seen(), /Vastaa ensin kysymykseen/)
-  input.emit('data', 'ei\r')
-  assert.equal(await asked, 'ei')
+  input.emit('data', 'x\r')
+  assert.equal(await asked, 'x')
   asked = ui.ask('[fable] > ')
   input.emit('data', '\t\r')
   assert.equal(await asked, '/open 4')
+  // The space bar attaches the file under the cursor, and an action from the menu runs as its command.
+  asked = ui.ask('[fable] > ')
+  await new Promise((r) => setImmediate(r))
+  input.emit('data', '\x1b[C ')
+  assert.equal(await asked, '/add a.mjs')
+  assert.match(seen(), /Liitetty seuraavaan viestiin: a\.mjs/)
+  asked = ui.ask('[fable] > ')
+  input.emit('data', '\x1b[C\x1b[B\r')
+  assert.equal(await asked, '/new')
   // A file opens beside the conversation.
   asked = ui.ask('[fable] > ')
   await new Promise((r) => setImmediate(r))
-  input.emit('data', '\x1b[C\r')
+  input.emit('data', '\x1b[D\r')
   await new Promise((r) => setImmediate(r))
   assert.match(seen(), /Tiedosto a\.mjs/)
   assert.match(seen(), /1 sisältö/)
@@ -138,4 +158,64 @@ test('the full screen gives typed lines to the question in wait, changes the con
   assert.equal(input.raw, false)
   assert.match(output.text, /\x1b\[\?25h\x1b\[\?1049l$/)
   assert.equal(await ui.ask('[fable] > '), null)
+})
+test('the message field moves its cursor, edits in place and brings earlier lines back', () => {
+  let [s] = run(start(), { text: 'hei maailma' }, 'home', 'right', 'right', 'right', { text: ' sinä' }, 'left', 'backspace', 'delete')
+  assert.deepEqual([s.input, s.cur], ['hei si maailma', 6])
+  assert.match(frame(s, 80, 12).at(-2), /si\x1b\[0m\x1b\[7m \x1b\[0mmaailma/)
+  let effect
+  ;[s, effect] = run(s, 'end', 'enter')
+  assert.deepEqual([effect, s.input, s.cur, s.past], [{ do: 'submit', text: 'hei si maailma' }, '', 0, ['hei si maailma']])
+  ;[s] = run(s, { text: 'toinen' }, 'enter', 'enter', 'up')
+  assert.deepEqual([s.input, s.past.length], ['toinen', 2])
+  ;[s] = run(s, 'up', 'up')
+  assert.equal(s.input, 'hei si maailma')
+  ;[s] = run(s, 'down', 'down')
+  assert.deepEqual([s.input, s.pick], ['', null])
+})
+test('a yes-or-no question takes exactly one key, and the menu of actions runs a command or starts one in the message field', () => {
+  const q = { ...start(), confirm: true, prompt: 'Tallenna kirjoittamalla kyllä > ' }
+  assert.deepEqual(press(q, { text: 'K' })[1], { do: 'submit', text: 'kyllä' })
+  assert.deepEqual(press(q, { text: 'e' })[1], { do: 'submit', text: 'ei' })
+  assert.deepEqual(press(q, 'esc')[1], { do: 'submit', text: 'ei' })
+  for (const key of ['enter', 'tab', { text: 'x' }, { text: ' ' }]) assert.deepEqual(press(q, key), [q])
+  assert.match(plain(frame(q, 80, 12).at(-2)), /^Tallenna\?   \[K\] Kyllä   \[E\] Ei/)
+  let s = { ...start(), focus: 'side', tab: 'actions' }
+  assert.deepEqual(rows(s).map((r) => r.label), actions.map((a) => a.label))
+  assert.ok(actions.every((a) => a.text.startsWith('/') && !!a.run === !a.text.endsWith(' ')))
+  assert.deepEqual(press(s, 'enter')[1], { do: 'command', text: '/home' })
+  const at = actions.findIndex((a) => a.text === '/delegate ')
+  let effect
+  ;[s, effect] = press({ ...s, at }, 'enter')
+  assert.deepEqual([effect, s.input, s.cur, s.focus], [undefined, '/delegate ', 10, 'input'])
+  // The space bar attaches a file, not a folder, and elsewhere it is an ordinary space.
+  const files = { ...start(), focus: 'side', tab: 'files', files: ['src/a.mjs', 'b.mjs'] }
+  assert.deepEqual(press({ ...files, at: 1 }, { text: ' ' })[1], { do: 'attach', name: 'b.mjs' })
+  assert.deepEqual([press(files, { text: ' ' })[1], press(files, { text: ' ' })[0].input], [undefined, ' '])
+  assert.deepEqual(['right', 'right', 'right', 'left'].map((k) => (s = press({ ...s, focus: 'side' }, k)[0]).tab), ['chats', 'files', 'actions', 'files'])
+})
+test('a message keeps its shape: headings, lists, bold, code and quotes are read once for the terminal and the browser', () => {
+  const text = '# Otsikko\n\n\nTeksti **tärkeä** ja `koodi.mjs` tässä.\n- eka kohta joka on pitkä\n  - sisempi\n2. toinen\n> lainaus\n---\n```js\nconst a = 1\n```\nloppu **kesken'
+  assert.deepEqual(blocks(text).map((b) => b.type), ['heading', 'gap', 'para', 'item', 'item', 'item', 'quote', 'rule', 'code', 'para'])
+  assert.deepEqual(blocks(text).filter((b) => b.type === 'item').map((b) => [b.depth, b.mark, b.text]), [[0, '•', 'eka kohta joka on pitkä'], [1, '•', 'sisempi'], [0, '2.', 'toinen']])
+  assert.deepEqual(blocks('~~~\nx\n  y'), [{ type: 'code', lines: ['x', '  y'] }])
+  assert.deepEqual(spans('a **b** `c **d**` e'), [{ text: 'a ' }, { text: 'b', bold: true }, { text: ' ' }, { text: 'c **d**', code: true }, { text: ' e' }])
+  assert.deepEqual(spans('loppu **kesken ja `auki'), [{ text: 'loppu **kesken ja `auki' }])
+  const lines = prose(text, 16)
+  const words = lines.map((l) => l.map((x) => x[1]).join(''))
+  assert.deepEqual(words, ['Otsikko', '', 'Teksti tärkeä ja', 'koodi.mjs tässä.', '• eka kohta joka', '  on pitkä', '  • sisempi', '2. toinen', '│ lainaus', '─'.repeat(16), '  const a = 1', 'loppu **kesken'])
+  assert.ok(words.every((w) => width(w) <= 16))
+  assert.deepEqual([lines[0][0][0], lines[2].find((x) => x[1] === 'tärkeä')[0], lines[3][0][0], lines[10][1][0]], ['h', 'b', 'c', 'c'])
+  // In the conversation a message has its writer and number on a line of its own, and no marks of the notation.
+  const shown = frame({ ...start(), log: [{ kind: 'assistant', who: 'fable', n: 2, text }, '− vanha\n+ uusi\nVirhe: ei käy'] }, 80, 30)
+  const all = shown.map(plain).join('\n')
+  assert.match(all, /● fable · 2/)
+  assert.doesNotMatch(all, /\*\*tärkeä|`koodi|^# /m)
+  assert.ok(shown.some((l) => l.includes('\x1b[1;36m● fable')) && shown.some((l) => l.includes('\x1b[31m− vanha')) && shown.some((l) => l.includes('\x1b[32m+ uusi')) && shown.some((l) => l.includes('\x1b[1;31mVirhe: ei käy')))
+})
+test('wide characters and emoji take two columns, joining marks none, and the screen keeps its width with them', () => {
+  assert.deepEqual([width('abc'), width('日本語'), width('🙂'), width('e\u0301'), width('👍🏽')], [3, 6, 2, 1, 2])
+  assert.deepEqual(wrap('日本語のテキスト', 6), ['日本語', 'のテキ', 'スト'])
+  const s = { ...start(), bar: '日本語 🙂', input: '漢字🙂'.repeat(30), cur: 90, chats: [{ id: 1, title: '会議のメモ 🙂 '.repeat(8) }], log: ['混在 text 🙂 '.repeat(30), { kind: 'user', text: '**太字** と `コード` '.repeat(12) }] }
+  for (const cols of [100, 61, 33]) for (const focus of ['input', 'side']) for (const row of frame({ ...s, focus }, cols, 14)) assert.equal(width(plain(row)), cols, plain(row))
 })

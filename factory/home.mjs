@@ -141,8 +141,10 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   // What each service last told of its limits. The figure is only as new as the last call to it.
   const share = (x) => (Number.isFinite(x) ? Math.round(x * 100) + ' % käytetty' : 'ei tietoa')
   const limits = usage.map((u) => u.provider + ': ' + (u.reported ? '5 h ' + share(u.reported.five) + ' · viikko ' + share(u.reported.week) + ' · palvelun ilmoitus ' + clock(u.reported.at) : 'ei voimassa olevaa palvelun ilmoitusta · Fxtiven kautta ' + count(u.calls || 0, 'kutsu', 'kutsua') + ' viimeisen ' + u.hours + ' h aikana'))
+  // The same in a few words, for a narrow place such as a title bar.
+  const brief = usage.map((u) => u.provider + ' ' + (u.reported ? '5 h ' + (Number.isFinite(u.reported.five) ? Math.round(u.reported.five * 100) + ' %' : '–') + ' · vko ' + (Number.isFinite(u.reported.week) ? Math.round(u.reported.week * 100) + ' %' : '–') : 'rajat: ei tietoa'))
   if (limits.length) lines.push('', 'Tilausten rajat, uusin tieto:', ...limits.map((l) => '  ' + l))
   // The same state as figures, for an interface that draws it.
   const health = { criteria: live.length, proven, tests: !last ? (evident ? 'ok' : 'none') : !last.ok ? 'failed' : last.current ? 'ok' : 'stale' }
-  return { name, about: goal, finished: finished?.title, changed, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines, limits }
+  return { name, about: goal, finished: finished?.title, changed, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines, limits, brief }
 }

@@ -49,9 +49,11 @@ async function main() {
   const onPath = (name) => (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, name)))
   const settings = fs.existsSync(file) ? readSettings(fs.readFileSync(file, 'utf8'), { home: homedir(), has: onPath }) : undefined
   // The full-screen view is a way to show the same session, not a permission, so it is not part of the choice below.
-  const full = process.argv.includes('--full')
-  ensure(!full || (process.stdin.isTTY && process.stdout.isTTY), 'Koko ruudun näkymä (--full) vaatii päätteen.')
-  const started = chatArgs(process.argv.slice(2).filter((x) => x !== '--full'), settings, (d) => fs.existsSync(d))
+  // A person at a terminal gets it by default; --plain keeps the line view. A pipe or a script always gets lines.
+  const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+  ensure(!process.argv.includes('--full') || tty, 'Koko ruudun näkymä (--full) vaatii päätteen.')
+  const full = tty && !process.argv.includes('--plain')
+  const started = chatArgs(process.argv.slice(2).filter((x) => x !== '--full' && x !== '--plain'), settings, (d) => fs.existsSync(d))
   const args = started.args,
     dirs = args.filter((x) => !x.startsWith('--'))
   ensure(
@@ -136,7 +138,10 @@ async function main() {
   }
   const show = (m, i) => {
     // The model that was asked for is shown, so that nobody has to assume which one answered.
-    say(i + 1 + '.', m.pinned ? '★' : '', m.role, m.actual || m.model || '', m.text)
+    if (io.message)
+      // The full screen draws the message itself. The machine-readable tail of a proposal is not for reading.
+      io.message({ kind: m.role, n: i + 1, pinned: !!m.pinned, who: m.role === 'user' ? 'Sinä' : m.role === 'assistant' ? safe(m.actual || m.model || 'Malli') : undefined, text: safe(m.batch || m.proposal ? m.text.split('~~~fxtive')[0].trimEnd() : m.text) })
+    else say(i + 1 + '.', m.pinned ? '★' : '', m.role, m.actual || m.model || '', m.text)
     if (m.rejected) say(m.rejected)
     if (m.proposal) say(m.taken?.length ? 'Vaatimusehdotus, kirjattu: ' + m.taken.map((x) => x.ref).join(', ') : 'Vaatimusehdotus · /req review ' + (i + 1))
     if (m.batch)
@@ -250,8 +255,8 @@ async function main() {
     read: async (name) => (await api('read', { name })).text,
     refresh: async () => {
       const x = await api('list')
-      const limits = await api('home').then((h) => h.limits, () => [])
-      return { chats: x.chats.filter((t) => !t.archived), files: x.files, open: chat?.id, bar: p.name + ' · ' + model + (limits.length ? ' · ' + limits.join(' | ') : '') }
+      const limits = await api('home').then((h) => h.brief, () => [])
+      return { chats: x.chats.filter((t) => !t.archived), files: x.files, open: chat?.id, bar: p.name + ' · ' + model, limits: limits.join('   ') }
     },
   })
   process.on('SIGINT', stop)
@@ -340,13 +345,21 @@ async function main() {
           ensure(candidates.length === 1, 'Tunnus ei täsmää yksikäsitteisesti.')
           chat = await api('get', { id: candidates[0].id })
           files = []
-          say(chat.title, chat.id)
-          chat.body.slice(-4).forEach((m, i, a) => show(m, i + chat.body.length - a.length))
+          if (io.clear) {
+            // The full screen has room for the whole conversation, and its id is of no use there.
+            io.clear()
+            say(chat.title)
+            chat.body.forEach(show)
+          } else {
+            say(chat.title, chat.id)
+            chat.body.slice(-4).forEach((m, i, a) => show(m, i + chat.body.length - a.length))
+          }
           continue
         }
         if (op === '/new') {
           chat = undefined
           files = []
+          io.clear?.()
           say('Uusi keskustelu')
           continue
         }

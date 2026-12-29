@@ -53,7 +53,7 @@ fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
 const db = store(path.join(dir, 'factory.sqlite'))
 const root = fileURLToPath(new URL('.', import.meta.url))
 const pages = new Map(
-  ['index.html', 'app.js', 'style.css'].map((n) => [
+  ['index.html', 'app.js', 'style.css', 'prose.mjs'].map((n) => [
     '/' + n,
     fs.readFileSync(path.join(root, 'web', n)),
   ]),
@@ -162,7 +162,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && pages.has(page)) {
     res.setHeader(
       'Content-Type',
-      { '/index.html': 'text/html', '/app.js': 'text/javascript', '/style.css': 'text/css' }[page] +
+      { '/index.html': 'text/html', '/app.js': 'text/javascript', '/style.css': 'text/css', '/prose.mjs': 'text/javascript' }[page] +
         '; charset=utf-8',
     )
     return res.end(pages.get(page))

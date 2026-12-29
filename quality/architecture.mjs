@@ -19,7 +19,8 @@ try {
 }
 const root = fileURLToPath(new URL('../factory/', import.meta.url))
 const allowed = {
-  'web/app.js': [],
+  'web/app.js': ['/prose.mjs'],
+  'web/prose.mjs': [],
   'context.mjs': ['./trace.mjs'],
   'project.mjs': ['node:crypto', 'node:fs', 'node:path', 'node:os'],
   'batch.mjs': ['./project.mjs'],
@@ -70,7 +71,7 @@ const allowed = {
     './settings.mjs',
     './vcs.mjs',
   ],
-  'tui.mjs': [],
+  'tui.mjs': ['./web/prose.mjs'],
   'screen.mjs': ['./tui.mjs'],
   'terminal.mjs': [
     './screen.mjs',

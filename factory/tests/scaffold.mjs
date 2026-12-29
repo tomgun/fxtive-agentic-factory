@@ -18,7 +18,8 @@ test('fxtive new makes the smallest project the engine accepts, invents nothing 
   const r = spawnSync(process.execPath, [entry, dir], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /Luotu .*Oma Peli: README\.md, AGENTS\.md, package\.json, fxtive\.tests\.json\nSeuraavaksi:/)
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['AGENTS.md', 'README.md', 'fxtive.tests.json', 'package.json'])
+  // Since 29.12.2026 a new project is also a Git repository. Nothing else is added.
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['.git', 'AGENTS.md', 'README.md', 'fxtive.tests.json', 'package.json'])
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).name, 'oma-peli')
   // The same readers the engine uses take it as it is, and the start view asks for the first request.
   const p = project(dir)

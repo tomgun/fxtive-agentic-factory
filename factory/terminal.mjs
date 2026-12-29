@@ -10,6 +10,7 @@ import { trustStore } from './ledger.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
 import { readSettings, chatArgs } from './settings.mjs'
+import { commit } from './vcs.mjs'
 process.umask(0o077)
 process.on('exit', () => {
   const d = process.env.FX_RUNTIME
@@ -76,6 +77,7 @@ async function main() {
     waitForReply: true,
     work: args.includes('--vm') ? work : undefined,
     trust: trustStore(path.join(dir, 'trust')),
+    vcs: { commit },
     operator: userInfo().username,
   })
   const rl = createInterface({ input: process.stdin, output: process.stdout, crlfDelay: Infinity })
@@ -697,6 +699,7 @@ async function main() {
           say('Tallennettu', done.applied.length + '/' + x.batches.length, 'muutosjoukkoa · linkitetty', done.linked, 'testiä ·', done.closed ? 'tehtävä suljettu' : 'tehtävä avoinna')
           if (done.stopped) say('Pysähtyi:', done.stopped + (/todistavina testeinä/.test(done.stopped) ? ' Komento: /land proof' : ''))
           if (done.remaining) say('Tehtävästä on vielä ' + done.remaining + ' kriteeriä ilman läpäistyä näyttöä.')
+          if (done.commit) say(done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)
           if (done.project) say(done.project)
           if (done.advice) say(done.advice, 'Komento: /req probe auto TIEDOSTO')
           render(done).forEach((line) => say(line))

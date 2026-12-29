@@ -11,6 +11,7 @@ import { store } from './store.mjs'
 import { trustStore } from './ledger.mjs'
 import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
 import { readSettings } from './settings.mjs'
+import { commit } from './vcs.mjs'
 process.umask(0o077)
 // One command: without a project on the command line the settings file says what to open and how.
 // With one, the command line decides and the file only adds roles, limits and the limit policy.
@@ -133,6 +134,7 @@ const engine = createEngine({
   probe,
   work: options.includes('--vm') ? work : undefined,
   trust: trustStore(path.join(dir, 'trust')),
+  vcs: { commit },
   operator: userInfo().username,
   async authenticate() {
     const d = fs.mkdtempSync(path.join(tmpdir(), 'fx-auth-'))

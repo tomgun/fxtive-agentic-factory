@@ -1,0 +1,130 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { tmpdir } from 'node:os'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { commit, start } from '../vcs.mjs'
+import { project } from '../project.mjs'
+import { store } from '../store.mjs'
+import { trustStore } from '../ledger.mjs'
+import { createEngine } from '../commands.mjs'
+
+const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
+// A test identity that lives only in the test repository.
+const repo = (dir) => {
+  git(dir, 'init', '-q')
+  git(dir, 'config', 'user.name', 'Testi')
+  git(dir, 'config', 'user.email', 'testi@example.invalid')
+  git(dir, 'config', 'commit.gpgsign', 'false')
+}
+const tmp = (t) => {
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-vcs-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  return home
+}
+
+test('a commit takes exactly the named files, leaves other work alone, and a folder without a repository gets nothing', (t) => {
+  const dir = tmp(t)
+  const put = (name, text) => fs.writeFileSync(path.join(dir, name), text)
+  put('a.mjs', 'export const a = 1\n')
+  // No repository: nothing happens and nothing is created.
+  assert.equal(commit(dir, ['a.mjs'], 'x'), undefined)
+  assert.equal(fs.existsSync(path.join(dir, '.git')), false)
+  repo(dir)
+  put('oma.txt', 'kesken\n')
+  put('b.mjs', 'export const b = 1\n')
+  git(dir, 'add', 'oma.txt')
+  // The first commit of a repository, a new file, and a name that does not exist anywhere.
+  const first = commit(dir, ['a.mjs', 'puuttuu.mjs'], 'Ensimmäinen\n\nR-1')
+  assert.deepEqual([first.files, /^[0-9a-f]{7,}$/.test(first.id)], [['a.mjs'], true])
+  assert.equal(git(dir, 'show', '--name-only', '--format=%s', 'HEAD').stdout, 'Ensimmäinen\n\na.mjs\n')
+  // The person's own staged and unstaged work is where it was.
+  assert.equal(git(dir, 'status', '--porcelain').stdout, 'A  oma.txt\n?? b.mjs\n')
+  // A change and a removal in one commit. Unchanged names make no empty commit.
+  put('a.mjs', 'export const a = 2\n')
+  git(dir, 'add', 'b.mjs')
+  git(dir, 'commit', '-q', '-m', 'b', '--', 'b.mjs')
+  fs.rmSync(path.join(dir, 'b.mjs'))
+  assert.deepEqual(commit(dir, ['a.mjs', 'b.mjs'], 'Toinen').files, ['a.mjs', 'b.mjs'])
+  assert.equal(git(dir, 'show', '--name-status', '--format=', 'HEAD').stdout, 'M\ta.mjs\nD\tb.mjs\n')
+  assert.equal(commit(dir, ['a.mjs'], 'Tyhjä'), undefined)
+  assert.equal(git(dir, 'rev-list', '--count', 'HEAD').stdout, '3\n')
+  // Control characters never reach the history, and a refused commit is told, not thrown.
+  put('a.mjs', 'export const a = 3\n')
+  commit(dir, ['a.mjs'], 'Otsikko\x1b[31m\u202e')
+  assert.equal(git(dir, 'log', '-1', '--format=%s').stdout, 'Otsikko[31m\n')
+  put('a.mjs', 'export const a = 4\n')
+  fs.mkdirSync(path.join(dir, '.git', 'hooks'), { recursive: true })
+  fs.writeFileSync(path.join(dir, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\necho ei käy >&2\nexit 1\n', { mode: 0o755 })
+  assert.match(commit(dir, ['a.mjs'], 'Estetty').note, /ei käy/)
+})
+
+test('a new project starts as a repository with one commit of exactly its first files', (t) => {
+  const dir = path.join(tmp(t), 'uusi')
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'README.md'), '# uusi\n')
+  const env = { GIT_AUTHOR_NAME: 'Testi', GIT_AUTHOR_EMAIL: 'testi@example.invalid', GIT_COMMITTER_NAME: 'Testi', GIT_COMMITTER_EMAIL: 'testi@example.invalid' }
+  const made = start(dir, ['README.md'], 'Uusi projekti', env)
+  assert.deepEqual(made.files, ['README.md'])
+  assert.equal(git(dir, 'log', '--format=%s').stdout, 'Uusi projekti\n')
+  // A folder that already is inside a repository is never initialised again.
+  fs.mkdirSync(path.join(dir, 'ali'))
+  assert.equal(start(path.join(dir, 'ali'), [], 'x', env), undefined)
+  assert.equal(fs.existsSync(path.join(dir, 'ali', '.git')), false)
+})
+
+test('saving a task commits the files it wrote under the task title and its requirements, and nothing else', async (t) => {
+  const home = tmp(t)
+  const dir = path.join(home, 'projekti')
+  const put = (name, text, root = dir) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
+    fs.writeFileSync(path.join(root, name), typeof text === 'string' ? text : JSON.stringify(text, null, 2) + '\n')
+  }
+  const head = "import {test} from 'node:test';import assert from 'node:assert/strict';import {limit} from '../src/limits.mjs'\n"
+  put('src/limits.mjs', 'export const limit = 100\n')
+  put('tests/limit.test.mjs', head + "test('R-1/C-1 limit holds',()=>assert.equal(limit,100))\n")
+  put('fxtive.tests.json', { schema: 1, node: ['tests/limit.test.mjs'], minTests: 1 })
+  put('fxtive.requirements.json', { schema: 1, project: 'p', requirements: [{ id: 'R-1', text: 'Tuonnilla on yläraja.', criteria: [{ id: 'C-1', text: 'Raja on 100.', checks: ['tests/limit.test.mjs#R-1/C-1 limit holds'] }] }] })
+  repo(dir)
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'alku')
+  put('oma.txt', 'kesken\n')
+  const p = project(dir)
+  const db = store(':memory:')
+  const engine = createEngine({ projects: [p], db, edit: true, allowNode: true, trust: trustStore(path.join(home, '.fxtive', 'trust')), operator: 't', vcs: { commit } })
+  t.after(async () => {
+    await engine.close()
+    db.close()
+  })
+  const run = (op, args = {}) => engine.execute({ v: 1, project: p.id, op, ...args })
+  await run('baseline', { confirm: (await run('baseline')).token, reason: 'alku' })
+  await run('verify')
+  let chat = await run('new')
+  chat = await run('rename', { id: chat.id, rev: chat.rev, title: 'Raja 200' })
+  const proposal = { format: 'fxtive-proposal', version: 1, request: 'Raja 200', items: [{ key: 'a', by: 'user', op: 'change', ref: 'R-1/C-1', text: 'Raja on 200.' }] }
+  await run('propose', { id: chat.id, proposal, confirm: (await run('propose', { id: chat.id, proposal })).token })
+  const copy = path.join(home, 'kopio')
+  fs.cpSync(dir, copy, { recursive: true, filter: (f) => !f.includes('.git') })
+  put('src/limits.mjs', 'export const limit = 200\n', copy)
+  put('tests/limit.test.mjs', head + "test('R-1/C-1 limit holds',()=>assert.equal(limit,200))\n", copy)
+  chat = await run('get', { id: chat.id })
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy, changes: ['R-1'] })
+  const seen = await run('land', { id: chat.id })
+  const done = await run('land', { id: chat.id, confirm: seen.token })
+  assert.equal(done.stopped, undefined)
+  assert.deepEqual(done.commit?.files, ['fxtive.requirements.json', 'src/limits.mjs', 'tests/limit.test.mjs'])
+  assert.equal(git(dir, 'log', '-1', '--format=%B').stdout.trim(), 'Raja 200\n\nVaatimukset: R-1\nTallennettu Fxtivellä: 2 muutosjoukkoa')
+  assert.equal(git(dir, 'status', '--porcelain').stdout, '?? oma.txt\n')
+})
+
+test('fxtive new tells that the repository and the first commit were made', (t) => {
+  const dir = path.join(tmp(t), 'peli')
+  const entry = fileURLToPath(new URL('../scaffold.mjs', import.meta.url))
+  const r = spawnSync(process.execPath, [entry, dir], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'Testi', GIT_AUTHOR_EMAIL: 'testi@example.invalid', GIT_COMMITTER_NAME: 'Testi', GIT_COMMITTER_EMAIL: 'testi@example.invalid' } })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Git: repo luotu ja ensimmäinen commit tehty \([0-9a-f]{7,}\)\.\n/)
+  assert.equal(git(dir, 'status', '--porcelain').stdout, '')
+  assert.equal(git(dir, 'show', '--name-only', '--format=%s', 'HEAD').stdout, 'Uusi projekti peli\n\nAGENTS.md\nREADME.md\nfxtive.tests.json\npackage.json\n')
+})

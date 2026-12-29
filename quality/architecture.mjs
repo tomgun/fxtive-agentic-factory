@@ -49,9 +49,10 @@ const allowed = {
   'home.mjs': [],
   'mutants.mjs': [],
   'configure.mjs': ['node:fs', 'node:path', 'node:os', 'node:readline', './settings.mjs'],
-  'scaffold.mjs': ['node:fs', 'node:path', 'node:url'],
+  'scaffold.mjs': ['node:fs', 'node:path', 'node:url', './vcs.mjs'],
   'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs', './ledger.mjs', './trace.mjs', './settings.mjs', './home.mjs', './mutants.mjs'],
   'store.mjs': ['./project.mjs', 'node:sqlite', 'node:crypto'],
+  'vcs.mjs': ['node:fs', 'node:path', 'node:child_process'],
   'provider.mjs': ['node:child_process', 'node:fs', 'node:path', 'node:os', './project.mjs'],
   'server.mjs': [
     'node:http',
@@ -67,6 +68,7 @@ const allowed = {
     './provider.mjs',
     './ledger.mjs',
     './settings.mjs',
+    './vcs.mjs',
   ],
   'terminal.mjs': [
     'node:fs',
@@ -81,6 +83,7 @@ const allowed = {
     './ledger.mjs',
     './trace.mjs',
     './settings.mjs',
+    './vcs.mjs',
   ],
   'stdio.mjs': [
     'node:fs',

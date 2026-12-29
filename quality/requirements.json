@@ -3071,7 +3071,7 @@
     },
     {
       "id": "FX-SETUP-03",
-      "must": "Uuden projektin voi aloittaa yhdellä komennolla: fxtive new KANSIO luo uuteen tai tyhjään kansioon pienimmän projektin, jonka moottori hyväksyy sellaisenaan (README, AGENTS.md, package.json ja tyhjä testiprofiili), ja kertoo seuraavat askeleet. Komento ei keksi vaatimuksia, testejä eikä koodia. Kansioon, jossa on sisältöä, ei kirjoiteta mitään eikä olemassa olevaa tiedostoa korvata: olemassa oleva projekti otetaan käyttöön sellaisenaan. Projekti ei jää riippuvaiseksi Fxtivestä (D20).",
+      "must": "Uuden projektin voi aloittaa yhdellä komennolla: fxtive new KANSIO luo uuteen tai tyhjään kansioon pienimmän projektin, jonka moottori hyväksyy sellaisenaan (README, AGENTS.md, package.json ja tyhjä testiprofiili), ja kertoo seuraavat askeleet. Komento ei keksi vaatimuksia, testejä eikä koodia. Kansioon, jossa on sisältöä, ei kirjoiteta mitään eikä olemassa olevaa tiedostoa korvata: olemassa oleva projekti otetaan käyttöön sellaisenaan. Projekti ei jää riippuvaiseksi Fxtivestä (D20). Uusi projekti on myös Git-repo, jonka ensimmäisessä commitissa ovat täsmälleen luodut tiedostot; jos kansio on jo repon sisällä tai git puuttuu, projekti syntyy silti ja asia kerrotaan.",
       "files": [
         "factory/scaffold.mjs",
         "main.go"
@@ -3093,6 +3093,82 @@
           "before": "JSON.stringify({ schema: 1, node: [], minTests: 1 })",
           "after": "JSON.stringify({ schema: 1, node: [], minTests: 0 })",
           "test": "factory/tests/scaffold.mjs#fxtive new makes the smallest project the engine accepts, invents nothing and never writes into a folder that has content"
+        }
+      ]
+    },
+    {
+      "id": "FX-GIT-01",
+      "must": "Kun projekti on Git-repo, tallennus (land) tekee yhden paikallisen commitin täsmälleen niistä tiedostoista, jotka se kirjoitti, sekä vaatimusrekisteristä ja testiprofiilista, jos ne muuttuivat. Viestissä ovat tehtävän otsikko ja vaatimusten tunnisteet ilman ohjausmerkkejä. Käyttäjän muu keskeneräinen työ, myös indeksiin lisätty, jää koskematta. Tyhjää committia ei tehdä. Kansioon, joka ei ole repo, ei luoda mitään. Gitin hylkäämä commit ei kumoa tallennusta vaan kerrotaan käyttäjälle. Etärepoon ei oteta yhteyttä.",
+      "files": [
+        "factory/vcs.mjs",
+        "factory/commands.mjs",
+        "factory/scaffold.mjs",
+        "factory/terminal.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/vcs.mjs#a commit takes exactly the named files, leaves other work alone, and a folder without a repository gets nothing",
+        "factory/tests/vcs.mjs#a new project starts as a repository with one commit of exactly its first files",
+        "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else",
+        "factory/tests/vcs.mjs#fxtive new tells that the repository and the first commit were made"
+      ],
+      "mutations": [
+        {
+          "id": "M-GITONLY",
+          "file": "factory/vcs.mjs",
+          "before": "['commit', '-q', '-m', plain(message), '--', ...files]",
+          "after": "['commit', '-q', '-a', '-m', plain(message)]",
+          "test": "factory/tests/vcs.mjs#a commit takes exactly the named files, leaves other work alone, and a folder without a repository gets nothing"
+        },
+        {
+          "id": "M-GITNOREPO",
+          "file": "factory/vcs.mjs",
+          "before": "if (!inside(root, env)) return undefined\n  const known",
+          "after": "const known",
+          "test": "factory/tests/vcs.mjs#a commit takes exactly the named files, leaves other work alone, and a folder without a repository gets nothing"
+        },
+        {
+          "id": "M-GITPLAIN",
+          "file": "factory/vcs.mjs",
+          "before": "'-m', plain(message),",
+          "after": "'-m', message,",
+          "test": "factory/tests/vcs.mjs#a commit takes exactly the named files, leaves other work alone, and a folder without a repository gets nothing"
+        },
+        {
+          "id": "M-GITEMPTY",
+          "file": "factory/vcs.mjs",
+          "before": "if (!files.length) return undefined",
+          "after": "",
+          "test": "factory/tests/vcs.mjs#a commit takes exactly the named files, leaves other work alone, and a folder without a repository gets nothing"
+        },
+        {
+          "id": "M-GITSTART",
+          "file": "factory/vcs.mjs",
+          "before": "if (inside(root, env)) return undefined",
+          "after": "if (false) return undefined",
+          "test": "factory/tests/vcs.mjs#a new project starts as a repository with one commit of exactly its first files"
+        },
+        {
+          "id": "M-LANDCOMMIT",
+          "file": "factory/commands.mjs",
+          "before": "if (vcs && out.applied.length) {",
+          "after": "if (false) {",
+          "test": "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+        },
+        {
+          "id": "M-LANDCOMMITFILES",
+          "file": "factory/commands.mjs",
+          "before": ", registerName, configName])]",
+          "after": "])]",
+          "test": "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+        },
+        {
+          "id": "M-NEWGIT",
+          "file": "factory/scaffold.mjs",
+          "before": "const repo = start(made.dir, made.files, 'Uusi projekti ' + path.basename(made.dir))",
+          "after": "const repo = undefined",
+          "test": "factory/tests/vcs.mjs#fxtive new tells that the repository and the first commit were made"
         }
       ]
     },

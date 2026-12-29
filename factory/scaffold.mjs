@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { start } from './vcs.mjs'
 
 export function skeleton(name) {
   return {
@@ -32,7 +33,11 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   try {
     const made = create(process.argv[2])
     console.log('Luotu ' + made.dir + ': ' + made.files.join(', '))
+    // The history starts with the project. Without git, or when git refuses, the project is still complete.
+    const repo = start(made.dir, made.files, 'Uusi projekti ' + path.basename(made.dir))
+    const git = !repo ? 'Git: kansio on jo repon sisällä, joten uutta repoa ei luotu.' : repo.note ? 'Git: ensimmäinen commit jäi tekemättä (' + repo.note + ').' : 'Git: repo luotu ja ensimmäinen commit tehty (' + repo.id + ').'
     console.log('Seuraavaksi:\n  1. Kirjoita README.md:hen, mikä projekti on.\n  2. Lisää kansio asetuksiin: fxtive configure\n  3. Avaa projekti: fxtive chat (pääte) tai fxtive serve (selain) ja kerro omin sanoin, mitä haluat rakentaa.')
+    console.log(git)
   } catch (e) {
     console.error(e.message)
     process.exitCode = 1

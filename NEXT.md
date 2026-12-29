@@ -221,6 +221,14 @@ Operaattorin pyyntö: mutaatiokoe kohdeprojektille ainakin aika ajoin, ja toisen
 - Testi epäonnistui ensin viestillä "Rikkomiskoe tehdään toteutustiedostolle…" (nimetön ajo puuttui) ja todistavan neuvon testi kentän puuttumiseen.
 - Rajat: luotettuun tilaan mahtuu 200 tiedoston tulos; selaimessa ei ole painiketta nimettömälle ajolle; testien muuttuminen ei vanhenna koetta, vain toteutustiedoston muutos.
 
+## Valmistunut 29.12.2026 · Git-historia tallennuksista (Fable, macOS arm64) · FX-GIT-01, ROADMAP C6–C7
+
+- Operaattorin linjaus: uuteen projektiin `git init` ja paikalliset commitit. `factory/vcs.mjs` (kiinteät git-komennot, ei verkkoa): `fxtive new` tekee repon ja ensimmäisen commitin; `land` tekee yhden commitin kirjoittamistaan tiedostoista sekä rekisteristä ja testiprofiilista, viestinä tehtävän otsikko ja vaatimustunnisteet. Käyttäjän muu työ jää koskematta, repoton kansio jää repottomaksi, hylätty commit kerrotaan eikä kumoa tallennusta. Moottori saa toiminnon valintana `vcs` (pääte ja selain antavat sen, JSON-rivirajapinta ei).
+- **Oletus, jonka operaattori voi kumota:** commit tehdään aina, kun projekti on repo, ilman erillistä asetusta. Kysytty operaattorilta, vastausta ei vielä ole.
+- **Tarkoituksellinen testimuutos:** `factory/tests/scaffold.mjs` odottaa uuteen kansioon nyt myös `.git`-kansion.
+- Kirjattu työjonoon, ei toteutettu: uusi projekti selaimesta ja GitHub-repon luonti luvan takana (C6), yleiset keskustelut ja koko ruudun pääte (C7).
+- Rajat: commit käyttää käyttäjän omaa Git-identiteettiä ja ajaa repon hookit; allekirjoitus, joka kysyy salasanaa, epäonnistuu 20 sekunnin aikarajaan ja kerrotaan. Otsikko "Uusi keskustelu" päätyy viestiin sellaisenaan, jos keskustelua ei ole nimetty.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

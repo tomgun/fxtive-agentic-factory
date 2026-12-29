@@ -137,6 +137,7 @@ export function createEngine({
   audit,
   work,
   trust,
+  vcs,
   operator = 'operaattori',
 }) {
   const operations = [
@@ -686,6 +687,14 @@ export function createEngine({
         }
       } catch (e) {
         out.stopped = e.message
+      }
+      // What was saved becomes one local commit when the project is a Git repository. Only the files of
+      // this save are taken, and a commit that git refuses does not undo the save.
+      if (vcs && out.applied.length) {
+        const landed = open.filter(({ index }) => out.applied.includes(index))
+        const ids = [...new Set([...(seen.scope || []), ...landed.flatMap(({ m }) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
+        const made = vcs.commit(p.root, [...new Set([...landed.flatMap(({ m }) => m.batch.changes.map((f) => f.name)), registerName, configName])], (c.title || 'Fxtive-tallennus').split('\n')[0].slice(0, 72) + '\n\n' + (ids.length ? 'Vaatimukset: ' + ids.join(', ') + '\n' : '') + 'Tallennettu Fxtivellä: ' + landed.length + (landed.length === 1 ? ' muutosjoukko' : ' muutosjoukkoa'))
+        if (made) out.commit = made
       }
       // The decision of the task is never shown without the decision of the whole project beside it.
       if (proof && out.applied.length) out.advice = 'Todistava testi meni läpi heti, joten se ei ole vielä näyttänyt huomaavansa virhettä. Aja rikkomiskoe testattavalle tiedostolle.'

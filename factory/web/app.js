@@ -1440,6 +1440,7 @@ async function landDialog(proof = false) {
             (done.remaining ? ' · ' + done.remaining + ' kriteeriä vielä ilman läpäistyä näyttöä' : ''),
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
+        ...(done.commit ? [el('small', done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)] : []),
         ...(done.project ? [el('small', done.project)] : []),
         ...(done.advice ? [el('p', done.advice + ' Avaa tiedosto ja valitse Rikkomiskoe.')] : []),
       )

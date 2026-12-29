@@ -236,3 +236,14 @@ Tekemättä: `toteuta` selaimessa (agenttiajo kestää jopa puoli tuntia eikä s
 **Hylätyt vaihtoehdot.** Tavujen tallennus keskustelun tietokantaan: kasvattaisi SQLite-tiedostoa ja synkronoitavaa historiaa (D09). Sisältöosoitettu varasto `~/.fxtive`-kansioon: oikea suunta korvaukselle ja poistolle, mutta tarvitsee siivous- ja kokosäännöt (D3). Resurssit heti testikopioon: muuttaisi jokaisen resursseja sisältävän projektin näytön tunnisteen ja voisi estää tarkistuksen kokorajalla; jätetty omaksi askeleekseen (ROADMAP D4).
 
 **Claude Design.** Fxtiven agentti ajetaan taustatilassa virtuaalikoneessa, jonka verkko on rajattu mallipalveluun (D12), eikä agentille anneta selainistuntoja (D07). Claude Coden design-työkalut ovat vain interaktiivisessa istunnossa: yksi oikea taustatilan kutsu virtuaalikoneessa 29.12.2026 ei saanut niitä lainkaan. Täysin automaattista kytkentää ei siksi tehdä nyt. Avoin valinta: yhden komennon design-istunto isännällä vai virtuaalikoneessa (NEXT.md). Jos `/design` alkaa toimia taustatilassa, kytkentä on agenttityön yksi tehtävätyyppi eikä vaadi uutta arkkitehtuuria: tulos palaa samana muutosjoukkona.
+
+## D23 · Isolagentin ulkopuolella mallilla ei ole työkaluja — operaattorin linjaus 29.12.2026
+
+**Linjaus.** Testien ajo, tulosten tulkinta ja hyväksyntä tehdään isännällä tavallisella koodilla ilman kielimallia (D05, D13). Kielimalli saa toimia isännällä vain yhden vuoron tekstikutsuna ilman työkaluja: Fxtive valitsee syötteen ja käsittelee vastauksen ehdotuksena. Kaikki työ, jossa malli käyttää tiedosto-, komento- tai muita työkaluja, tehdään Isolagentin virtuaalikoneessa (D12). Tämä täsmentää D07:ää ja D12:ta eikä muuta toteutusta.
+
+**Nykytila koodissa (`factory/provider.mjs`).** Claude Coden keskustelukutsu: `--tools ''`, `--strict-mcp-config`, yksi vuoro. Codex-kutsu: `--sandbox read-only`, komentotyökalu pois. Agenttityö vain virtuaalikoneessa (FX-WORK-01).
+
+**Poikkeus, joka on olemassa ja odottaa operaattorin päätöstä.** Verkkotutkimuksen hakuaskel (FX-RESEARCH-01, malli `web`) ajetaan isännällä työkaluilla WebSearch ja WebFetch, enintään 12 vuoroa, tyhjässä kansiossa, pelkällä toimeksiannolla, paikalliset ja Tailscale-osoitteet estettyinä. Se on tämän linjauksen vastainen. Vaihtoehdot: (a) siirretään haku virtuaalikoneeseen, jolloin sivujen luku vaatii VM:n verkon avaamista tai jää pois; (b) pidetään nimettynä poikkeuksena, koska työkalut eivät koske tiedostoihin eivätkä komentoihin; (c) poistetaan WebFetch ja pidetään vain palvelun puolella tehtävä haku.
+
+**Seuraukset tuleville töille.** Kuvakaappauksen arviointi mallilla on isännällä sallittu vain työkaluttomana kutsuna. Interaktiivinen design-istunto isännällä (D22) olisi poikkeus tähän, joten sen paikka on virtuaalikone. Playwright-testien ajo isännällä ei käytä mallia, mutta ajaa agentin kirjoittamaa koodia: se on eri kysymys (B2).
+

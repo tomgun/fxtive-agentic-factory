@@ -151,6 +151,17 @@ aside {
 #body > img {
   max-width: 100%;
 }
+#stale {
+  margin: 6px 12px 0;
+  padding: 8px 10px;
+  border: 1px solid #c80;
+  border-radius: 8px;
+  font-size: 13px;
+  flex: none;
+}
+#stale[hidden] {
+  display: none;
+}
 a.tryout {
   display: inline-block;
   margin: 6px 0;

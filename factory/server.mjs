@@ -153,8 +153,24 @@ const retire = (p) => {
   }
   return out
 }
+// The program is rebuilt in place while this server keeps running the code it started with.
+const built = (() => {
+  try {
+    return fs.statSync(process.env.FX_BIN).mtimeMs
+  } catch {
+    return 0
+  }
+})()
+const stale = () => {
+  try {
+    return built > 0 && fs.statSync(process.env.FX_BIN).mtimeMs !== built
+  } catch {
+    return false
+  }
+}
 const engine = createEngine({
   projects,
+  stale,
   retire,
   preview: settings?.preview,
   assets: settings?.assets,

@@ -147,6 +147,8 @@ export function createEngine({
   root,
   // Where the project files can be tried in a browser: { port, origin? }. Only passed on to the interfaces.
   preview,
+  // Tells whether a newer build of the program exists than the one that is running.
+  stale,
   // Starts a project's own server for trying it out, in isolation: { start({ source, command, guest }), copies?(p) }.
   runner,
   // The person's settings for one project, outside the project: { load(p), save(p, o), drop(p) }.
@@ -394,7 +396,7 @@ export function createEngine({
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
     ensure(operations.includes(a.op), 'Tuntematon tai estetty komento.')
     if (a.op === 'init')
-      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}), ...(preview ? { preview } : {}), assets: assetCaps }
+      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}), ...(preview ? { preview } : {}), assets: assetCaps, stale: Boolean(stale?.()) }
     if (a.op === 'create') {
       // The running list grows, so the project is there without a restart. A refused creation leaves it as it was.
       ensure(projects.length < 12, 'Projekteja on enintään 12. Poista asetuksista jokin ennen uutta.')
@@ -448,7 +450,7 @@ export function createEngine({
       const view = () => {
         const now = serving.get(p.id)
         return {
-          running: now ? { port: now.port, remote: now.remote || null, from: now.from, since: now.since, minutes: now.minutes, notes: now.notes } : null,
+          running: now ? { port: now.port, remote: now.remote || null, from: now.from, since: now.since, minutes: now.minutes, notes: now.notes, log: String(now.log?.() || '').split('\n').filter(Boolean).slice(-12) } : null,
           saved: prefs.load(p).run || null,
           // The adapter says which folders beside the project look like work copies. Each is checked here.
           copies: (runner.copies?.(p) || []).filter((name) => {
@@ -477,7 +479,7 @@ export function createEngine({
       const started = await runner.start({ source, command: want.command.trim(), guest: want.port })
       // Remembered only once it has started, so a mistyped command does not replace one that works.
       prefs.save(p, { ...prefs.load(p), run: { command: want.command.trim(), port: want.port } })
-      const entry = { port: started.port, remote: started.remote, notes: started.notes || [], minutes: started.minutes, from: a.copy ?? null, since: Date.now(), stop: started.stop }
+      const entry = { port: started.port, remote: started.remote, notes: started.notes || [], minutes: started.minutes, from: a.copy ?? null, since: Date.now(), stop: started.stop, log: started.log }
       serving.set(p.id, entry)
       started.exited.then(() => serving.get(p.id) === entry && serving.delete(p.id))
       return view()

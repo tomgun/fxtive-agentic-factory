@@ -349,6 +349,12 @@ Operaattorin ensimmäinen oma kokeilu selaimesta (`~/code/fxtive-projects/browse
 - **Rajat:** virtuaalikoneessa ei ole verkkoa, eikä riippuvuuksia asenneta: `npm install` ei toimi, joten palvelimen pitää pärjätä kuvan Nodella ja Pythonilla. Palvelin elää enintään 120 minuuttia ja vain niin kauan kuin `fxtive serve` on käynnissä; jos `serve` tapetaan, kone sammuu vasta aikarajaansa. Palvelimen tulostetta ei näytetä käynnissä ollessa. Koneessa on sama tunnuksen paikkamerkki kuin agentilla, eli projektin koodi voisi kutsua mallipalvelua tilauksella (sama asema kuin agentilla itsellään). Yksi palvelin projektia kohti.
 - **Seuraavaksi F7:ssä:** ehdokasohjelman rakennus työkopiosta ja käynnistys omalla tilakansiollaan (vaihe 2). Se tarvitsee Go-kääntäjän ja Node-riippuvuudet virtuaalikoneeseen tai rakennuksen isännällä, mikä on oma päätöksensä: isännällä rakentaminen ajaisi agentin kirjoittamaa koodia isännällä.
 
+## Valmistunut 30.12.2026 · vanhentuneen palvelimen huomautus ja kehityspalvelimen viimeistely (Fable, macOS arm64) · FX-HOME-02, FX-SERVE-01
+
+- **Vanhentunut palvelin (ROADMAP F1):** `init` kertoo kentässä `stale`, kun ohjelmatiedosto on rakennettu uudelleen palvelimen käynnistyksen jälkeen. Selain näyttää huomautuksen pääsarakkeen yläosassa (ei sivupalkissa, joka on kännykällä piilossa). Selainkoe ajaa nyt ohjelman kopiota, jotta se voi vanhentaa sen koskematta operaattorin käyttämään tiedostoon.
+- **Kehityspalvelin:** tilan yhteydessä näkyy palvelimen viimeisin tuloste (12 riviä) ja Päivitä-painike; työkopiosta tuodussa muutosjoukossa on painike Käynnistä tämä ehdotus palvelimena.
+- **Rajat:** huomautus perustuu tiedoston muutosaikaan, joten pelkkä tiedoston koskettaminen laukaisee sen. Päätteen näkymässä huomautusta ei ole.
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

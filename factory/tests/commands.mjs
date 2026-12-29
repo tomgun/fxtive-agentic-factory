@@ -625,6 +625,12 @@ test('the project\'s own server is started by the person\'s saved command from t
   const { run, home, p, engine } = setup(t, { history: true, edit: true, runner, prefs })
   const closed = setup(t, { history: true, edit: false, runner, prefs })
   assert.equal((await closed.run('init')).operations.includes('server'), false)
+  // The interfaces are told when a newer build of the program exists than the one that is running.
+  let newer = false
+  const aged = setup(t, { history: true, stale: () => newer })
+  assert.equal((await aged.run('init')).stale, false)
+  newer = true
+  assert.deepEqual([(await aged.run('init')).stale, (await closed.run('init')).stale], [true, false])
   assert.ok((await run('init')).operations.includes('server'))
   // Nothing runs and nothing is saved yet. Without a command there is nothing to start.
   assert.deepEqual(await run('server'), { running: null, saved: null, copies: [] })
@@ -634,6 +640,8 @@ test('the project\'s own server is started by the person\'s saved command from t
   assert.deepEqual([calls.length, prefs.load(p)], [0, {}])
   // The first start names the command and the port the server listens on. They are remembered outside the project.
   const up = await run('server', { start: true, command: 'node server.mjs --port $PORT', port: 3000 })
+  // What the server last printed is shown with it.
+  assert.deepEqual(up.running.log, ['kuuntelee'])
   assert.deepEqual([up.running.port, up.running.remote, up.running.from, up.running.notes, up.saved], [4181, 'https://kone.ts.net:4181/', null, ['välitys lisätty'], { command: 'node server.mjs --port $PORT', port: 3000 }])
   assert.deepEqual([calls[0].source.root, calls[0].command, calls[0].guest], [p.root, 'node server.mjs --port $PORT', 3000])
   assert.deepEqual([prefs.load(p).run, fs.readdirSync(p.root)], [{ command: 'node server.mjs --port $PORT', port: 3000 }, ['example.js']])

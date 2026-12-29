@@ -1572,7 +1572,7 @@
     },
     {
       "id": "FX-SERVE-01",
-      "must": "Projektin oman palvelimen voi käynnistää kokeiltavaksi käyttöliittymästä, kun agenttityö virtuaalikoneessa on sallittu. Palvelin ajetaan virtuaalikoneessa kertakäyttöisestä kopiosta, joka sisältää vain Fxtiven lukemat ja kuljettamat tiedostot: projektin tallennetusta tilasta tai projektin vieressä olevasta työkopiosta. Yksi vieraan portti julkaistaan isännän osoitteeseen 127.0.0.1 omaan vapaaseen porttiinsa, jota selain suostuu avaamaan. Käynnistyskomento ja portti ovat käyttäjän oma asetus projektin ulkopuolella, tallennettuna vasta onnistuneen käynnistyksen jälkeen. Projektilla on yksi palvelin kerrallaan, epäonnistunut käynnistys kertoo syyn ja palvelimen tulosteen, ja pysäytys sammuttaa koneen, vapauttaa portin ja poistaa kopion. Projektiin ei kirjoiteta mitään.",
+      "must": "Projektin oman palvelimen voi käynnistää kokeiltavaksi käyttöliittymästä, kun agenttityö virtuaalikoneessa on sallittu. Palvelin ajetaan virtuaalikoneessa kertakäyttöisestä kopiosta, joka sisältää vain Fxtiven lukemat ja kuljettamat tiedostot: projektin tallennetusta tilasta tai projektin vieressä olevasta työkopiosta. Yksi vieraan portti julkaistaan isännän osoitteeseen 127.0.0.1 omaan vapaaseen porttiinsa, jota selain suostuu avaamaan. Käynnistyskomento ja portti ovat käyttäjän oma asetus projektin ulkopuolella, tallennettuna vasta onnistuneen käynnistyksen jälkeen. Projektilla on yksi palvelin kerrallaan, epäonnistunut käynnistys kertoo syyn ja palvelimen tulosteen, ja pysäytys sammuttaa koneen, vapauttaa portin ja poistaa kopion. Projektiin ei kirjoiteta mitään. Käynnissä olevan palvelimen viimeisin tuloste näytetään sen tilan yhteydessä.",
       "files": [
         "factory/runner.mjs",
         "factory/commands.mjs",
@@ -1651,6 +1651,35 @@
           "before": "\tneed(match(\"^eng-[0-9a-f]{16}$\", name), \"Virheellinen virtuaalikoneen nimi\")\n",
           "after": "",
           "test": "local/fxtive#TestVMRun"
+        },
+        {
+          "id": "M-SERVELOG",
+          "file": "factory/commands.mjs",
+          "before": "log: String(now.log?.() || '').split('\\n').filter(Boolean).slice(-12) }",
+          "after": "log: [] }",
+          "test": "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
+        }
+      ]
+    },
+    {
+      "id": "FX-HOME-02",
+      "must": "Käyttöliittymä saa tiedon, kun ohjelmasta on rakennettu uudempi versio kuin se, jota käynnissä oleva palvelin ajaa, ja näyttää siitä huomautuksen pääsarakkeessa ilman sivun latausta, myös kapealla näytöllä.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js",
+        "factory/web/index.html"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
+      ],
+      "mutations": [
+        {
+          "id": "M-OLDBUILD",
+          "file": "factory/commands.mjs",
+          "before": "stale: Boolean(stale?.()) }",
+          "after": "stale: false }",
+          "test": "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
         }
       ]
     },

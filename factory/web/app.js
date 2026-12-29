@@ -900,7 +900,7 @@ async function projectChange() {
 $('projects').onchange = projectChange
 // The project's own server, for an application that needs one to be tried. It runs in a virtual
 // machine from a copy of the files, on a port of its own.
-async function serverDialog(x) {
+async function serverDialog(x, pick) {
   x ||= await api('server')
   if (x.running) {
     const r = x.running
@@ -916,7 +916,8 @@ async function serverDialog(x) {
       far.rel = 'noopener'
       rows.push(el('br'), far)
     }
-    dialog('Kehityspalvelin · ' + p.name, ...rows, ...r.notes.map((n) => el('small', n)))
+    dialog('Kehityspalvelin · ' + p.name, ...rows, ...r.notes.map((n) => el('small', n)), ...(r.log.length ? [el('small', 'Palvelimen viimeisin tuloste'), el('pre', r.log.join('\n'))] : []))
+    action('Päivitä', async () => serverDialog())
     action('Pysäytä palvelin', async () => serverDialog(await api('server', { stop: true })), true)
     return
   }
@@ -935,7 +936,8 @@ async function serverDialog(x) {
   source.setAttribute('aria-label', 'Mikä versio käynnistetään')
   source.add(option('', 'Projektin tallennettu tila'))
   for (const name of x.copies) source.add(option(name, 'Työkopio ' + name + ' (ei vielä tallennettu)'))
-  if (x.copies.length) source.value = x.copies.at(-1)
+  if (pick && x.copies.includes(pick)) source.value = pick
+  else if (x.copies.length) source.value = x.copies.at(-1)
   dialog(
     'Kehityspalvelin · ' + p.name,
     el('p', 'Käynnistä projektin oma palvelin kokeiltavaksi. Se ajetaan virtuaalikoneessa projektin kopiosta, eikä projektiin kirjoiteta mitään. Pelkkiä sivuja varten riittää Kokeile selaimessa.'),
@@ -954,6 +956,14 @@ async function serverDialog(x) {
   )
 }
 $('devserver').onclick = () => serverDialog()
+// A server that keeps running old code says so. Asked when the window is returned to, and now and then.
+const ageCheck = async () => {
+  try {
+    $('stale').hidden = !(await api('init')).stale
+  } catch {}
+}
+window.addEventListener('focus', ageCheck)
+setInterval(ageCheck, 300000)
 // An idea about Fxtive itself, written down while it is fresh. It goes to the maintainer's list, not to the project.
 $('feedback').onclick = () => {
   const field = el('textarea')
@@ -1132,6 +1142,8 @@ function message(m, index) {
     link.target = '_blank'
     link.rel = 'noopener'
     a.append(link)
+    // An application that needs its own server is started from the same copy.
+    if (conf.operations.includes('server')) a.append(btn('Käynnistä tämä ehdotus palvelimena', () => serverDialog(undefined, m.copy), 'flink'))
   }
   // Pictures of the result, such as a worker's screenshots. Each is fetched when the message is drawn.
   if (m.shots?.length) {
@@ -2311,6 +2323,7 @@ async function init() {
   $('dropproject').hidden = !conf.operations.includes('remove')
   $('feedback').hidden = !conf.operations.includes('feedback')
   $('devserver').hidden = !conf.operations.includes('server')
+  $('stale').hidden = !conf.stale
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.
   for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))

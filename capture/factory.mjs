@@ -1,12 +1,15 @@
 import { chromium } from 'playwright'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, appendFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, appendFileSync, readdirSync, mkdirSync, existsSync, utimesSync, copyFileSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
-const bin = resolve(process.argv[2])
 const home = mkdtempSync(join(tmpdir(), 'fxtive-browser-'))
+// A copy of the program, so that this run can age it without touching the one a person may be using.
+const bin = join(home, 'fxtive-under-test')
+copyFileSync(resolve(process.argv[2]), bin)
+chmodSync(bin, 0o700)
 const dir = join(home, 'Pulse'),
   other = join(home, 'Lab')
 execFileSync(bin, ['quality-demo', dir])
@@ -566,9 +569,14 @@ try {
   await button('Tuo keskustelu')
   await (await chooser).setFiles(saved)
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
+  // A program rebuilt while this server runs is told in the view, without a reload.
+  assert.equal(await q('#stale').isVisible(), false)
+  utimesSync(bin, new Date(), new Date())
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await q('#stale').waitFor({ state: 'visible' })
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal, screenshots, feedback',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal, screenshots, feedback, stale notice',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

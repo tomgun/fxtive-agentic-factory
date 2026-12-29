@@ -14,7 +14,8 @@ export const textName =
   /\.(?:md|txt|css|scss|html|vue|svelte|jsx?|tsx?|mjs|cjs|json|go|rs|cpp|hpp|c|h|cs|py|rb|sh|swift|java|kt|sql|ya?ml|toml|xml|dart|php|lua|gd|glsl|wgsl|graphql|proto|mod)$/i
 // Files a project carries that Fxtive never reads as text: pictures, models, sound, fonts, video.
 export const assetName = /\.(?:png|jpe?g|webp|gif|avif|ico|svg|glb|ogg|mp3|wav|m4a|flac|woff2?|ttf|otf|mp4|webm)$/i
-export const assetLimit = 24 * 1024 * 1024
+// Roomy defaults for what one import may carry. The settings can change them (assets.fileMb, assets.totalMb).
+export const assetLimits = { file: 100 * 1024 * 1024, total: 512 * 1024 * 1024 }
 function control(dir) {
   return fs.existsSync(path.join(dir, 'control/guest.py')) && fs.existsSync(path.join(dir, 'vm.go'))
 }
@@ -90,8 +91,8 @@ export function readAsset(p, name, kind = assetName) {
   const file = path.join(p.root, name)
   const s = fs.lstatSync(file, { throwIfNoEntry: false })
   ensure(
-    s?.isFile() && s.nlink === 1 && s.size > 0 && s.size <= assetLimit && fs.realpathSync(file) === file && file.startsWith(p.root + '/'),
-    'Resurssi ei kelpaa: ' + name + '. Tarvitaan tavallinen enintään 24 Mt tiedosto ilman linkkejä.',
+    s?.isFile() && s.nlink === 1 && s.size > 0 && fs.realpathSync(file) === file && file.startsWith(p.root + '/'),
+    'Resurssi ei kelpaa: ' + name + '. Tarvitaan tavallinen tiedosto, joka ei ole tyhjä eikä linkki.',
   )
   for (let dir = path.dirname(file); dir !== p.root; dir = path.dirname(dir)) ensure(!control(dir))
   const bytes = fs.readFileSync(file)

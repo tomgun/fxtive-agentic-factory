@@ -126,6 +126,7 @@ const create = (name) => {
 const engine = createEngine({
   projects,
   preview: settings?.preview,
+  assets: settings?.assets,
   create: newRoot ? create : undefined,
   root: newRoot && (newRoot.startsWith(homedir() + '/') ? '~' + newRoot.slice(homedir().length) : newRoot),
   db,

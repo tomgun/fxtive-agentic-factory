@@ -1,4 +1,4 @@
-import { read, readAsset, list, absent, assetName, hash, ensure, apply } from './project.mjs'
+import { read, readAsset, list, absent, assetName, assetLimits, hash, ensure, apply } from './project.mjs'
 export function isLocked(name, tests = []) {
   return (
     tests.includes(name) ||
@@ -35,7 +35,8 @@ function hunk(from, to) {
 // A copy of the project, such as a worker's result, is untrusted input to the same rules.
 // base: file digests when the copy was made. With it only the worker's own changes come back,
 // and a file changed on both sides stops the import instead of reverting the user's edit.
-export function fromCopy(p, copy, tests = [], open = [], base) {
+export function fromCopy(p, copy, tests = [], open = [], base, limits = assetLimits) {
+  const mb = (n) => Math.max(1, Math.ceil(n / 1048576))
   const mine = list(p),
     theirs = list(copy)
   ensure(!mine.limited && !theirs.limited, 'Rajaa projekti pienempään kansioon.')
@@ -76,8 +77,12 @@ export function fromCopy(p, copy, tests = [], open = [], base) {
       ensure(readAsset(p, name).digest === next.digest, 'Resurssin korvaamista ei vielä tueta: ' + name + '. Anna uudelle versiolle uusi nimi.')
       continue
     }
+    // The limits are the person's own. The refusal says which setting to raise.
+    ensure(next.size <= limits.file, 'Resurssi ' + name + ' on ' + mb(next.size) + ' Mt, raja on ' + mb(limits.file) + ' Mt. Nosta asetusta assets.fileMb, jos tiedosto kuuluu projektiin.')
     edits.push({ file: name, asset: { size: next.size, digest: next.digest, root: copy.root } })
   }
+  const carried = edits.reduce((n, e) => n + (e.asset?.size || 0), 0)
+  ensure(carried <= limits.total, 'Muutosjoukon resurssit ovat yhteensä ' + mb(carried) + ' Mt, raja on ' + mb(limits.total) + ' Mt. Nosta asetusta assets.totalMb tai tuo resurssit useammassa erässä.')
   ensure(edits.length, 'Työkopio ei sisällä muutoksia.')
   // Acceptance changes and implementation are separate change sets with separate approvals.
   const accepts = (e) => open.includes(e.file)
@@ -167,11 +172,8 @@ function build(edits, inputs, p, tests, open = [], wide = false) {
     parts.push({ index, before, after, line: src.text.slice(0, index).split('\n').length })
   }
   const changes = []
-  let carried = 0
   for (const [name, { src, parts, text, gone, asset, digest }] of groups) {
     if (asset) {
-      carried += asset.size
-      ensure(carried <= 64 * 1024 * 1024, 'Muutosjoukon resurssit ylittävät 64 Mt.')
       // No parts: the bytes stay in the work copy until approval and are named by their digest.
       changes.push({ name, created: true, asset, original: null, result: digest, parts: [] })
       continue

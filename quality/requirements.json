@@ -1117,13 +1117,14 @@
     },
     {
       "id": "FX-EDIT-10",
-      "must": "Työkopion tuonti tuo uuden resurssitiedoston (kuva, 3D-malli, ääni, fontti, video; enintään 24 Mt, muutosjoukossa yhteensä 64 Mt) samaan muutosjoukkoon nimen ja tavujen tiivisteen perusteella. Tavut luetaan työkopiosta vasta hyväksynnässä ja kirjoitetaan vain, jos ne ovat täsmälleen näytetyt; muuten koko tallennus hylätään. Projektissa jo olevaa resurssia ei korvata eikä poisteta, resurssi ei pääse suojattuun polkuun, linkkejä ei seurata, ja kumoaminen poistaa resurssin vain, kun sen sisältö on yhä kirjoitettu. Resurssi näkyy katselmointihaarassa ja tallennuksen commitissa tavuilleen. Resurssi ei kuulu testikopioon eikä testinäyttöön.",
+      "must": "Työkopion tuonti tuo uuden resurssitiedoston (kuva, 3D-malli, ääni, fontti, video; kokorajat ovat asetus assets.fileMb ja assets.totalMb, oletuksena 100 Mt tiedostoa ja 512 Mt muutosjoukkoa kohti, ja ylitys kertoo nostettavan asetuksen) samaan muutosjoukkoon nimen ja tavujen tiivisteen perusteella. Tavut luetaan työkopiosta vasta hyväksynnässä ja kirjoitetaan vain, jos ne ovat täsmälleen näytetyt; muuten koko tallennus hylätään. Projektissa jo olevaa resurssia ei korvata eikä poisteta, resurssi ei pääse suojattuun polkuun, linkkejä ei seurata, ja kumoaminen poistaa resurssin vain, kun sen sisältö on yhä kirjoitettu. Resurssi näkyy katselmointihaarassa ja tallennuksen commitissa tavuilleen. Resurssi ei kuulu testikopioon eikä testinäyttöön.",
       "files": [
-        "factory/project.mjs",
         "factory/batch.mjs",
         "factory/commands.mjs",
-        "factory/verify.mjs",
-        "factory/vcs.mjs"
+        "factory/project.mjs",
+        "factory/settings.mjs",
+        "factory/vcs.mjs",
+        "factory/verify.mjs"
       ],
       "tests": [
         "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything",
@@ -1160,9 +1161,9 @@
         },
         {
           "id": "M-ASSETSIZE",
-          "file": "factory/project.mjs",
-          "before": "s.size <= assetLimit &&",
-          "after": "s.size <= assetLimit * 2 &&",
+          "file": "factory/batch.mjs",
+          "before": "ensure(next.size <= limits.file,",
+          "after": "ensure(true,",
           "test": "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything"
         },
         {
@@ -1171,6 +1172,13 @@
           "before": "f.bytes ?? f.text",
           "after": "f.text",
           "test": "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+        },
+        {
+          "id": "M-ASSETTOTAL",
+          "file": "factory/batch.mjs",
+          "before": "ensure(carried <= limits.total,",
+          "after": "ensure(true,",
+          "test": "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything"
         }
       ]
     },

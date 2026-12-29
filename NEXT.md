@@ -303,7 +303,7 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.
 2. Verkkotutkimuksen hakuaskel: pysyy isännällä nimettynä poikkeuksena, kunnes hakukone on tehty (D23). Ylläpitäjän oletus, ellei toisin sanota.
-3. PÄÄTETTY 29.12.2026: resurssitiedostojen rajat siirretään asetukseksi, koska ne voivat helposti olla suurempia. Toteuttamatta.
+3. TEHTY 29.12.2026: resurssitiedostojen rajat ovat asetus `assets: { fileMb, totalMb }`, oletus 100 Mt tiedostoa ja 512 Mt tuontia kohti (aiemmin kiinteät 24 ja 64 Mt). Ylitys nimeää nostettavan asetuksen. Huomio: GitHub hylkää yli 100 Mt tiedoston tavallisessa repossa, ja jokainen resurssi luetaan kokonaan muistiin.
 4. Design-istunto virtuaalikoneessa vaatii yhden interaktiivisen kokeen (D22, D23).
 5. PÄÄTETTY 29.12.2026: käyttöliittymän muutoksista kuvat katselmointiin (haara tai PR), ja operaattori kokeilee ehdotettua muutosta itse ennen hyväksyntää: selainsovellus localhostissa tai asennettuna VPS:lle tai pilveen, muu ohjelma (mobiilisimulaattori, VST-isäntä) projektikohtaisella käynnistyskomennolla omalla koneella. Staattinen esikatselu tallennetusta tilasta on tehty (FX-PREVIEW-01), muu toteuttamatta.
 6. PÄÄTETTY 29.12.2026: Playwright ajetaan virtuaalikoneessa ja kuvat tuodaan työkopiosta tiedostoina. Toteuttamatta.

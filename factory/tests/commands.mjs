@@ -404,7 +404,8 @@ test('a work copy may remove an implementation file with undo and bring a larger
   await assert.rejects(take(), /1–64/)
 })
 test('a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything', async (t) => {
-  const { run, home, p } = setup(t, { history: true, edit: true })
+  // The size limits are the person's own setting. Small ones here keep the test files small.
+  const { run, home, p } = setup(t, { history: true, edit: true, assets: { file: 2000, total: 3000 } })
   const at = (name) => path.join(p.root, name)
   const copy = path.join(home, 'copy')
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 255, 254])
@@ -461,7 +462,19 @@ test('a work copy brings a new asset file bound to its bytes, written on approva
   }
   await refused('test/shot.png', (f) => fs.writeFileSync(f, png), /resurssi ei kelpaa/)
   await refused('art/empty.png', (f) => fs.writeFileSync(f, ''), /Resurssi ei kelpaa/)
-  await refused('art/big.glb', (f) => fs.writeFileSync(f, Buffer.alloc(24 * 1024 * 1024 + 1, 1)), /Resurssi ei kelpaa/)
+  await refused('art/big.glb', (f) => fs.writeFileSync(f, Buffer.alloc(2001, 1)), /art\/big\.glb on 1 Mt.*assets\.fileMb/)
+  fresh()
+  fs.writeFileSync(path.join(copy, 'art/fits.glb'), Buffer.alloc(2000, 1))
+  await take()
+  assert.equal(chat.body.at(-1).batch.changes[0].asset.size, 2000)
+  fs.writeFileSync(path.join(copy, 'art/second.glb'), Buffer.alloc(1001, 2))
+  await assert.rejects(take(), /yhteensä.*assets\.totalMb/)
+  // Without a setting the defaults are roomy: one file up to 100 MiB, a change set up to 512 MiB.
+  const spare = store(':memory:')
+  const plain = createEngine({ projects: [p], db: spare, edit: true })
+  assert.deepEqual((await plain.execute({ v: 1, op: 'init' })).assets, { file: 100 * 1024 * 1024, total: 512 * 1024 * 1024 })
+  await plain.close()
+  spare.close()
   fs.writeFileSync(path.join(home, 'outside.png'), png)
   fresh()
   fs.symlinkSync(path.join(home, 'outside.png'), path.join(copy, 'art/link.png'))
@@ -755,6 +768,8 @@ test('delegated work runs in a fresh copy within limits and comes back only as p
   assert.deepEqual([seen[0].model, seen[0].limits], ['fable', { turns: 20, minutes: 15 }])
   assert.match(seen[0].prompt, /Vaihda luku/)
   assert.match(seen[0].prompt, /REQ-1/)
+  // The worker is told the rules the import enforces, with the size limit that is in force.
+  assert.match(seen[0].prompt, /new asset files \(png, .*at most 100 MiB each\)/)
   assert.deepEqual(chat.body.map((m) => [m.role, m.model, !!m.batch]), [
     ['user', 'vm-fable', false],
     ['assistant', 'vm-fable', false],

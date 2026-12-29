@@ -58,6 +58,9 @@ test('the preview serves the files of a project as they are on disk, by name, an
   assert.deepEqual(read({ port: 4173, preview: { port: 4174, origin: 'https://kone.verkko.ts.net:8443' } }).preview, { port: 4174, origin: 'https://kone.verkko.ts.net:8443' })
   assert.deepEqual(read({ preview: { port: 4174 } }).preview, { port: 4174 })
   assert.equal(read({}).preview, undefined)
+  // Asset limits are megabytes in the file and bytes for the engine. A partial choice keeps the other default.
+  assert.deepEqual([read({ assets: { fileMb: 300, totalMb: 2000 } }).assets, read({ assets: { fileMb: 5 } }).assets, read({}).assets], [{ file: 300 * 1048576, total: 2000 * 1048576 }, { file: 5 * 1048576 }, undefined])
+  for (const bad of [{ fileMb: 0 }, { fileMb: 1.5 }, { totalMb: '9' }, { muu: 1 }, 5]) assert.throws(() => read({ assets: bad }), /assets/, JSON.stringify(bad))
   for (const bad of [{ port: 80 }, { port: 4173 }, {}, { port: 4174, origin: 'http://x' }, { port: 4174, origin: 'https://x/polku' }, { port: 4174, muu: 1 }, 4174])
     assert.throws(() => read({ port: 4173, preview: bad }), /preview/, JSON.stringify(bad))
 })

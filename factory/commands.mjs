@@ -1,5 +1,5 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
-import { project, list, read, ensure, hash } from './project.mjs'
+import { project, list, read, ensure, hash, assetLimits } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
 import { home } from './home.mjs'
@@ -98,9 +98,9 @@ function upgrade(p, c) {
   return c
 }
 // What a worker is told. The rules repeat what the import enforces, so honest work is not rejected.
-function taskFor(text, ids, context) {
+function taskFor(text, ids, context, fileLimit) {
   return (
-    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Text source files are brought back, and so are new asset files (png, jpg, webp, gif, avif, ico, svg, glb, ogg, mp3, wav, m4a, flac, woff, woff2, ttf, otf, mp4, webm; at most 24 MiB each). Other binary files are dropped. This copy does not hold the assets the project already has: never replace or remove one, give a new version a new name. Tests cannot read asset files. Do not change fxtive.tests.json, fxtive.requirements.json, requirements.json, package.json or existing tests' +
+    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Text source files are brought back, and so are new asset files (png, jpg, webp, gif, avif, ico, svg, glb, ogg, mp3, wav, m4a, flac, woff, woff2, ttf, otf, mp4, webm; at most ' + Math.max(1, Math.floor(fileLimit / 1048576)) + ' MiB each). Other binary files are dropped. This copy does not hold the assets the project already has: never replace or remove one, give a new version a new name. Tests cannot read asset files. Do not change fxtive.tests.json, fxtive.requirements.json, requirements.json, package.json or existing tests' +
     (ids.length
       ? '. One exception, for these requirements named by the user: ' +
         ids.join(', ') +
@@ -147,7 +147,10 @@ export function createEngine({
   root,
   // Where the project files can be tried in a browser: { port, origin? }. Only passed on to the interfaces.
   preview,
+  // How large an asset file and all the assets of one import may be, in bytes. Default: assetLimits.
+  assets,
 }) {
+  const assetCaps = { ...assetLimits, ...(assets || {}) }
   const operations = [
     ...base,
     ...tracing,
@@ -204,6 +207,7 @@ export function createEngine({
       cfg.locked,
       ids.length ? [...open, configName] : [],
       base,
+      assetCaps,
     )
     const add = (proposal, label) =>
       proposal &&
@@ -350,7 +354,7 @@ export function createEngine({
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
     ensure(operations.includes(a.op), 'Tuntematon tai estetty komento.')
     if (a.op === 'init')
-      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}), ...(preview ? { preview } : {}) }
+      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}), ...(preview ? { preview } : {}), assets: assetCaps }
     if (a.op === 'create') {
       // The running list grows, so the project is there without a restart. A refused creation leaves it as it was.
       ensure(projects.length < 12, 'Projekteja on enintään 12. Poista asetuksista jokin ennen uutta.')
@@ -1173,7 +1177,7 @@ export function createEngine({
       const attempt = async (text) => {
         let end
         try {
-          const result = await work(a.model.slice(3), taskFor(text, changes, frame?.text), made.dir, { turns, minutes }, controller.signal)
+          const result = await work(a.model.slice(3), taskFor(text, changes, frame?.text, assetCaps.file), made.dir, { turns, minutes }, controller.signal)
           end = { result, limited: !result.ok && isLimit(result.summary) }
         } catch (e) {
           end = { error: e, limited: isLimit(e.message) && !controller.signal.aborted }

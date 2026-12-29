@@ -21,13 +21,18 @@ export function readSettings(text, { home, has }) {
   } catch {
     fail('JSON ei kelpaa')
   }
-  only(o, ['projects', 'root', 'preview', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
+  only(o, ['projects', 'root', 'preview', 'assets', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
   const dirs = o.projects ?? []
   if (!Array.isArray(dirs) || !dirs.length || dirs.length > 12 || !dirs.every((d) => typeof d === 'string' && d && !d.startsWith('--')))
     fail('projects: anna 1–12 projektikansiota')
   // The one folder in which an interface may create a new project. Without it none is created.
   if (o.root !== undefined && !(typeof o.root === 'string' && o.root && !o.root.startsWith('--'))) fail('root: anna yksi kansio, johon uudet projektit luodaan')
   const expand = (d) => (d === '~' || d.startsWith('~/') ? home + d.slice(1) : d)
+  // How large an asset file, and all the assets of one import, may be. Megabytes, the person's own choice.
+  if (o.assets !== undefined) {
+    only(o.assets, ['fileMb', 'totalMb'], 'assets')
+    for (const k of ['fileMb', 'totalMb']) if (o.assets[k] !== undefined && !(Number.isInteger(o.assets[k]) && o.assets[k] >= 1 && o.assets[k] <= 65536)) fail('assets.' + k + ' on kokonaisluku 1–65536 (megatavua)')
+  }
   // A second local port that serves the project files for trying them out in a browser, and
   // optionally the one remote address a private-network proxy gives it.
   if (o.preview !== undefined) {
@@ -74,6 +79,7 @@ export function readSettings(text, { home, has }) {
     dirs: dirs.map(expand),
     ...(o.root === undefined ? {} : { root: expand(o.root) }),
     ...(o.preview === undefined ? {} : { preview: { ...o.preview } }),
+    ...(o.assets === undefined ? {} : { assets: { ...(o.assets.fileMb ? { file: o.assets.fileMb * 1048576 } : {}), ...(o.assets.totalMb ? { total: o.assets.totalMb * 1048576 } : {}) } }),
     roles,
     limits,
     onLimit,

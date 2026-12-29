@@ -130,6 +130,7 @@ Kun haluat suorat malliyhteydet, valitse vain tarvitsemasi valinnat.
   "projects": ["~/code/retkipeli"],
   "root": "~/code",
   "preview": { "port": 4174, "origin": "https://KONE.VERKKO.ts.net:8443" },
+  "assets": { "fileMb": 100, "totalMb": 512 },
   "port": 4173,
   "origin": "https://KONE.VERKKO.ts.net",
   "allow": { "edit": true, "nodeTests": true },

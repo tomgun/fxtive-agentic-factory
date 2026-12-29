@@ -299,6 +299,12 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 - **Rajat:** oikeaa agenttiajoa (`/delegate`) ei ajettu uudella profiililla, vain `smoke`. Tunnuksen tilausta ei voi tarkistaa koodista: se on se tili, jolla operaattori kirjautui selaimessa luontihetkellä. Tunnus vanhenee aikanaan (Claude Coden mukaan pitkäikäinen), jolloin se luodaan uudelleen. Codex-profiili on ennallaan: kirjautuminen on yhä vieraassa.
 - **Claude Design, interaktiivinen koe VM:ssä (operaattorin pyytämä):** ohjasin interaktiivista Claude Code -istuntoa virtuaalikoneessa näennäispäätteen kautta, kun koneessa oli vielä claude.ai-kirjautuminen. Komentovalikossa näkyivät `/design` ja `/design-sync`, ja malli luetteli `mcp__claude-artifacts__*`-työkalut, vaikka liittimien välityspalvelin oli kielletty. Design-artifaktin luontia ei kokeiltu. Johtopäätös: Design toimii VM:ssä vain interaktiivisena ja vain claude.ai-kirjautumisella, eli ei tunnuksella toimivassa agenttiprofiilissa. Ehdotus: erillinen design-profiili omalla Isolagent-asetuksellaan (kirjautuminen vieraassa, `.claude.ai` sallittu, liittimet kielletty), käytössä vain operaattorin käynnistämässä design-istunnossa. Toteuttamatta.
 
+## Valmistunut 29.12.2026 · välitykset käynnistyksessä (Fable, macOS arm64) · FX-REMOTE-02
+
+- **Tehty operaattorin pyynnöstä:** asetus `tailscale: true` antaa `fxtive serve`n käynnistykselle luvan lisätä nimettyjen ts.net-osoitteiden välitykset (`tailscale serve --bg --https=PORTTI PAIKALLINEN`). Suunnitelma on puhdas funktio (`factory/tailnet.mjs`): oikein oleva välitys jätetään, muualle johtavaa porttia ei korvata, vain `serve` (ei `funnel`), mitään ei poisteta. Käynnistys tulostaa, mitä lisättiin tai miksi ei.
+- **Operaattorin asetuksiin lisätty:** `preview` (portti 4174, etäosoite portissa 8443), `root: ~/code/fxtive-projects` (kansio luotu) ja `tailscale: true`. Varmuuskopio `~/.fxtive/config.json.ennen-esikatselua`.
+- **Rajat:** palvelimen puolen ajoa (komennon suoritus ja asetuksen portti) ei kata yksikkötesti eikä mutaatio; vain suunnitelma ja asetuksen lukija on testattu. Välityksiä ei poisteta, kun palvelin sammuu tai asetus poistetaan: ne jäävät Tailscaleen, kunnes ne poistaa itse (`tailscale serve --https=PORTTI off`).
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

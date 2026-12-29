@@ -21,7 +21,7 @@ export function readSettings(text, { home, has }) {
   } catch {
     fail('JSON ei kelpaa')
   }
-  only(o, ['projects', 'root', 'preview', 'assets', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
+  only(o, ['projects', 'root', 'preview', 'assets', 'tailscale', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
   const dirs = o.projects ?? []
   if (!Array.isArray(dirs) || !dirs.length || dirs.length > 12 || !dirs.every((d) => typeof d === 'string' && d && !d.startsWith('--')))
     fail('projects: anna 1–12 projektikansiota')
@@ -74,6 +74,8 @@ export function readSettings(text, { home, has }) {
   const onLimit = o.onLimit ?? 'tell'
   if (!['tell', 'switch'].includes(onLimit)) fail('onLimit on tell tai switch')
   if (o.awake !== undefined && typeof o.awake !== 'boolean') fail('awake on true tai false')
+  // Whether the start may add private-network forwarding for the named addresses. Never on unasked.
+  if (o.tailscale !== undefined && typeof o.tailscale !== 'boolean') fail('tailscale on true tai false')
   return {
     flags,
     dirs: dirs.map(expand),
@@ -84,6 +86,7 @@ export function readSettings(text, { home, has }) {
     limits,
     onLimit,
     awake: o.awake !== false,
+    ...(o.tailscale === true ? { tailscale: true } : {}),
   }
 }
 // What Fxtive itself has spent of one subscription inside the rolling window. The provider's real

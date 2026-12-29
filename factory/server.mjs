@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
@@ -14,6 +14,7 @@ import { invoke, command, auth, work, codexChoice, codexLimits } from './provide
 import { readSettings, addProject } from './settings.mjs'
 import { createIn } from './scaffold.mjs'
 import { answer, hostOk } from './preview.mjs'
+import { wanted, plan } from './tailnet.mjs'
 import { commit, review, drop } from './vcs.mjs'
 process.umask(0o077)
 // One command: without a project on the command line the settings file says what to open and how.
@@ -237,6 +238,27 @@ if (shown)
       res.end(out.body)
     })
     .listen(shown.port, '127.0.0.1')
+// With the person's leave in the settings, the start adds the private-network forwarding that the
+// named addresses need. Fixed commands, inside the private network only, and never over what is there.
+function forward() {
+  const want = wanted({ port: fixed, origin: remote, preview: shown })
+  if (!settings?.tailscale || !want.length) return []
+  const tailscale = (args) => spawnSync('tailscale', args, { encoding: 'utf8', timeout: 15000 })
+  const seen = tailscale(['serve', 'status', '--json'])
+  if (seen.error || seen.status !== 0) return ['Tailscale: tilaa ei saatu luettua, välityksiä ei lisätty. Tarkista, että Tailscale on käynnissä.']
+  let status = null
+  try {
+    status = JSON.parse(seen.stdout || '{}')
+  } catch {
+    return ['Tailscale: tilaa ei voitu tulkita, välityksiä ei lisätty.']
+  }
+  const { run, notes } = plan(status, want)
+  for (const args of run) {
+    const r = tailscale(args)
+    notes.push(r.status === 0 ? 'Tailscale: lisätty välitys https-portista ' + args[2].slice(8) + ' paikalliseen porttiin ' + args[3] + ' (vain oma verkko).' : 'Tailscale: välitys portille ' + args[2].slice(8) + ' ei onnistunut: ' + String(r.stderr || r.error?.message || '').trim().split('\n')[0].slice(0, 200))
+  }
+  return notes
+}
 server.listen(fixed, '127.0.0.1', () => {
   origin = 'http://127.0.0.1:' + server.address().port
   allowed.push(origin, ...(remote ? [remote] : []))
@@ -246,7 +268,8 @@ server.listen(fixed, '127.0.0.1', () => {
       url +
       '\nPidä osoite omana tietonasi. Lopeta Ctrl-C.' +
       (remote ? '\nEtäosoite: ' + remote + '/#' + key : '') +
-      (shown ? '\nEsikatselu: http://127.0.0.1:' + shown.port + '/' + (shown.origin ? ' · etänä ' + shown.origin + '/' : '') : ''),
+      (shown ? '\nEsikatselu: http://127.0.0.1:' + shown.port + '/' + (shown.origin ? ' · etänä ' + shown.origin + '/' : '') : '') +
+      forward().map((line) => '\n' + line).join(''),
   )
   // A sleeping machine answers nobody. The helper ends with this process.
   if (bare && settings.awake && process.platform === 'darwin')

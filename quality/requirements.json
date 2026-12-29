@@ -1327,6 +1327,48 @@
       ]
     },
     {
+      "id": "FX-REMOTE-02",
+      "must": "Kun asetuksissa on tailscale: true, palvelimen käynnistys lisää asetuksissa nimettyjen ts.net-osoitteiden tarvitsemat välitykset (ohjausnäkymä ja esikatselu) kiinteällä komennolla tailscale serve, joka pysyy omassa yksityisverkossa. Jo oikein oleva välitys jätetään ennalleen, muualle johtavaa porttia ei korvata vaan siitä kerrotaan, mitään ei poisteta eikä avata julkiseksi, ja ilman asetusta mitään ei ajeta.",
+      "files": [
+        "factory/tailnet.mjs",
+        "factory/settings.mjs",
+        "factory/server.mjs"
+      ],
+      "tests": [
+        "factory/tests/tailnet.mjs#the private-network forwarding for the named addresses is added at start, only inside the private network, and nothing that is there is replaced"
+      ],
+      "mutations": [
+        {
+          "id": "M-TAILKEEP",
+          "file": "factory/tailnet.mjs",
+          "before": "if (web || other) notes.push",
+          "after": "if (false) notes.push",
+          "test": "factory/tests/tailnet.mjs#the private-network forwarding for the named addresses is added at start, only inside the private network, and nothing that is there is replaced"
+        },
+        {
+          "id": "M-TAILSAME",
+          "file": "factory/tailnet.mjs",
+          "before": "if (to === 'http://127.0.0.1:' + local || to === 'http://localhost:' + local) continue",
+          "after": "if (false) continue",
+          "test": "factory/tests/tailnet.mjs#the private-network forwarding for the named addresses is added at start, only inside the private network, and nothing that is there is replaced"
+        },
+        {
+          "id": "M-TAILNET",
+          "file": "factory/tailnet.mjs",
+          "before": "\\.ts\\.net(?::",
+          "after": "(?::",
+          "test": "factory/tests/tailnet.mjs#the private-network forwarding for the named addresses is added at start, only inside the private network, and nothing that is there is replaced"
+        },
+        {
+          "id": "M-TAILOPT",
+          "file": "factory/settings.mjs",
+          "before": "...(o.tailscale === true ? { tailscale: true } : {})",
+          "after": "...{ tailscale: true }",
+          "test": "factory/tests/tailnet.mjs#the private-network forwarding for the named addresses is added at start, only inside the private network, and nothing that is there is replaced"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

@@ -107,7 +107,9 @@ export function workFor(p, c, a) {
     return { name: f.name, start, end }
   })
   const previous = changed.map((f) =>
-    f.created
+    f.asset
+      ? { file: f.name, asset: true }
+      : f.created
       ? { file: f.name, create: f.parts[0].after }
       : { file: f.name, edits: f.parts.map(({ before, after }) => ({ before, after })) },
   )

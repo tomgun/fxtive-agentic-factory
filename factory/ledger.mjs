@@ -15,7 +15,8 @@ export function contents(p, batch) {
   const { data } = snapshot(p)
   if (batch)
     for (const f of materialize(p, batch))
-      if (f.removed) data.delete(f.name)
+      if (f.asset) continue
+      else if (f.removed) data.delete(f.name)
       else data.set(f.name, Buffer.from(f.after))
   return data
 }

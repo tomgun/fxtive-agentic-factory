@@ -1005,6 +1005,8 @@ function message(m, index) {
       d.changes.flatMap((f) => {
         // A comment names the line in the proposed file, which is what the agent has in its copy.
         let shift = 0
+        // An asset has no lines: its name, size and where the bytes are until they are saved.
+        if (f.asset) return [el('b', f.name + (d.applied ? ' · resurssi tallennettu · ' : ' · uusi resurssi · ') + Math.ceil(f.asset.size / 1024) + ' kt'), el('pre', d.applied ? f.name : f.asset.root + '/' + f.name, 'plus')]
         return f.parts
           .map((e) => {
             const at = e.line + shift

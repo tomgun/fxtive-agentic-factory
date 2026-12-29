@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { project } from '../project.mjs'
 import { store } from '../store.mjs'
 import { createEngine } from '../commands.mjs'
@@ -401,6 +402,70 @@ test('a work copy may remove an implementation file with undo and bring a larger
   assert.equal(chat.body.at(-1).batch.changes.length, 20)
   for (let i = 20; i < 65; i++) fs.writeFileSync(path.join(copy, 'part' + i + '.js'), 'export {}\n')
   await assert.rejects(take(), /1–64/)
+})
+test('a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything', async (t) => {
+  const { run, home, p } = setup(t, { history: true, edit: true })
+  const at = (name) => path.join(p.root, name)
+  const copy = path.join(home, 'copy')
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 255, 254])
+  const fresh = () => {
+    fs.rmSync(copy, { recursive: true, force: true })
+    fs.cpSync(p.root, copy, { recursive: true })
+    fs.mkdirSync(path.join(copy, 'art'), { recursive: true })
+  }
+  let chat = await run('new')
+  const take = async () => (chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy }))
+  const step = async (op, index, extra = {}) =>
+    (chat = await run(op, { id: chat.id, rev: chat.rev, index, digest: chat.body[index].batch.id, ...extra }))
+  fresh()
+  fs.writeFileSync(path.join(copy, 'art/logo.png'), png)
+  fs.writeFileSync(path.join(copy, 'art/use.js'), 'export const logo = "art/logo.png"\n')
+  await take()
+  const digest = createHash('sha256').update(png).digest('hex')
+  assert.deepEqual(
+    chat.body[0].batch.changes.map((f) => [f.name, f.created, f.asset?.size, f.result === digest]),
+    [['art/logo.png', true, 9, true], ['art/use.js', true, undefined, false]],
+  )
+  assert.doesNotMatch(chat.body[0].text, /ei lue/)
+  assert.equal(fs.existsSync(at('art/logo.png')), false)
+  await step('verify', 0)
+  // The approval is for the bytes that were shown. Other bytes under the same name are refused whole.
+  fs.writeFileSync(path.join(copy, 'art/logo.png'), Buffer.from([1, 2, 3]))
+  await assert.rejects(step('apply', 0, { untested: true }), /Resurssi on muuttunut/)
+  assert.deepEqual([fs.existsSync(at('art/logo.png')), fs.existsSync(at('art/use.js'))], [false, false])
+  fs.writeFileSync(path.join(copy, 'art/logo.png'), png)
+  await step('apply', 0, { untested: true })
+  assert.ok(fs.readFileSync(at('art/logo.png')).equals(png))
+  await step('undo', 0)
+  assert.deepEqual([fs.existsSync(at('art/logo.png')), fs.existsSync(at('art/use.js'))], [false, false])
+  // Undo never removes a file that no longer holds what was written.
+  await take()
+  await step('verify', 1)
+  await step('apply', 1, { untested: true })
+  fs.writeFileSync(at('art/logo.png'), Buffer.from([7, 7]))
+  await assert.rejects(step('undo', 1), /muuttunut/)
+  assert.ok(fs.readFileSync(at('art/logo.png')).equals(Buffer.from([7, 7])))
+  // An asset that is already in the project is never replaced, and the same bytes are no change.
+  fs.rmSync(at('art/use.js'))
+  fresh()
+  fs.writeFileSync(path.join(copy, 'art/logo.png'), png)
+  await assert.rejects(take(), /Resurssin korvaamista/)
+  fs.writeFileSync(path.join(copy, 'art/logo.png'), Buffer.from([7, 7]))
+  await assert.rejects(take(), /ei sisällä muutoksia/)
+  // No asset enters a protected path, an empty or oversized one is refused, and links are not followed.
+  const refused = async (name, make, why) => {
+    fresh()
+    fs.mkdirSync(path.dirname(path.join(copy, name)), { recursive: true })
+    make(path.join(copy, name))
+    await assert.rejects(take(), why, name)
+  }
+  await refused('test/shot.png', (f) => fs.writeFileSync(f, png), /resurssi ei kelpaa/)
+  await refused('art/empty.png', (f) => fs.writeFileSync(f, ''), /Resurssi ei kelpaa/)
+  await refused('art/big.glb', (f) => fs.writeFileSync(f, Buffer.alloc(24 * 1024 * 1024 + 1, 1)), /Resurssi ei kelpaa/)
+  fs.writeFileSync(path.join(home, 'outside.png'), png)
+  fresh()
+  fs.symlinkSync(path.join(home, 'outside.png'), path.join(copy, 'art/link.png'))
+  await assert.rejects(take(), /ei sisällä muutoksia/)
 })
 test('tests added by a work copy never run without the explicit permission to run project code', async (t) => {
   const { run, home, p } = setup(t, { history: true, edit: true })

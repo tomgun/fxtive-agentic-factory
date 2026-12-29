@@ -1116,6 +1116,65 @@
       ]
     },
     {
+      "id": "FX-EDIT-10",
+      "must": "Työkopion tuonti tuo uuden resurssitiedoston (kuva, 3D-malli, ääni, fontti, video; enintään 24 Mt, muutosjoukossa yhteensä 64 Mt) samaan muutosjoukkoon nimen ja tavujen tiivisteen perusteella. Tavut luetaan työkopiosta vasta hyväksynnässä ja kirjoitetaan vain, jos ne ovat täsmälleen näytetyt; muuten koko tallennus hylätään. Projektissa jo olevaa resurssia ei korvata eikä poisteta, resurssi ei pääse suojattuun polkuun, linkkejä ei seurata, ja kumoaminen poistaa resurssin vain, kun sen sisältö on yhä kirjoitettu. Resurssi näkyy katselmointihaarassa ja tallennuksen commitissa tavuilleen. Resurssi ei kuulu testikopioon eikä testinäyttöön.",
+      "files": [
+        "factory/project.mjs",
+        "factory/batch.mjs",
+        "factory/commands.mjs",
+        "factory/verify.mjs",
+        "factory/vcs.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything",
+        "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+      ],
+      "mutations": [
+        {
+          "id": "M-ASSETBOUND",
+          "file": "factory/batch.mjs",
+          "before": "ensure(now?.digest === f.result, 'Resurssi on muuttunut",
+          "after": "ensure(now, 'Resurssi on muuttunut",
+          "test": "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything"
+        },
+        {
+          "id": "M-ASSETKEEP",
+          "file": "factory/batch.mjs",
+          "before": "ensure(readAsset(p, name).digest === next.digest, 'Resurssin",
+          "after": "ensure(true, 'Resurssin",
+          "test": "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything"
+        },
+        {
+          "id": "M-ASSETLOCK",
+          "file": "factory/batch.mjs",
+          "before": "!isLocked(file, tests) && Number.isSafeInteger(size)",
+          "after": "Number.isSafeInteger(size)",
+          "test": "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything"
+        },
+        {
+          "id": "M-ASSETUNDO",
+          "file": "factory/batch.mjs",
+          "before": "      const now = readAsset(p, f.name)\n      ensure(now.digest === f.result,",
+          "after": "      const now = readAsset(p, f.name)\n      ensure(true,",
+          "test": "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything"
+        },
+        {
+          "id": "M-ASSETSIZE",
+          "file": "factory/project.mjs",
+          "before": "s.size <= assetLimit &&",
+          "after": "s.size <= assetLimit * 2 &&",
+          "test": "factory/tests/commands.mjs#a work copy brings a new asset file bound to its bytes, written on approval and removed on undo, never replacing or unlocking anything"
+        },
+        {
+          "id": "M-ASSETBLOB",
+          "file": "factory/vcs.mjs",
+          "before": "f.bytes ?? f.text",
+          "after": "f.text",
+          "test": "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

@@ -16,7 +16,7 @@ import {
   baseOf,
   redStage,
 } from './verify.mjs'
-import { batch, fromCopy, visible, commitBatch, materialize } from './batch.mjs'
+import { batch, fromCopy, visible, commitBatch, materialize, assetBytes } from './batch.mjs'
 import { contents, stateOf, evidenceOf, rawRegister, saveRegister, writeProfile, hasFile } from './ledger.mjs'
 import {
   decide,
@@ -100,7 +100,7 @@ function upgrade(p, c) {
 // What a worker is told. The rules repeat what the import enforces, so honest work is not rejected.
 function taskFor(text, ids, context) {
   return (
-    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Only text source files are brought back: images and other binary files are dropped. Do not change fxtive.tests.json, fxtive.requirements.json, requirements.json, package.json or existing tests' +
+    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Text source files are brought back, and so are new asset files (png, jpg, webp, gif, avif, ico, svg, glb, ogg, mp3, wav, m4a, flac, woff, woff2, ttf, otf, mp4, webm; at most 24 MiB each). Other binary files are dropped. This copy does not hold the assets the project already has: never replace or remove one, give a new version a new name. Tests cannot read asset files. Do not change fxtive.tests.json, fxtive.requirements.json, requirements.json, package.json or existing tests' +
     (ids.length
       ? '. One exception, for these requirements named by the user: ' +
         ids.join(', ') +
@@ -214,7 +214,7 @@ export function createEngine({
           (skipped
             ? '. Työkopiossa on ' +
               skipped +
-              ' uutta tiedostoa, joita Fxtive ei lue (esimerkiksi kuvat). Ne eivät tule mukaan.'
+              ' uutta tiedostoa, joita Fxtive ei lue eikä tuo resurssina. Ne eivät tule mukaan.'
             : ''),
         at: Date.now(),
         batch: proposal,
@@ -646,6 +646,11 @@ export function createEngine({
       const texts = new Map()
       for (const m of open)
         for (const f of m.batch.changes) {
+          if (f.asset) {
+            ensure(!texts.has(f.name), 'Sisältö ei täsmää')
+            texts.set(f.name, assetBytes(f))
+            continue
+          }
           const from = texts.has(f.name) ? texts.get(f.name) : f.created ? null : read(p, f.name).text
           ensure((from === null ? null : hash(from)) === f.original, 'Muutosjoukko ei enää sovi projektin nykyiseen tilaan: ' + f.name)
           let next = f.removed ? null : (from ?? '')
@@ -654,7 +659,7 @@ export function createEngine({
           texts.set(f.name, next)
         }
       const ids = [...new Set([...(openScope(c) || []), ...open.flatMap((m) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
-      const made = vcs.review(p.root, reviewBranch(c), [...texts].map(([name, text]) => ({ name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 60))
+      const made = vcs.review(p.root, reviewBranch(c), [...texts].map(([name, text]) => (Buffer.isBuffer(text) ? { name, bytes: text } : { name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 60))
       ensure(made, 'Projekti ei ole Git-repo.')
       ensure(!made.note, 'Katselmointihaaraa ei syntynyt: ' + made.note)
       return { review: made, lines: [(made.same ? 'Katselmointihaara on jo ajan tasalla: ' : made.added ? 'Korjaukset lisätty uutena commitina haaraan ' : 'Katselmointihaara ') + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
@@ -672,7 +677,8 @@ export function createEngine({
       const data = contents(p)
       for (const { m } of open)
         for (const f of materialize(p, m.batch))
-          if (f.removed) data.delete(f.name)
+          if (f.asset) continue
+          else if (f.removed) data.delete(f.name)
           else data.set(f.name, Buffer.from(f.after))
       const links = linksByName(stateOf(data), decision).map(({ ref, check }) => ({ ref, check }))
       // Tests for behaviour that already works cannot fail first. They are saved only when the person

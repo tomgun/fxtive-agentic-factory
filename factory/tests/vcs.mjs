@@ -109,12 +109,18 @@ test('saving a task commits the files it wrote under the task title and its requ
   fs.cpSync(dir, copy, { recursive: true, filter: (f) => !f.includes('.git') })
   put('src/limits.mjs', 'export const limit = 200\n', copy)
   put('tests/limit.test.mjs', head + "test('R-1/C-1 limit holds',()=>assert.equal(limit,200))\n", copy)
+  // A picture comes along as bytes that are not text, and is in the branch and the commit exactly as it was.
+  const mark = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x00, 0xff, 0xfe, 0x80])
+  fs.writeFileSync(path.join(copy, 'src/mark.png'), mark)
+  const blob = (rev) => spawnSync('git', ['-C', dir, 'cat-file', 'blob', rev + ':src/mark.png']).stdout
   chat = await run('get', { id: chat.id })
   chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy, changes: ['R-1'] })
   // Before anything is saved the open change sets can be looked at as a branch. The project folder does not move.
   const name = 'fxtive/tehtava-' + chat.id
   const shown = await run('branch', { id: chat.id })
-  assert.deepEqual([shown.review.branch, shown.review.files, shown.review.onto], [name, ['src/limits.mjs', 'tests/limit.test.mjs'], git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()])
+  assert.deepEqual([shown.review.branch, shown.review.files, shown.review.onto], [name, ['src/limits.mjs', 'src/mark.png', 'tests/limit.test.mjs'], git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()])
+  assert.ok(blob(name).equals(mark))
+  assert.equal(fs.existsSync(path.join(dir, 'src/mark.png')), false)
   assert.equal(git(dir, 'log', '-1', '--format=%B', name).stdout.trim(), 'Raja 200\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.\nVaatimukset: R-1')
   assert.equal(git(dir, 'show', name + ':src/limits.mjs').stdout, 'export const limit = 200\n')
   assert.equal(fs.readFileSync(path.join(dir, 'src/limits.mjs'), 'utf8'), 'export const limit = 100\n')
@@ -126,7 +132,8 @@ test('saving a task commits the files it wrote under the task title and its requ
   assert.equal(git(dir, 'rev-list', '--count', 'HEAD').stdout, '2\n')
   assert.equal(git(dir, 'branch', '--list', 'fxtive/*').stdout, '')
   await assert.rejects(run('branch', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
-  assert.deepEqual(done.commit?.files, ['fxtive.requirements.json', 'src/limits.mjs', 'tests/limit.test.mjs'])
+  assert.deepEqual(done.commit?.files, ['fxtive.requirements.json', 'src/limits.mjs', 'src/mark.png', 'tests/limit.test.mjs'])
+  assert.ok(blob('HEAD').equals(mark) && fs.readFileSync(path.join(dir, 'src/mark.png')).equals(mark))
   assert.equal(git(dir, 'log', '-1', '--format=%B').stdout.trim(), 'Raja 200\n\nVaatimukset: R-1\nTallennettu Fxtivellä: 2 muutosjoukkoa')
   assert.equal(git(dir, 'status', '--porcelain').stdout, '?? oma.txt\n')
 })

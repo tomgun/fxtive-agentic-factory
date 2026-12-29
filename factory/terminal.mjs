@@ -867,7 +867,9 @@ async function main() {
             undo = op === '/undo'
           ensure(d && !m.superseded && !!d.applied === undo, 'Ehdotus ei ole aktiivinen.')
           ensure(undo || m.report?.ok || m.report?.missing, 'Testaa ensin /verify N.')
-          for (const f of d.changes)
+          for (const f of d.changes) {
+            // An asset has no lines to show: its name, size and where the bytes can be looked at.
+            if (f.asset) say(f.name, undo ? 'poistetaan' : 'uusi resurssi', '·', Math.ceil(f.asset.size / 1024), 'kt ·', f.asset.root + '/' + f.name)
             for (const e of f.parts)
               say(
                 f.name,
@@ -881,6 +883,7 @@ async function main() {
                 '\n+',
                 undo ? e.before : e.after,
               )
+          }
           if (!undo && m.report?.missing) say('Testiprofiili puuttuu. Kirjoitat ilman testejä.')
           if ((await ask((undo ? 'Kumoa' : 'Tallenna') + ' kirjoittamalla kyllä > ')) === 'kyllä') {
             chat = await api(op.slice(1), { index, digest: d.id, untested: m.report?.missing === true })

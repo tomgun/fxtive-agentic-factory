@@ -41,7 +41,7 @@ const own = (branch) => /^fxtive\/[\w.-]{1,80}$/.test(branch) && !branch.include
  * Shows proposed file contents as one commit on a branch of Fxtive's own, built on the present HEAD.
  * Nothing is checked out: the folder, the index and the current branch stay exactly as they are,
  * and no hook runs, because nothing is saved yet. Shown again, the branch is built anew.
- * @param {{ name: string, text: string | null }[]} files null removes the file
+ * @param {{ name: string, text?: string | null, bytes?: Buffer }[]} files null removes the file, bytes is an asset written as it is
  * @returns {{ branch: string, id: string, onto: string, files: string[] } | { note: string } | undefined}
  */
 export function review(root, branch, files, message, env = {}, later = message) {
@@ -60,7 +60,7 @@ export function review(root, branch, files, message, env = {}, later = message) 
       if (r.status !== 0) break
       if (f.text === null) r = git(['update-index', '--force-remove', '--', f.name])
       else {
-        const blob = git(['hash-object', '-w', '--stdin'], f.text)
+        const blob = git(['hash-object', '-w', '--stdin'], f.bytes ?? f.text)
         const mode = /^(100755) /.exec(git(['ls-tree', 'HEAD', '--', f.name]).stdout)?.[1] || '100644'
         r = blob.status !== 0 ? blob : git(['update-index', '--add', '--cacheinfo', mode + ',' + blob.stdout.trim() + ',' + f.name])
       }

@@ -1,4 +1,4 @@
-import { read, list, absent, hash, ensure, apply } from './project.mjs'
+import { read, readAsset, list, absent, assetName, hash, ensure, apply } from './project.mjs'
 export function isLocked(name, tests = []) {
   return (
     tests.includes(name) ||
@@ -67,6 +67,17 @@ export function fromCopy(p, copy, tests = [], open = [], base) {
     !clash.length,
     'Projekti on muuttunut työkopion teon jälkeen: ' + clash.slice(0, 5).join(', '),
   )
+  // A new asset comes along by name and bytes. One that the project already has is never replaced
+  // or removed here: undoing that would need a kept copy of the old bytes.
+  const mineAssets = new Set(mine.assets)
+  for (const name of theirs.assets) {
+    const next = readAsset(copy, name)
+    if (mineAssets.has(name)) {
+      ensure(readAsset(p, name).digest === next.digest, 'Resurssin korvaamista ei vielä tueta: ' + name + '. Anna uudelle versiolle uusi nimi.')
+      continue
+    }
+    edits.push({ file: name, asset: { size: next.size, digest: next.digest, root: copy.root } })
+  }
   ensure(edits.length, 'Työkopio ei sisällä muutoksia.')
   // Acceptance changes and implementation are separate change sets with separate approvals.
   const accepts = (e) => open.includes(e.file)
@@ -97,6 +108,16 @@ function build(edits, inputs, p, tests, open = [], wide = false) {
         'Muutos ei kohdistu valittuun toteutustiedostoon.',
       )
       groups.set(file, { gone: read(p, file) })
+      continue
+    }
+    if (Object.hasOwn(e, 'asset')) {
+      const { size, digest, root } = e.asset
+      ensure(
+        wide && before === undefined && after === undefined && !groups.has(file) && !isLocked(file, tests) && Number.isSafeInteger(size) && size > 0 && typeof root === 'string' && /^[0-9a-f]{64}$/.test(digest),
+        'Uusi resurssi ei kelpaa: ' + file,
+      )
+      absent(p, file, assetName)
+      groups.set(file, { asset: { size, root }, digest })
       continue
     }
     if (Object.hasOwn(e, 'create')) {
@@ -146,7 +167,15 @@ function build(edits, inputs, p, tests, open = [], wide = false) {
     parts.push({ index, before, after, line: src.text.slice(0, index).split('\n').length })
   }
   const changes = []
-  for (const [name, { src, parts, text, gone }] of groups) {
+  let carried = 0
+  for (const [name, { src, parts, text, gone, asset, digest }] of groups) {
+    if (asset) {
+      carried += asset.size
+      ensure(carried <= 64 * 1024 * 1024, 'Muutosjoukon resurssit ylittävät 64 Mt.')
+      // No parts: the bytes stay in the work copy until approval and are named by their digest.
+      changes.push({ name, created: true, asset, original: null, result: digest, parts: [] })
+      continue
+    }
     if (gone) {
       const part = { index: 0, before: gone.text, after: '', line: 1 }
       changes.push({ name, removed: true, original: gone.digest, result: null, parts: [part] })
@@ -174,8 +203,27 @@ function build(edits, inputs, p, tests, open = [], wide = false) {
   changes.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   return { changes, id: hash(JSON.stringify(changes.map((f) => [f.name, f.original, f.result]))) }
 }
+// The bytes behind an asset change, read again from the work copy and accepted only as approved.
+export function assetBytes(f) {
+  let now
+  try {
+    now = readAsset({ root: f.asset.root }, f.name)
+  } catch {}
+  ensure(now?.digest === f.result, 'Resurssi on muuttunut tai poistunut työkopiosta: ' + f.name + '. Tuo työkopio uudelleen.')
+  return now.bytes
+}
 export function materialize(p, d, undo = false) {
   return d.changes.map((f) => {
+    if (f.asset) {
+      const base = { name: f.name, asset: true, before: '', after: '', old: '' }
+      if (!undo) {
+        absent(p, f.name, assetName)
+        return { ...base, created: true, original: null, result: f.result, bytes: assetBytes(f) }
+      }
+      const now = readAsset(p, f.name)
+      ensure(now.digest === f.result, 'Resurssi on muuttunut: ' + f.name)
+      return { ...base, removed: true, original: now.digest, result: null, bytes: now.bytes }
+    }
     if (f.removed) {
       if (undo) {
         absent(p, f.name)

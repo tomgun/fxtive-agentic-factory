@@ -12,6 +12,9 @@ const privateName =
   /(credential|secret|passwd|password|token|keychain|id_rsa|private[._-]?key|^auth\.|^config\.local|^package-lock|^pnpm-lock|^yarn\.lock|\.min\.)/i
 const allowed =
   /\.(?:md|txt|css|scss|html|vue|svelte|jsx?|tsx?|mjs|cjs|json|go|rs|cpp|hpp|c|h|cs|py|rb|sh|swift|java|kt|sql|ya?ml|toml|xml|dart|php|lua|gd|glsl|wgsl|graphql|proto|mod)$/i
+// Files a project carries that Fxtive never reads as text: pictures, models, sound, fonts, video.
+export const assetName = /\.(?:png|jpe?g|webp|gif|avif|ico|svg|glb|ogg|mp3|wav|m4a|flac|woff2?|ttf|otf|mp4|webm)$/i
+export const assetLimit = 24 * 1024 * 1024
 function control(dir) {
   return fs.existsSync(path.join(dir, 'control/guest.py')) && fs.existsSync(path.join(dir, 'vm.go'))
 }
@@ -32,7 +35,8 @@ function safe(n) {
   return n && !ignored.test(n) && !privateName.test(n) && !/[\x00-\x1f\\]/.test(n)
 }
 export function list(p) {
-  const files = []
+  const files = [],
+    assets = []
   let visited = 0,
     other = 0
   function walk(dir, base, depth) {
@@ -49,12 +53,13 @@ export function list(p) {
       const k = base + d.name
       if (d.isDirectory()) walk(path.join(dir, d.name), k + '/', depth + 1)
       else if (d.isFile() && allowed.test(k)) files.push(k)
+      else if (d.isFile() && assetName.test(k)) assets.push(k)
       else if (d.isFile()) other++
     }
   }
   walk(p.root, '', 0)
-  // other: files in readable folders that Fxtive does not read, such as images.
-  return { files: files.sort(), limited: visited >= 30000, other }
+  // assets: carried by name and bytes, never read as text. other: files Fxtive does not handle at all.
+  return { files: files.sort(), limited: visited >= 30000, other, assets: assets.sort() }
 }
 export function read(p, name) {
   ensure(
@@ -78,10 +83,24 @@ export function read(p, name) {
   ensure(Buffer.from(text).equals(buf), 'Tarvitaan UTF-8-teksti')
   return { name, text, digest: hash(text), mode: s.mode & 0o777 }
 }
-// Path of a new project file. Nothing may exist there and no link may lead to it.
-export function absent(p, name) {
+// The bytes of an asset file, from the project or from a work copy. Never a link, never empty.
+export function readAsset(p, name) {
+  ensure(typeof name === 'string' && assetName.test(name) && name.split('/').every(safe), 'Resurssi ei kelpaa: ' + name)
+  const file = path.join(p.root, name)
+  const s = fs.lstatSync(file, { throwIfNoEntry: false })
   ensure(
-    typeof name === 'string' && allowed.test(name) && name.split('/').every(safe),
+    s?.isFile() && s.nlink === 1 && s.size > 0 && s.size <= assetLimit && fs.realpathSync(file) === file && file.startsWith(p.root + '/'),
+    'Resurssi ei kelpaa: ' + name + '. Tarvitaan tavallinen enintään 24 Mt tiedosto ilman linkkejä.',
+  )
+  for (let dir = path.dirname(file); dir !== p.root; dir = path.dirname(dir)) ensure(!control(dir))
+  const bytes = fs.readFileSync(file)
+  ensure(bytes.length === s.size, 'Resurssi muuttui luettaessa: ' + name)
+  return { name, bytes, digest: hash(bytes), size: bytes.length }
+}
+// Path of a new project file. Nothing may exist there and no link may lead to it.
+export function absent(p, name, kind = allowed) {
+  ensure(
+    typeof name === 'string' && kind.test(name) && name.split('/').every(safe),
     'Tiedostoa ei voi luoda',
   )
   const file = path.join(p.root, name)
@@ -129,6 +148,21 @@ export function change(reply, files) {
   }
 }
 export function apply(p, patch, undo = false) {
+  // An asset is written whole from the bytes that were approved, and removed only while it still holds them.
+  if (patch.asset) {
+    if (Boolean(patch.created) === undo) {
+      const src = readAsset(p, patch.name)
+      ensure(src.digest === (undo ? patch.result : patch.original), 'Tiedosto on muuttunut. Tee uusi ehdotus.')
+      fs.rmSync(path.join(p.root, src.name))
+      return ''
+    }
+    ensure(Buffer.isBuffer(patch.bytes) && hash(patch.bytes) === (patch.created ? patch.result : patch.original), 'Sisältö ei täsmää')
+    const file = absent(p, patch.name, assetName)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, patch.bytes, { flag: 'wx', mode: 0o644 })
+    fs.chmodSync(file, 0o644)
+    return ''
+  }
   // A created file is removed only while it still holds exactly what was written.
   if (patch.created || patch.removed) {
     if (Boolean(patch.created) === undo) {

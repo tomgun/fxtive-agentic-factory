@@ -298,6 +298,8 @@ export async function verify(p, batch, allowNode, signal, only, tolerate = [], a
       (batch.accept || !isLocked(f.name, cfg.locked)) && data.has(f.name) === !f.created,
       'Suojattu tai puuttuva kohde',
     )
+    // An asset is not part of the test copy, before or after it is saved: no test result depends on one.
+    if (f.asset) continue
     if (f.removed) data.delete(f.name)
     else data.set(f.name, Buffer.from(f.after))
   }

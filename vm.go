@@ -44,7 +44,10 @@ func vmFiles() Files {
 	}
 	for _, engine := range []string{"claude", "codex"} {
 		pkg := "@anthropic-ai/claude-code@2.1.353"
-		hosts := []string{".anthropic.com", ".claude.ai", ".claude.com"}
+		// The login in the guest belongs to an account whose connectors (mail, files, calendar) are
+		// reached through one relay. A deny rule wins over any allow, so no program in the guest
+		// reaches them, whatever flags it starts Claude Code with.
+		hosts := []string{".anthropic.com", ".claude.ai", ".claude.com", "!mcp-proxy.anthropic.com"}
 		if engine == "codex" {
 			pkg = "@openai/codex@0.179.0"
 			hosts = []string{"chatgpt.com", "auth.openai.com", "api.openai.com"}

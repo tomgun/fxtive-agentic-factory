@@ -1175,6 +1175,25 @@
       ]
     },
     {
+      "id": "FX-WORK-03",
+      "must": "Virtuaalikoneen verkon säännöissä on kielto tilin liittimien välityspalvelimelle (mcp-proxy.anthropic.com). Kielto voittaa sallivat säännöt, joten mikään vieraassa käynnistetty ohjelma ei tavoita tilin liittimiä, kuten sähköpostia, tiedostoja tai kalenteria, käynnistysvalinnoista riippumatta.",
+      "files": [
+        "vm.go"
+      ],
+      "tests": [
+        "local/fxtive#TestEnv"
+      ],
+      "mutations": [
+        {
+          "id": "M-NOCONNECTORS",
+          "file": "vm.go",
+          "before": ", \"!mcp-proxy.anthropic.com\"}",
+          "after": "}",
+          "test": "local/fxtive#TestEnv"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

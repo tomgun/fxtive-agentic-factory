@@ -43,6 +43,10 @@ func TestEnv(t *testing.T) {
 		if strings.HasSuffix(k, "isolagent.toml") && strings.Contains(v, "github") {
 			t.Fatal(k)
 		}
+		// The account's connectors are never reachable from a guest that holds a Claude login.
+		if strings.HasSuffix(k, "claude-eng-claude/isolagent.toml") && !strings.Contains(v, `"!mcp-proxy.anthropic.com"`) {
+			t.Fatal(k)
+		}
 	}
 	replace(path(state(), "vm", "config.toml"), "bad")
 	fails(t, func() { vmEnv() })

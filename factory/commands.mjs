@@ -651,10 +651,10 @@ export function createEngine({
           texts.set(f.name, next)
         }
       const ids = [...new Set([...(openScope(c) || []), ...open.flatMap((m) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
-      const made = vcs.review(p.root, reviewBranch(c), [...texts].map(([name, text]) => ({ name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''))
+      const made = vcs.review(p.root, reviewBranch(c), [...texts].map(([name, text]) => ({ name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 60))
       ensure(made, 'Projekti ei ole Git-repo.')
       ensure(!made.note, 'Katselmointihaaraa ei syntynyt: ' + made.note)
-      return { review: made, lines: ['Katselmointihaara ' + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
+      return { review: made, lines: [(made.same ? 'Katselmointihaara on jo ajan tasalla: ' : made.added ? 'Korjaukset lisätty uutena commitina haaraan ' : 'Katselmointihaara ') + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
     }
     if (a.op === 'land') {
       // One review of the result: every open change set of the conversation is tested and saved in

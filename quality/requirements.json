@@ -3174,7 +3174,7 @@
     },
     {
       "id": "FX-GIT-02",
-      "must": "Keskustelun avoimet muutosjoukot voi näyttää katselmointihaarana ennen kuin mitään testataan tai tallennetaan: haara fxtive/tehtava-TUNNUS saa yhden commitin nykyisen tilan päälle, ja sen voi lukea millä tahansa Git-työkalulla tai puskea itse. Projektin kansio, käyttäjän indeksi ja valittu haara eivät muutu, eikä hookeja ajeta. Uudelleen näytettynä haara rakennetaan uudestaan nykyisen tilan päälle. Tiedosto säilyttää suoritusoikeutensa. Fxtive kirjoittaa ja poistaa vain omia fxtive/-alkuisia haarojaan eikä kirjoita repon ulkopuolelle; muutokseton ehdotus ei tee haaraa. Kun tallennus vie kaikki avoimet muutosjoukot päähaaraan yhtenä commitina, katselmointihaara poistetaan.",
+      "must": "Keskustelun avoimet muutosjoukot voi näyttää katselmointihaarana ennen kuin mitään testataan tai tallennetaan: haara fxtive/tehtava-TUNNUS saa yhden commitin nykyisen tilan päälle, ja sen voi lukea millä tahansa Git-työkalulla tai puskea itse. Projektin kansio, käyttäjän indeksi ja valittu haara eivät muutu, eikä hookeja ajeta. Uudelleen näytettynä olemassa olevaan haaraan vain lisätään: korjattu tila on uusi commit haaran päällä, muuttumaton tila ei lisää mitään, ja edennyt päähaara tulee haaraan yhdistämiscommitina, joten haaraa ei koskaan rakenneta uudestaan eikä sen puskeminen vaadi pakotusta. Välivaiheet tiivistyvät yhdeksi commitiksi vasta tallennuksessa. Tiedosto säilyttää suoritusoikeutensa. Fxtive kirjoittaa ja poistaa vain omia fxtive/-alkuisia haarojaan eikä kirjoita repon ulkopuolelle; muutokseton ehdotus ei tee haaraa. Kun tallennus vie kaikki avoimet muutosjoukot päähaaraan yhtenä commitina, katselmointihaara poistetaan.",
       "files": [
         "factory/vcs.mjs",
         "factory/commands.mjs",
@@ -3186,6 +3186,27 @@
         "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
       ],
       "mutations": [
+        {
+          "id": "M-REVIEWAPPEND",
+          "file": "factory/vcs.mjs",
+          "before": "parents = has ? [prev] : [prev, parents[0]]",
+          "after": "parents = [parents[0]]",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWMERGE",
+          "file": "factory/vcs.mjs",
+          "before": "parents = has ? [prev] : [prev, parents[0]]",
+          "after": "parents = [prev]",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWIDLE",
+          "file": "factory/vcs.mjs",
+          "before": "if (has && git(['rev-parse', prev + '^{tree}'])",
+          "after": "if (false && git(['rev-parse', prev + '^{tree}'])",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
         {
           "id": "M-REVIEWINDEX",
           "file": "factory/vcs.mjs",

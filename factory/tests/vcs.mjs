@@ -169,11 +169,22 @@ test('a review branch shows proposed files as one commit on the present state wi
   // The file keeps its mode, and the person's unfinished edit is not in the branch.
   assert.match(git(dir, 'ls-tree', 'fxtive/t-1', 'a.mjs').stdout, /^100755 /)
   assert.equal(git(dir, 'show', 'fxtive/t-1:a.mjs').stdout, 'export const a = 2\n')
-  // Shown again after the main line moved: the branch is built anew on the present state, still one commit.
+  // Shown again after a correction: the new state is one more commit on the branch, so comments made on the earlier one keep their place.
+  const fixed = [files[0], { name: 'uusi/c.mjs', text: 'export const c = 2\n' }, files[2]]
+  const first = git(dir, 'rev-parse', 'fxtive/t-1').stdout.trim()
+  const second = review(dir, 'fxtive/t-1', fixed, 'Otsikko', {}, 'Korjaukset')
+  assert.equal(git(dir, 'log', '--format=%s', 'HEAD..fxtive/t-1').stdout, 'Korjaukset\nOtsikko\n')
+  assert.equal(git(dir, 'rev-parse', 'fxtive/t-1~1').stdout.trim(), first)
+  assert.equal(git(dir, 'diff', '--name-only', first, 'fxtive/t-1').stdout, 'uusi/c.mjs\n')
+  // The same state again adds nothing.
+  assert.deepEqual([review(dir, 'fxtive/t-1', fixed, 'Otsikko', {}, 'Korjaukset').id, git(dir, 'rev-list', '--count', 'HEAD..fxtive/t-1').stdout], [second.id, '2\n'])
+  // After the main line moved the branch takes it in as a merge and is never rebuilt, so it can be pushed again without force.
   git(dir, 'commit', '-q', '-m', 'oma', '--', 'oma.txt')
-  review(dir, 'fxtive/t-1', files.slice(0, 1), 'Otsikko')
-  assert.equal(git(dir, 'log', '--format=%s', 'HEAD..fxtive/t-1').stdout, 'Otsikko\n')
-  assert.equal(git(dir, 'diff', '--name-status', 'HEAD', 'fxtive/t-1').stdout, 'M\ta.mjs\n')
+  review(dir, 'fxtive/t-1', fixed, 'Otsikko', {}, 'Korjaukset')
+  assert.equal(git(dir, 'merge-base', '--is-ancestor', 'HEAD', 'fxtive/t-1').status, 0)
+  assert.equal(git(dir, 'merge-base', '--is-ancestor', second.id, 'fxtive/t-1').status, 0)
+  assert.equal(git(dir, 'diff', '--name-status', 'HEAD', 'fxtive/t-1').stdout, 'M\ta.mjs\nD\tb.mjs\nA\tuusi/c.mjs\n')
+  assert.equal(git(dir, 'show', 'fxtive/t-1:oma.txt').stdout, 'kesken\n')
   // Only Fxtive's own branches are written or removed, never a path outside the repository, and nothing identical is a branch.
   assert.match(review(dir, 'main', files, 'x').note, /vain fxtive\/-alkuisen/)
   assert.match(review(dir, 'fxtive/t-2', [{ name: '../ulos.mjs', text: 'x' }], 'x').note, /Virheellinen tiedostonimi/)

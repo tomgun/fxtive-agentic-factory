@@ -44,7 +44,7 @@ const own = (branch) => /^fxtive\/[\w.-]{1,80}$/.test(branch) && !branch.include
  * @param {{ name: string, text: string | null }[]} files null removes the file
  * @returns {{ branch: string, id: string, onto: string, files: string[] } | { note: string } | undefined}
  */
-export function review(root, branch, files, message, env = {}) {
+export function review(root, branch, files, message, env = {}, later = message) {
   if (!inside(root, env)) return undefined
   if (!own(branch)) return { note: 'Fxtive kirjoittaa vain fxtive/-alkuisen haaran.' }
   const head = run(root, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'], env)
@@ -70,11 +70,22 @@ export function review(root, branch, files, message, env = {}) {
     if (tree.status !== 0) return { note: said(tree) }
     const changed = git(['diff-tree', '-r', '--name-only', 'HEAD', tree.stdout.trim()]).stdout.split('\n').filter(Boolean).sort()
     if (!changed.length) return { note: 'Ehdotuksessa ei ole muutoksia nykyiseen tilaan.' }
-    const made = git(['commit-tree', tree.stdout.trim(), '-p', head.stdout.trim(), '-m', plain(message)])
+    // A branch that is already there is only added to: a correction is one more commit on it, and a
+    // main line that moved comes in as a merge. Squashing happens when the task is saved.
+    const tip = run(root, ['rev-parse', '--verify', '-q', 'refs/heads/' + branch + '^{commit}'], env)
+    const prev = tip.status === 0 ? tip.stdout.trim() : ''
+    const onto = run(root, ['rev-parse', '--abbrev-ref', 'HEAD'], env).stdout.trim()
+    let parents = [head.stdout.trim()]
+    if (prev) {
+      const has = run(root, ['merge-base', '--is-ancestor', parents[0], prev], env).status === 0
+      if (has && git(['rev-parse', prev + '^{tree}']).stdout.trim() === tree.stdout.trim()) return { branch, id: prev.slice(0, 7), onto, files: changed, same: true }
+      parents = has ? [prev] : [prev, parents[0]]
+    }
+    const made = git(['commit-tree', tree.stdout.trim(), ...parents.flatMap((x) => ['-p', x]), '-m', plain(prev ? later : message)])
     if (made.status !== 0) return { note: said(made) }
     const moved = run(root, ['branch', '-q', '-f', branch, made.stdout.trim()], env)
     if (moved.status !== 0) return { note: said(moved) }
-    return { branch, id: made.stdout.trim().slice(0, 7), onto: run(root, ['rev-parse', '--abbrev-ref', 'HEAD'], env).stdout.trim(), files: changed }
+    return { branch, id: made.stdout.trim().slice(0, 7), onto, files: changed, ...(prev ? { added: true } : {}) }
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true })
   }

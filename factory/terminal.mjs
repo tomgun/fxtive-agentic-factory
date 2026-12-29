@@ -10,7 +10,7 @@ import { trustStore } from './ledger.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
 import { readSettings, chatArgs } from './settings.mjs'
-import { commit } from './vcs.mjs'
+import { commit, review, drop } from './vcs.mjs'
 process.umask(0o077)
 process.on('exit', () => {
   const d = process.env.FX_RUNTIME
@@ -31,7 +31,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /web KYSYMYS · tutki verkosta: toimeksianto, haku ja tulkinta, jokainen vahvistetaan erikseen
 /input · näytä viimeksi mallille lähtenyt koko syöte
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
-/verify [N | stale] · /repair N · /apply N · /undo N · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
+/verify [N | stale] · /repair N · /apply N · /undo N · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
@@ -77,7 +77,7 @@ async function main() {
     waitForReply: true,
     work: args.includes('--vm') ? work : undefined,
     trust: trustStore(path.join(dir, 'trust')),
-    vcs: { commit },
+    vcs: { commit, review, drop },
     operator: userInfo().username,
   })
   const rl = createInterface({ input: process.stdin, output: process.stdout, crlfDelay: Infinity })
@@ -678,6 +678,13 @@ async function main() {
             report(chat.body[index].report)
             if (chat.body[index].stop) say(chat.body[index].stop)
           }
+          continue
+        }
+        if (op === '/branch') {
+          ensure(chat, 'Avaa ensin keskustelu.')
+          const x = await api('branch')
+          x.lines.forEach((l) => say(l))
+          say('GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. /land tallentaa päähaaraan yhtenä commitina ja poistaa haaran.')
           continue
         }
         if (op === '/land') {

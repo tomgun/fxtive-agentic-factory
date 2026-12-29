@@ -52,7 +52,7 @@ const allowed = {
   'scaffold.mjs': ['node:fs', 'node:path', 'node:url', './vcs.mjs'],
   'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs', './ledger.mjs', './trace.mjs', './settings.mjs', './home.mjs', './mutants.mjs'],
   'store.mjs': ['./project.mjs', 'node:sqlite', 'node:crypto'],
-  'vcs.mjs': ['node:fs', 'node:path', 'node:child_process'],
+  'vcs.mjs': ['node:fs', 'node:path', 'node:os', 'node:child_process'],
   'provider.mjs': ['node:child_process', 'node:fs', 'node:path', 'node:os', './project.mjs'],
   'server.mjs': [
     'node:http',

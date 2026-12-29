@@ -3173,6 +3173,71 @@
       ]
     },
     {
+      "id": "FX-GIT-02",
+      "must": "Keskustelun avoimet muutosjoukot voi näyttää katselmointihaarana ennen kuin mitään testataan tai tallennetaan: haara fxtive/tehtava-TUNNUS saa yhden commitin nykyisen tilan päälle, ja sen voi lukea millä tahansa Git-työkalulla tai puskea itse. Projektin kansio, käyttäjän indeksi ja valittu haara eivät muutu, eikä hookeja ajeta. Uudelleen näytettynä haara rakennetaan uudestaan nykyisen tilan päälle. Tiedosto säilyttää suoritusoikeutensa. Fxtive kirjoittaa ja poistaa vain omia fxtive/-alkuisia haarojaan eikä kirjoita repon ulkopuolelle; muutokseton ehdotus ei tee haaraa. Kun tallennus vie kaikki avoimet muutosjoukot päähaaraan yhtenä commitina, katselmointihaara poistetaan.",
+      "files": [
+        "factory/vcs.mjs",
+        "factory/commands.mjs",
+        "factory/terminal.mjs",
+        "factory/server.mjs"
+      ],
+      "tests": [
+        "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch",
+        "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+      ],
+      "mutations": [
+        {
+          "id": "M-REVIEWINDEX",
+          "file": "factory/vcs.mjs",
+          "before": "const own_ = { ...env, GIT_INDEX_FILE: path.join(scratch, 'index') }",
+          "after": "const own_ = { ...env }",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWOWN",
+          "file": "factory/vcs.mjs",
+          "before": "if (!own(branch)) return { note: 'Fxtive kirjoittaa",
+          "after": "if (false) return { note: 'Fxtive kirjoittaa",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWPATH",
+          "file": "factory/vcs.mjs",
+          "before": "x === '..' || x === '.git'",
+          "after": "x === '.git'",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWMODE",
+          "file": "factory/vcs.mjs",
+          "before": "const mode = /^(100755) /",
+          "after": "const mode = /^(100000) /",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWSAME",
+          "file": "factory/vcs.mjs",
+          "before": "if (!changed.length) return { note: 'Ehdotuksessa",
+          "after": "if (false) return { note: 'Ehdotuksessa",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-DROPOWN",
+          "file": "factory/vcs.mjs",
+          "before": "if (own(branch) && inside(root, env)) run(",
+          "after": "if (inside(root, env)) run(",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-LANDDROP",
+          "file": "factory/commands.mjs",
+          "before": "if (out.applied.length === open.length) vcs.drop?.(",
+          "after": "if (false) vcs.drop?.(",
+          "test": "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+        }
+      ]
+    },
+    {
       "id": "FX-RESEARCH-01",
       "must": "Verkkotutkimus etenee käyttäjän ottamin askelin. Toimeksiannon kirjoittaa malli, joka tuntee projektin ja voimassa olevat vaatimukset mutta ei pääse verkkoon, ja sille kerrotaan, ettei toimeksiantoon saa tulla tiedostojen sisältöä, salaisuuksia, henkilöiden nimiä eikä sisäisiä tunnisteita. Haun tekee erillinen hakija, joka saa vain käyttäjän näkemän toimeksiannon: ei tiedostoja, historiaa, vaatimuksia eikä projektin nimeä. Hakijalla on ainoana kutsuna työkalut, verkkohaku ja julkisten sivujen lukeminen, paikalliset ja sisäverkon osoitteet estettyinä, pienellä mallilla, rajatulla vuoromäärällä, tyhjässä kansiossa ilman käyttäjän asetuksia. Hakija ei vastaa mihinkään muuhun, eikä mikään muu malli hae. Hakujen määrällä on vuorokaton lisäksi oma kattonsa. Haun tulos tallennetaan merkittynä tutkimustulokseksi eikä se kuulu keskustelun tavalliseen historiaan: se annetaan mallille vain siinä viestissä, jossa käyttäjä pyytää juuri sen tulkintaa, kokonaisena ja merkittynä epäluotettavaksi tiedoksi, eikä sen sisältö voi hyväksyä tai muuttaa mitään. Päätteessä /web KYSYMYS vie samat kolme askelta läpi, jokainen omalla vahvistuksellaan, ja keskeytys missä tahansa askeleessa ei lähetä enempää.",
       "files": [

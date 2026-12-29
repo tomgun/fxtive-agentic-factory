@@ -229,6 +229,14 @@ Operaattorin pyyntö: mutaatiokoe kohdeprojektille ainakin aika ajoin, ja toisen
 - Kirjattu työjonoon, ei toteutettu: uusi projekti selaimesta ja GitHub-repon luonti luvan takana (C6), yleiset keskustelut ja koko ruudun pääte (C7).
 - Rajat: commit käyttää käyttäjän omaa Git-identiteettiä ja ajaa repon hookit; allekirjoitus, joka kysyy salasanaa, epäonnistuu 20 sekunnin aikarajaan ja kerrotaan. Otsikko "Uusi keskustelu" päätyy viestiin sellaisenaan, jos keskustelua ei ole nimetty.
 
+## Valmistunut 29.12.2026 · katselmointihaara (Fable, macOS arm64) · FX-GIT-02, ROADMAP C3a
+
+- Operaattorin linjaus: PR-polku ja agentin kanssa keskustelu siellä on tärkeimpiä ominaisuuksia, sama pitää onnistua ilman GitHubia, päähaaran historia selkeänä. Fxtive ei luo eikä hallinnoi GitHub-repoja.
+- `branch` (pääte `/branch`): avoimet muutosjoukot yhtenä commitina haaraan `fxtive/tehtava-TUNNUS` nykyisen HEADin päälle Gitin putkikomennoilla ja omalla indeksillä. Kansio, käyttäjän indeksi ja valittu haara eivät muutu, hookeja ei ajeta. `land` poistaa haaran, kun kaikki avoimet muutosjoukot on tallennettu.
+- Käyttäjä voi jo nyt puskea haaran itse ja avata PR:n; Fxtive ei puske.
+- Rajat: selaimessa ei ole painiketta; jos muokattavassa tiedostossa on käyttäjän oma commitoimaton muutos, se näkyy haarassa, koska muutosjoukko on tehty työpuun tiedostoa vasten; haara rakennetaan joka kerta uudestaan, joten kierrosten välinen ero ei vielä näy; sovitusvirheelle ("ei enää sovi projektin nykyiseen tilaan") ei ole omaa testiä.
+- Seuraava askel: ROADMAP C3a kohta 1 (diffi ja rivikommentit selaimessa, kommenteista korjauspyyntö agentille).
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

@@ -148,6 +148,7 @@ export function createEngine({
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
     ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land'] : []),
+    ...(db && edit && vcs?.review ? ['branch'] : []),
     ...(db && edit && work ? ['delegate'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
@@ -327,6 +328,7 @@ export function createEngine({
     }
     return rows.sort((x, y) => x.at - y.at || (x.file < y.file ? -1 : 1)).map((x) => x.file)
   }
+  const reviewBranch = (c) => 'fxtive/tehtava-' + String(c.id).replace(/[^\w-]/g, '').slice(0, 40)
   // The criteria of a task that has not been closed since they were named.
   const openScope = (c) => (c.body.findLastIndex((m) => m.scope) > c.body.findLastIndex((m) => m.done) ? scopeOf(c) : [])
   const short = (v, max, msg) => {
@@ -632,6 +634,28 @@ export function createEngine({
       trust.save(p, t)
       return { ...seen, taken: merged.incoming.length, ...report(p) }
     }
+    if (a.op === 'branch') {
+      // The open change sets of the conversation as one commit on a branch of their own, for reading
+      // with any Git tool before anything is tested or saved. The project folder is not changed.
+      const c = upgrade(p, db.get(p, a.id))
+      const open = c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded)
+      ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
+      const texts = new Map()
+      for (const m of open)
+        for (const f of m.batch.changes) {
+          const from = texts.has(f.name) ? texts.get(f.name) : f.created ? null : read(p, f.name).text
+          ensure((from === null ? null : hash(from)) === f.original, 'Muutosjoukko ei enää sovi projektin nykyiseen tilaan: ' + f.name)
+          let next = f.removed ? null : (from ?? '')
+          if (!f.removed) for (const part of [...f.parts].sort((x, y) => y.index - x.index)) next = next.slice(0, part.index) + part.after + next.slice(part.index + part.before.length)
+          ensure((next === null ? null : hash(next)) === f.result, 'Sisältö ei täsmää')
+          texts.set(f.name, next)
+        }
+      const ids = [...new Set([...(openScope(c) || []), ...open.flatMap((m) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
+      const made = vcs.review(p.root, reviewBranch(c), [...texts].map(([name, text]) => ({ name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''))
+      ensure(made, 'Projekti ei ole Git-repo.')
+      ensure(!made.note, 'Katselmointihaaraa ei syntynyt: ' + made.note)
+      return { review: made, lines: ['Katselmointihaara ' + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
+    }
     if (a.op === 'land') {
       // One review of the result: every open change set of the conversation is tested and saved in
       // order, the tests are linked by their names, and the task is closed if the evidence allows.
@@ -695,6 +719,8 @@ export function createEngine({
         const ids = [...new Set([...(seen.scope || []), ...landed.flatMap(({ m }) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
         const made = vcs.commit(p.root, [...new Set([...landed.flatMap(({ m }) => m.batch.changes.map((f) => f.name)), registerName, configName])], (c.title || 'Fxtive-tallennus').split('\n')[0].slice(0, 72) + '\n\n' + (ids.length ? 'Vaatimukset: ' + ids.join(', ') + '\n' : '') + 'Tallennettu Fxtivellä: ' + landed.length + (landed.length === 1 ? ' muutosjoukko' : ' muutosjoukkoa'))
         if (made) out.commit = made
+        // What was shown for review is now in the main line as one commit, so its branch has done its work.
+        if (out.applied.length === open.length) vcs.drop?.(p.root, reviewBranch(start))
       }
       // The decision of the task is never shown without the decision of the whole project beside it.
       if (proof && out.applied.length) out.advice = 'Todistava testi meni läpi heti, joten se ei ole vielä näyttänyt huomaavansa virhettä. Aja rikkomiskoe testattavalle tiedostolle.'

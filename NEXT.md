@@ -253,6 +253,14 @@ Operaattorin pyyntö: mutaatiokoe kohdeprojektille ainakin aika ajoin, ja toisen
 - Rajat: hiiri vie päätteen oman tekstinvalinnan (macOS-päätteissä Option tai Fn pohjassa valinta toimii); muut tekstikysymykset kuin vaatimusehdotus (esimerkiksi perustelu, rikottu versio, käsin-tilan vastaus) kirjoitetaan yhä; valikkoa ei voi napsauttaa hiirellä; yhdistelmäemojit (ZWJ) voivat yhä siirtää reunaa.
 - Rajojen näyttö: aloitusnäkymä näyttää aina jokaisen palvelun uusimman oman ilmoituksen (5 h, viikko, kellonaika) tai sen puuttumisen. `usageMeter` siirtyi `ledger.mjs`:ään ja pääte käyttää samaa `~/.fxtive/usage.json`-tiedostoa kuin selain. Seuraus: päätteessäkin täysi Claude-tilaus estää `/delegate`-aloituksen, eikä päätteessä ole vielä ohitusvalintaa. Codexin rajoja ei kysytä päätteessä erikseen (selain kysyy esikatselussa).
 
+## Valmistunut 29.12.2026 · projektinäkymä (Fable, macOS arm64) · FX-PLAN-01, D21, ROADMAP C10
+
+- `factory/plan.mjs` (puhdas: `change`, `view`, `lines`, `valid`), `planStore` tiedostossa `factory/ledger.mjs` (`~/.fxtive/plan/PROJEKTI.json`, versio, haltijan nimeävä varaus, kokonainen korvaus), moottorin `plan`-komento (kysely, `open`, `find`, `change` + `rev`), päätteen `/plan`, `/idea`, `/next`, selaimen Projekti-painike ja näkymä.
+- Varauksen omistajuus tarkistetaan nyt myös luotetun tilan tallennuksissa (`lockedFile`, sama korjaus kuin suunnitelmalle).
+- GPT-Astralta (Codex, tilauksen kautta, synteettinen aineisto) pyydettiin suunnittelukritiikki ja toteutuksen katselmus; tulokset D21:ssä.
+- Testit: `node --test factory/tests/plan.mjs` (10 testiä: laskutusesimerkki moottorin läpi, 1 000 kohdetta, kaksi samanaikaista muutosta, keskeytynyt tallennus, väärä projekti, katkennut viite), `factory/tests/terminal.mjs` (projektinäkymä päätteessä), selainkoe `capture/factory.mjs` (kohta project view; kuvat `SHOTS=KANSIO node capture/factory.mjs .fxtive-dev/fxtive`).
+- Rajat ja seuraavat askeleet: ROADMAP C10. Tärkein puuttuva on C9:n kytkentä (agentin tekemättä jääneet kohdat ideoiksi).
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

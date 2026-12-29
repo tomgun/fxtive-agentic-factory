@@ -326,3 +326,36 @@ test('the terminal start view shows what each service last told of its limits, f
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /  claude: 5 h 41 % käytetty · viikko 12 % käytetty · palvelun ilmoitus klo \d\d\.\d\d\n/)
 })
+test('the project view in the terminal: an idea in one line, the Next list in the person\'s order, and features that group requirements by their ids', (t) => {
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-planterm-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const root = path.join(home, 'laskutus')
+  const put = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
+    fs.writeFileSync(path.join(root, name), text)
+  }
+  put('src/importer.mjs', 'export const importRows = (rows) => rows.length\n')
+  put('fxtive.requirements.json', JSON.stringify({ schema: 1, project: 'laskutus', requirements: [{ id: 'R-17', text: 'Tuonnilla on yläraja.', criteria: [{ id: 'C-1', text: 'Tuonti hyväksyy 100 riviä.', checks: [] }] }] }))
+  const session = (lines) => {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../terminal.mjs', import.meta.url)), root], { env: { HOME: home, PATH: home }, encoding: 'utf8', input: lines.join('\n') + '\n/quit\n', timeout: 30000 })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  }
+  let out = session(['/plan', '/idea Nosta raja 200 riviin', '/idea', '/plan area Tuonti', '/plan feature CSV-tuonti @a2', '/plan link R-17 f3', '/idea @f3 Tue Exceliä', '/next add i1', '/next add R-17 first', '/next add i1', '/next down R-17', '/plan f3', '/plan find excel', '/plan x9'])
+  assert.match(out, /laskutus · 1 vaatimus: 1 suunniteltu\n/)
+  assert.match(out, /Idea kirjattu Saapuneisiin tunnisteella i1\./)
+  assert.match(out, /Virhe: \/idea \[@OMINAISUUS\] TEKSTI/)
+  assert.match(out, /Tuonti \(a2\)\n  f3  CSV-tuonti · Suunniteltu · 1 vaatimus · R-17 · Luonnos, ei vielä hyväksytty\./)
+  assert.match(out, /Idea kirjattu ominaisuuteen f3\./)
+  assert.match(out, /Virhe: Kohde on jo Seuraavaksi-listalla\./)
+  // The order after the last move is the person's: the idea first, then the requirement.
+  assert.match(out.slice(out.lastIndexOf('Seuraavaksi:')), /^Seuraavaksi:\n  1\. i1  Nosta raja 200 riviin · idea · Saapuneet\n  2\. R-17  Tuonnilla on yläraja\. · Suunniteltu/)
+  assert.match(out, /Ominaisuus f3 · CSV-tuonti · Suunniteltu\n[\s\S]*R-17\/C-1 · Tuonti hyväksyy 100 riviä\. · luonnos · testi puuttuu[\s\S]*Ideat:\n  i4  Tue Exceliä/)
+  assert.match(out, /Löytyi 1:\n  i4  Tue Exceliä · open · CSV-tuonti/)
+  assert.match(out, /Virhe: Tuntematon tunniste: x9\./)
+  // The plan was kept between sessions, outside the project folder.
+  out = session(['/next'])
+  assert.match(out, /1\. i1  Nosta raja 200 riviin/)
+  assert.deepEqual(fs.readdirSync(root).sort(), ['fxtive.requirements.json', 'src'])
+  assert.deepEqual(fs.readdirSync(path.join(home, '.fxtive', 'plan')).length, 1)
+})

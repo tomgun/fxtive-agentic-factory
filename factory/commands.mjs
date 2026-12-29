@@ -3,6 +3,7 @@ import { project, list, read, ensure, hash } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
 import { home } from './home.mjs'
+import { change as changePlan, view as planView, lines as planLines } from './plan.mjs'
 import { mutants } from './mutants.mjs'
 import {
   verify,
@@ -138,6 +139,7 @@ export function createEngine({
   work,
   trust,
   vcs,
+  plans,
   operator = 'operaattori',
 }) {
   const operations = [
@@ -149,6 +151,7 @@ export function createEngine({
     ...(db ? history : []),
     ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land'] : []),
     ...(db && edit && vcs?.review ? ['branch'] : []),
+    ...(plans ? ['plan'] : []),
     ...(db && edit && work ? ['delegate'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
@@ -892,6 +895,38 @@ export function createEngine({
           }
         })(),
       }
+    }
+    if (a.op === 'plan') {
+      // What the project can do, what is planned and what the person picked to do next. A change here
+      // arranges the person's own notes: it writes nothing to the project and approves, protects,
+      // verifies and starts nothing.
+      let plan = plans.load(p)
+      let seen = { requirements: [], criteria: [], findings: [] }
+      try {
+        seen = report(p)
+      } catch {}
+      if (a.change !== undefined) {
+        ensure(Number.isSafeInteger(a.rev), 'Muutos tarvitsee näkymän version, jolle se tehtiin.')
+        // A new reference is made only to a requirement that is in the register now. An old one that broke stays visible and removable.
+        const named = [a.change?.do === 'link' && a.change.requirement, a.change?.do === 'next-add' && String(a.change.ref).startsWith('requirement:') && String(a.change.ref).slice(12), ...(a.change?.do === 'idea-became' && Array.isArray(a.change.requirements) ? a.change.requirements : [])].filter(Boolean)
+        for (const id of named) ensure(seen.requirements.some((r) => r.id === id), 'Vaatimusta ei ole rekisterissä: ' + id)
+        const made = a.change?.do === 'idea' && a.id ? { ...a.change, source: { kind: 'person', chat: a.id } } : a.change
+        plan = plans.apply(p, a.rev, (now) => changePlan(now, made, Date.now()))
+      }
+      const start = await action({ v: protocol, op: 'home', project: p.id })
+      const facts = {
+        requirements: seen.requirements.map((r) => ({ id: r.id, intent: r.intent, text: (r.accepted || r.proposed).text, depends: (r.accepted || r.proposed).depends })),
+        criteria: seen.criteria.map((c) => {
+          const now = c.accepted || c.proposed
+          return { ref: c.ref, requirement: c.requirement, intent: c.intent, accepted: Boolean(c.accepted), pending: Boolean(c.accepted && c.proposed), text: now.text, verification: now.verification, because: now.checks.find((k) => k.state !== 'passed')?.because }
+        }),
+        findings: seen.findings.map((f) => ({ level: f.level, code: f.code, about: f.target, message: f.message })),
+        tasks: start.tasks,
+        // The start view's own next step, when it is a decision that waits and not just the open invitation to write.
+        step: ['land', 'proposal', 'approve', 'baseline', 'work'].includes(start.next?.action?.do) ? start.next : undefined,
+      }
+      const shown = planView(plan, facts, { open: typeof a.open === 'string' ? a.open : undefined, find: typeof a.find === 'string' ? a.find : undefined })
+      return { ...shown, name: p.name, lines: planLines(shown, p.name) }
     }
     if (a.op === 'home') {
       // Where the project stands and the one thing to do next. Read only, and no model is asked.

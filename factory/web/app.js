@@ -413,6 +413,210 @@ function show(chat) {
   trace()
   if (!c) homeView()
 }
+// One step of the start view, opened. Opening shows the thing: every decision about it is asked where it is made.
+const step = (a) => async () => {
+  if (a.chat) await openChat(a.chat)
+  if (a.do === 'proposal') return proposalDialog({ index: a.index })
+  if (a.do === 'land') return conf.operations.includes('land') ? landDialog() : undefined
+  if (a.do === 'approve' || a.do === 'baseline') return $('overview').click()
+  if (a.do === 'work') return workDialog(a.criteria)
+  if (a.do === 'adopt') return adoptDialog()
+  if (a.do === 'write' && a.text) $('text').value = a.text
+  $('text').focus()
+}
+// The project view: what the project can do, what is planned and the person's own Next list. The
+// engine computes all of it. What is typed in the search, what is open and how far the list is
+// scrolled are kept per project, so coming back shows the same place.
+const planSeen = new Map()
+const statusWord = { attention: 'Huomiota', unverified: 'Osoittamatta', verified: 'Osoitettu', planned: 'Suunniteltu', retired: 'Poistettu', gone: 'Kohde puuttuu', idea: 'Idea', open: 'Idea', later: 'Myöhemmin', dropped: 'Hylätty', done: 'Tehty vaatimukseksi' }
+async function planDialog() {
+  const pid = p.id
+  if (!planSeen.has(pid)) planSeen.set(pid, { find: '', open: null, scroll: 0 })
+  const seen = planSeen.get(pid)
+  let x
+  const load = async () => (x = await api('plan', { ...(seen.open ? { open: seen.open } : {}), ...(seen.find ? { find: seen.find } : {}) }))
+  try {
+    await load()
+  } catch (e) {
+    // The thing that was open may be gone. The overview is always there.
+    seen.open = null
+    await load()
+  }
+  // A change is made on the revision that is on the screen. If another window changed the plan
+  // meanwhile, nothing is written over: the view is read again and the person repeats the change.
+  const alter = async (change, keep) => {
+    try {
+      x = await api('plan', { rev: x.rev, change, ...(seen.open ? { open: seen.open } : {}), ...(seen.find ? { find: seen.find } : {}) })
+    } catch (e) {
+      toast(e.message)
+      if (keep) keep()
+      try {
+        await load()
+      } catch {}
+    }
+    draw()
+  }
+  const chip = (st, working) => el('span', (statusWord[st] || st) + (working ? ' · työn alla' : ''), 'chip ' + st)
+  const openIt = (ref) => async () => {
+    seen.open = ref
+    try {
+      await load()
+    } catch (e) {
+      toast(e.message)
+      seen.open = null
+      await load()
+    }
+    draw()
+  }
+  const short = (ref) => ref.slice(ref.indexOf(':') + 1)
+  const row = (title, st, reason, onOpen, working, ...more) => {
+    const r = el('div', null, 'prow')
+    const name = btn(title, onOpen, 'plink')
+    r.append(name, chip(st, working), el('small', reason || ''), ...more)
+    return r
+  }
+  const tools = (...b) => {
+    const t = el('span', null, 'ptools')
+    t.append(...b)
+    return t
+  }
+  const featureRow = (f) => row(f.name, f.status, (f.whole ? '' : f.reason) + (f.requirements ? (f.whole ? '' : ' · ') + f.requirements + (f.requirements === 1 ? ' vaatimus' : ' vaatimusta') : '') + (f.ideas ? ' · ' + f.ideas + (f.ideas === 1 ? ' idea' : ' ideaa') : '') + (f.broken.length ? ' · viite katkennut: ' + f.broken.join(', ') : ''), openIt(f.ref), f.working)
+  const reqRow = (r) => row(r.id + ' · ' + r.text, r.status, r.status === 'verified' ? '' : r.reason + (r.waits.length ? ' · odottaa: ' + r.waits.join(', ') : ''), openIt(r.ref), r.working)
+  const all = () => [...x.areas.flatMap((a) => a.features), ...x.loose]
+  const ideaTools = (i) =>
+    tools(
+      ...(i.state === 'open' && !x.next.some((n) => n.ref === i.ref) ? [btn('Seuraavaksi', () => alter({ do: 'next-add', ref: i.ref }))] : []),
+      // The idea goes to the one message field as a request. What comes back is a proposal to decide on, as always.
+      ...(i.state === 'open' ? [btn('Tee vaatimusehdotus', () => (close(), ($('text').value = i.text), $('dock').classList.add('open'), $('text').focus()))] : []),
+      ...(i.state === 'open' ? [btn('Myöhemmin', () => alter({ do: 'idea-state', id: i.id, state: 'later' })), btn('Hylkää', () => alter({ do: 'idea-state', id: i.id, state: 'dropped' }))] : i.state === 'done' ? [] : [btn('Avaa uudelleen', () => alter({ do: 'idea-state', id: i.id, state: 'open' }))]),
+    )
+  function draw() {
+    const t = x.totals
+    const parts = []
+    const body = $('body')
+    parts.push(el('p', t.requirements ? [t.verified && t.verified + ' osoitettu', t.attention && t.attention + ' vaatii huomiota', t.unverified && t.unverified + ' osoittamatta', t.planned && t.planned + ' suunniteltu'].filter(Boolean).join(' · ') + (t.ideas ? ' · ' + t.ideas + (t.ideas === 1 ? ' avoin idea' : ' avointa ideaa') : '') : 'Projektilla ei ole vielä vaatimuksia. Kirjaa idea alle tai kerro keskustelussa, mitä haluat rakentaa.', 'psum'))
+    // One line for an idea, and one field for finding anything, finished work included.
+    const idea = el('input'),
+      find = el('input')
+    idea.id = 'planidea'
+    idea.placeholder = seen.open?.startsWith('feature:') ? 'Kirjaa idea tähän ominaisuuteen ja paina Enter' : 'Kirjaa idea yhdellä rivillä ja paina Enter'
+    idea.onkeydown = (e) => {
+      if (e.key !== 'Enter' || !idea.value.trim()) return
+      const text = idea.value
+      alter({ do: 'idea', text, ...(seen.open?.startsWith('feature:') ? { feature: short(seen.open) } : {}) }, () => (seen.typed = text))
+    }
+    if (seen.typed) idea.value = seen.typed
+    seen.typed = ''
+    find.id = 'planfind'
+    find.type = 'search'
+    find.placeholder = 'Hae ominaisuuksista, vaatimuksista ja ideoista, myös valmiista'
+    find.value = seen.find
+    find.onkeydown = async (e) => {
+      if (e.key !== 'Enter') return
+      seen.find = find.value.trim()
+      await load()
+      draw()
+      $('planfind').focus()
+    }
+    const bar = el('div', null, 'pbar')
+    bar.append(idea, find)
+    parts.push(bar)
+    if (x.detail) {
+      const d = x.detail
+      // Where we are, and the way back to the overview with its search and place kept.
+      const crumb = el('div', null, 'pcrumb')
+      crumb.append(btn('Projekti', openIt(null), 'plink'), el('span', ' › ' + (d.kind === 'feature' ? d.name : d.kind === 'requirement' ? d.id : 'Idea')))
+      parts.push(crumb)
+      const reqDetail = (r) => {
+        const box = el('div', null, 'pbox')
+        box.append(row(r.id + ' · ' + r.text, r.status, r.reason + (r.also.length > 1 ? ' · myös: ' + r.also.join(', ') : '') + (r.waits.length ? ' · odottaa: ' + r.waits.join(', ') : ''), openIt(r.ref), r.working, tools(...(x.next.some((n) => n.ref === r.ref) ? [] : [btn('Seuraavaksi', () => alter({ do: 'next-add', ref: r.ref }))]))))
+        for (const c of r.criteria) box.append(el('div', c.ref + ' · ' + c.text + ' · ' + c.says + (c.because && !c.says.includes(c.because) ? ' (' + c.because + ')' : ''), 'pcrit ' + (c.verification === 'passed' ? 'ok' : '')))
+        for (const f of r.findings) box.append(el('div', f.code + ' · ' + f.message, 'pcrit warn'))
+        for (const k of r.tasks) box.append(tools(el('small', 'Tehtävä: ' + k.title + ' · ' + k.label), btn('Avaa keskustelu', () => (close(), openChat(k.chat)))))
+        // Which feature this belongs to is the person's arrangement. It changes nothing about the requirement itself.
+        const pick = el('select')
+        pick.append(option('', 'Liitä ominaisuuteen…'), ...all().filter((f) => !r.also.includes(f.name)).map((f) => option(f.id, f.name)))
+        pick.onchange = () => pick.value && alter({ do: 'link', feature: pick.value, requirement: r.id })
+        if (pick.options.length > 1) box.append(pick)
+        return box
+      }
+      if (d.kind === 'feature') {
+        parts.push(row(d.name, d.status, d.reason, null, d.working, tools(...(x.next.some((n) => n.ref === d.ref) ? [] : [btn('Seuraavaksi', () => alter({ do: 'next-add', ref: d.ref }))]))))
+        parts.push(...d.requirementRows.map((r) => {
+          const box = reqDetail(r)
+          box.append(tools(btn('Poista tästä ominaisuudesta', () => alter({ do: 'unlink', feature: d.id, requirement: r.id }))))
+          return box
+        }))
+        for (const id of d.broken) parts.push(tools(el('small', 'Viite katkennut: vaatimusta ' + id + ' ei ole enää rekisterissä.'), btn('Poista viite', () => alter({ do: 'unlink', feature: d.id, requirement: id }))))
+        if (d.ideaRows.length) parts.push(el('b', 'Ideat'))
+        for (const i of d.ideaRows) parts.push(row(i.text, i.state, i.source?.kind === 'agent' ? 'agentin yhteenvedosta' : '', openIt(i.ref), false, ideaTools(i)))
+      } else if (d.kind === 'requirement') parts.push(reqDetail(d))
+      else {
+        parts.push(row(d.text, d.state, d.place + (d.became ? ' · syntyi: ' + d.became.join(', ') : ''), null, false, ideaTools(d)))
+        const pick = el('select')
+        pick.append(option('', 'Siirrä…'), option('inbox', 'Saapuneet'), ...all().map((f) => option(f.id, f.name)))
+        pick.onchange = () => pick.value && alter({ do: 'idea-move', id: d.id, feature: pick.value === 'inbox' ? null : pick.value })
+        parts.push(pick)
+      }
+    } else if (x.found) {
+      parts.push(el('b', x.found.length ? 'Löytyi ' + (x.found.length + x.more) + (x.more ? ', näytetään ' + x.found.length + '. Tarkenna hakua.' : '') : 'Ei osumia'))
+      for (const f of x.found) parts.push(row(f.title, f.status, f.where, openIt(f.ref)))
+    } else {
+      if (x.suggestion) {
+        const s = x.suggestion
+        const card = el('div', null, 'pcard')
+        card.append(el('b', 'Ehdotus seuraavaksi'), el('p', s.text + (s.why ? ' · ' + s.why : '')))
+        card.append(tools(btn('Avaa', s.action ? () => (close(), step(s.action)()) : openIt(s.ref), 'primary'), ...(s.ref ? [btn('Nosta Seuraavaksi-listalle', () => alter({ do: 'next-add', ref: s.ref }))] : []), btn('Ohita', () => alter({ do: 'skip', key: s.key }))))
+        parts.push(card)
+      }
+      // The person's own short list. Ordering it starts nothing, approves nothing and changes no protection.
+      const next = el('details')
+      next.open = true
+      next.append(el('summary', 'Seuraavaksi' + (x.next.length ? ' (' + x.next.length + ')' : '')))
+      if (!x.next.length) next.append(el('small', 'Lista on tyhjä. Nosta tähän idea, vaatimus tai ominaisuus painikkeella Seuraavaksi.'))
+      x.next.forEach((n, i) =>
+        next.append(
+          row((i + 1) + '. ' + n.title, n.status, n.status === 'verified' ? (n.settled ? 'Valmis, voit poistaa listalta.' : '') : n.reason, n.status === 'gone' ? null : openIt(n.ref), n.working, tools(
+            ...(i ? [btn('↑', () => alter({ do: 'next-move', ref: n.ref, to: i - 1 }))] : []),
+            ...(i < x.next.length - 1 ? [btn('↓', () => alter({ do: 'next-move', ref: n.ref, to: i + 1 }))] : []),
+            btn('Poista listalta', () => alter({ do: 'next-remove', ref: n.ref })),
+          )),
+        ),
+      )
+      parts.push(next)
+      if (x.inbox.length) {
+        parts.push(el('b', 'Saapuneet ideat'))
+        for (const i of x.inbox) parts.push(row(i.text, 'open', i.source?.kind === 'agent' ? 'agentin yhteenvedosta' : '', openIt(i.ref), false, ideaTools(i)))
+      }
+      for (const a of x.areas) {
+        const group = el('details')
+        group.open = true
+        const count = (st) => a.features.filter((f) => f.status === st).length
+        group.append(el('summary', a.name + ' · ' + a.features.length + (a.features.length === 1 ? ' ominaisuus' : ' ominaisuutta') + (count('attention') ? ' · ' + count('attention') + ' vaatii huomiota' : '')))
+        group.append(...a.features.map(featureRow))
+        parts.push(group)
+      }
+      if (x.loose.length) parts.push(el('b', x.areas.length ? 'Ominaisuudet ilman aluetta' : 'Ominaisuudet'), ...x.loose.map(featureRow))
+      if (x.unsorted.length) parts.push(el('b', x.areas.length || x.loose.length ? 'Vaatimukset ilman ominaisuutta' : 'Vaatimukset'), ...x.unsorted.map(reqRow))
+      if (t.later) parts.push(el('small', 'Myöhemmäksi siirrettyjä ideoita on ' + t.later + '. Ne löytyvät haulla.'))
+      // Arranging is optional. A project works without any of this.
+      const name = el('input'),
+        where = el('select')
+      name.id = 'planname'
+      name.placeholder = 'Uusi ominaisuus tai alue'
+      where.append(option('', 'Ominaisuus ilman aluetta'), ...x.areas.map((a) => option(a.id, 'Ominaisuus alueeseen ' + a.name)), option('area', 'Alue'))
+      const make = el('div', null, 'pbar')
+      make.append(name, where, btn('Lisää', () => name.value.trim() && alter(where.value === 'area' ? { do: 'area', name: name.value } : { do: 'feature', name: name.value, ...(where.value ? { area: where.value } : {}) })))
+      parts.push(make)
+    }
+    body.replaceChildren(...parts)
+    body.scrollTop = seen.scroll
+    body.onscroll = () => (seen.scroll = body.scrollTop)
+  }
+  dialog('Projekti · ' + x.name)
+  draw()
+  action('Sulje', close)
+}
 // The start view: what this project is, the one next step, what else waits, what runs and how
 // things stand. The engine computes it; a button here only opens the thing it names.
 async function homeView() {
@@ -426,16 +630,7 @@ async function homeView() {
   if (c || p.id !== pid) return
   $('homeName').textContent = x.name
   $('subtitle').textContent = x.about || (x.tasks.length ? '' : 'Kerro omin sanoin, mitä haluat rakentaa.')
-  const go = (a) => async () => {
-    if (a.chat) await openChat(a.chat)
-    if (a.do === 'proposal') return proposalDialog({ index: a.index })
-    if (a.do === 'land') return conf.operations.includes('land') ? landDialog() : undefined
-    if (a.do === 'approve' || a.do === 'baseline') return $('overview').click()
-    if (a.do === 'work') return workDialog(a.criteria)
-    if (a.do === 'adopt') return adoptDialog()
-    if (a.do === 'write' && a.text) $('text').value = a.text
-    $('text').focus()
-  }
+  const go = step
   const label = { proposal: 'Lue ehdotus', land: 'Avaa muutos', approve: 'Avaa päätökset', baseline: 'Avaa vahvistus', work: 'Toteuta agentilla', adopt: 'Näytä löydetyt', open: 'Avaa tehtävä', write: 'Kirjoita' }
   const names = ['Pyyntö', 'Vaatimus', 'Toteutus', 'Katselmointi', 'Valmis']
   // Where a task is on its way from a request to finished work.
@@ -1330,6 +1525,7 @@ $('settings').onclick = () => {
       toast('Claude.ai-kirjautuminen löytyi: ' + account + '. Mallia ei kutsuttu.')
     })
 }
+$('plan').onclick = () => planDialog()
 $('overview').onclick = async () => {
   const x = await api('status')
   dialog(
@@ -1828,6 +2024,7 @@ async function init() {
   conf = await api('init')
   Object.assign(names, conf.labels || {})
   $('work').hidden = !conf.operations.includes('candidate')
+  $('plan').hidden = !conf.operations.includes('plan')
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.
   for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))

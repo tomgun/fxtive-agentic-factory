@@ -204,6 +204,9 @@ export function keys(raw) {
 // What a person most often does, in plain words. A row that needs more words puts its start in the message field.
 export const actions = [
   { label: 'Aloitusnäkymä: mitä seuraavaksi', text: '/home', run: true },
+  { label: 'Projekti: ominaisuudet ja suunnitelma', text: '/plan', run: true },
+  { label: 'Kirjaa idea…', text: '/idea ' },
+  { label: 'Seuraavaksi-lista', text: '/next', run: true },
   { label: 'Uusi keskustelu', text: '/new', run: true },
   { label: 'Aja projektin testit', text: '/verify', run: true },
   { label: 'Katselmoi ja tallenna muutokset', text: '/land', run: true },

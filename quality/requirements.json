@@ -3656,6 +3656,244 @@
           "test": "factory/tests/tui.mjs#the mouse scrolls with its wheel and chooses a pane, a list and a row, and it can be left to the terminal"
         }
       ]
+    },
+    {
+      "id": "FX-PLAN-01",
+      "must": "Projektinäkymä kertoo yhdestä kyselystä selaimelle ja päätteelle, mitä projekti osaa, mitä on suunniteltu ja mitä käyttäjä on valinnut seuraavaksi, eikä mikään siinä hyväksy, suojaa, todenna tai käynnistä mitään. Vaatimukseen viitataan vain sen tunnisteella: tekstiä ei kopioida, ja sama vaatimus voi kuulua useaan ominaisuuteen ja lasketaan silti kerran. Alueet ja ominaisuudet ovat vapaaehtoinen jäsennys; jäsentämätön projekti näyttää vaatimuksensa sellaisenaan. Vaatimuksen tila johdetaan moottorin omasta päätöksestä ja pitää erillään kolme asiaa: onko käyttäytyminen osoitettu (Osoitettu vain, kun jokainen hyväksytty kriteeri on läpäissyt; muuten Osoittamatta syineen), onko jokin vialla (Huomiota: epäonnistuva testi, katkennut viite, uudelleen käytetty tunniste tai ohjeen ristiriita) ja onko työtä käynnissä (merkintä tilan rinnalla). Pelkkä luonnos on Suunniteltu, poistettu vaatimus ei ole mukana luvuissa, ja riippuvuus osoittamattomaan vaatimukseen näytetään. Uuden tekstin hyväksynnän jälkeen vanhan testin läpäisy ei näy osoituksena. Idea on yksi rivi, muistaa lähteensä, on Saapuneissa tai ominaisuudessa, ja sen voi siirtää myöhemmäksi, hylätä, avata uudelleen tai merkitä yhdeksi tai useaksi vaatimukseksi; haku löytää myös valmiit, myöhemmäksi siirretyt ja poistetut. Seuraavaksi-lista on käyttäjän oma järjestys: kohdetta ei lisätä kahdesti, listaa ei järjestetä hänen puolestaan, ja muuttunut, valmistunut tai kadonnut kohde sanoo sen. Ehdotuksia on yksi kerrallaan perusteluineen, aloitusnäkymän odottava päätös ensin, ja ohitus pätee, kunnes peruste muuttuu. Suunnitelma tallennetaan projektikansion ulkopuolelle luotetun tilan viereen mutta siitä erilleen, jaettava jäsennys erillään henkilökohtaisesta järjestyksestä: muutos kirjoitetaan vain siitä versiosta, jolle se tehtiin, tiedosto korvataan kokonaan tai ei lainkaan, ja toisen projektin tai rikkinäistä suunnitelmaa ei lueta eikä ylikirjoiteta. Järjestely ei muuta projektin sisältötunnistetta, luotettua tilaa eikä vientiä. Tallennettu suunnitelma luetaan kokonaan tai hylätään: tunnisteet ovat omaa lajiaan eivätkä toistu, jokainen paikka on olemassa, eikä mitään kirjoiteta, mitä ei voisi lukea takaisin. Uusi viite tehdään vain rekisterissä olevaan vaatimukseen. Kirjoittaja, jonka varaus on siirtynyt toiselle, ei kirjoita eikä poista toisen varausta. Ominaisuus sanoo totuudenmukaisesti, kuinka suuri osa siitä on osoitettu, vaatimus odottaa kaikkea, minkä varaan se rakentuu, ja haku antaa jokaiselle lajille tilansa ja kertoo, mitä jäi näyttämättä. Tuhat kohdetta avautuu ja haetaan alle puolessatoista sekunnissa, ja sama syöte antaa saman näkymän.",
+      "files": [
+        "factory/plan.mjs",
+        "factory/ledger.mjs",
+        "factory/commands.mjs",
+        "factory/terminal.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js",
+        "factory/tui.mjs"
+      ],
+      "tests": [
+        "factory/tests/plan.mjs#a project nobody has arranged shows its requirements with what is shown to work, what needs attention and why",
+        "factory/tests/plan.mjs#features group requirements by reference: a proven feature stays proven when an idea arrives, a shared requirement is counted once, and a broken link is shown",
+        "factory/tests/plan.mjs#an idea is one line with its source, lives in the inbox or on a feature, and can be put off, dropped, reopened or turned into requirements",
+        "factory/tests/plan.mjs#the Next list is the person's own order: nothing is added twice or reordered for them, and a thing that changed says so",
+        "factory/tests/plan.mjs#one suggestion with its reason: the start view's waiting decision first, then what is wrong, unproven or planned, and a skip holds until the reason changes",
+        "factory/tests/plan.mjs#the plan is stored outside the project, written whole from the revision it was made on, and never for another project",
+        "factory/tests/plan.mjs#a thousand small items open and search quickly, count each shared requirement once, and give the same view for the same input",
+        "factory/tests/plan.mjs#billing: a change idea goes to the head of the Next list and survives reopening, while the accepted 100, the conflict and the missing run stay, and an old pass is not shown as proof of a new text",
+        "factory/tests/terminal.mjs#the project view in the terminal: an idea in one line, the Next list in the person's order, and features that group requirements by their ids",
+        "factory/tests/plan.mjs#a feature says truthfully how much of it is shown, a requirement waits for everything it rests on, and search gives every kind its room",
+        "factory/tests/plan.mjs#a stored plan is read whole or refused: ids are of their kind and never repeat, every place exists, and nothing is written that could not be read back"
+      ],
+      "mutations": [
+        {
+          "id": "M-PLANWRONG",
+          "file": "factory/plan.mjs",
+          "before": "['BROKEN-REF', 'ID-REUSED', 'DOC-CONFLICT'].includes(f.code)",
+          "after": "['BROKEN-REF', 'ID-REUSED'].includes(f.code)",
+          "test": "factory/tests/plan.mjs#a project nobody has arranged shows its requirements with what is shown to work, what needs attention and why"
+        },
+        {
+          "id": "M-PLANUNPROVEN",
+          "file": "factory/plan.mjs",
+          "before": "const open = accepted.find((c) => c.verification !== 'passed')",
+          "after": "const open = undefined",
+          "test": "factory/tests/plan.mjs#a project nobody has arranged shows its requirements with what is shown to work, what needs attention and why"
+        },
+        {
+          "id": "M-PLANFAILED",
+          "file": "factory/plan.mjs",
+          "before": "['failed', 'invalid'].includes(c.verification))",
+          "after": "['invalid'].includes(c.verification))",
+          "test": "factory/tests/plan.mjs#a project nobody has arranged shows its requirements with what is shown to work, what needs attention and why"
+        },
+        {
+          "id": "M-PLANWAITS",
+          "file": "factory/plan.mjs",
+          "before": "for (const r of by.values()) r.waits = r.depends.filter((id) => shaky(id))",
+          "after": "for (const r of by.values()) r.waits = []",
+          "test": "factory/tests/plan.mjs#a project nobody has arranged shows its requirements with what is shown to work, what needs attention and why"
+        },
+        {
+          "id": "M-PLANBROKEN",
+          "file": "factory/plan.mjs",
+          "before": "broken: f.requirements.filter((id) => !reqs.has(id)),",
+          "after": "broken: [],",
+          "test": "factory/tests/plan.mjs#features group requirements by reference: a proven feature stays proven when an idea arrives, a shared requirement is counted once, and a broken link is shown"
+        },
+        {
+          "id": "M-PLANWORKING",
+          "file": "factory/plan.mjs",
+          "before": "working: mine.some((r) => working.has(r.id)),",
+          "after": "working: false,",
+          "test": "factory/tests/plan.mjs#features group requirements by reference: a proven feature stays proven when an idea arrives, a shared requirement is counted once, and a broken link is shown"
+        },
+        {
+          "id": "M-PLANINBOX",
+          "file": "factory/plan.mjs",
+          "before": "ideas: s.ideas.map((i) => (i.feature === c.id ? { ...i, feature: null } : i)) }, { next: without('feature:' + c.id) })",
+          "after": "ideas: s.ideas }, { next: without('feature:' + c.id) })",
+          "test": "factory/tests/plan.mjs#features group requirements by reference: a proven feature stays proven when an idea arrives, a shared requirement is counted once, and a broken link is shown"
+        },
+        {
+          "id": "M-PLANSOURCE",
+          "file": "factory/plan.mjs",
+          "before": "state: 'open', source, at: now }",
+          "after": "state: 'open', at: now }",
+          "test": "factory/tests/plan.mjs#an idea is one line with its source, lives in the inbox or on a feature, and can be put off, dropped, reopened or turned into requirements"
+        },
+        {
+          "id": "M-PLANBECAME",
+          "file": "factory/plan.mjs",
+          "before": "became: [...new Set([...(i.became || []), ...c.requirements])]",
+          "after": "became: c.requirements",
+          "test": "factory/tests/plan.mjs#an idea is one line with its source, lives in the inbox or on a feature, and can be put off, dropped, reopened or turned into requirements"
+        },
+        {
+          "id": "M-PLANTWICE",
+          "file": "factory/plan.mjs",
+          "before": "      ensure(!me.next.includes(c.ref), 'Kohde on jo Seuraavaksi-listalla.')\n",
+          "after": "",
+          "test": "factory/tests/plan.mjs#the Next list is the person's own order: nothing is added twice or reordered for them, and a thing that changed says so"
+        },
+        {
+          "id": "M-PLANFIRST",
+          "file": "factory/plan.mjs",
+          "before": "next: c.first ? [c.ref, ...me.next] : [...me.next, c.ref]",
+          "after": "next: [...me.next, c.ref]",
+          "test": "factory/tests/plan.mjs#the Next list is the person's own order: nothing is added twice or reordered for them, and a thing that changed says so"
+        },
+        {
+          "id": "M-PLANGONE",
+          "file": "factory/plan.mjs",
+          "before": "{ next: c.state === 'open' ? me.next : without('idea:' + c.id) }",
+          "after": "{ next: me.next }",
+          "test": "factory/tests/plan.mjs#the Next list is the person's own order: nothing is added twice or reordered for them, and a thing that changed says so"
+        },
+        {
+          "id": "M-PLANSKIP",
+          "file": "factory/plan.mjs",
+          "before": "const fresh = (x) => !me.skipped.includes(x.key)",
+          "after": "const fresh = (x) => true",
+          "test": "factory/tests/plan.mjs#one suggestion with its reason: the start view's waiting decision first, then what is wrong, unproven or planned, and a skip holds until the reason changes"
+        },
+        {
+          "id": "M-PLANSTEP",
+          "file": "factory/plan.mjs",
+          "before": "if (first && fresh(first)) return first",
+          "after": "if (false) return first",
+          "test": "factory/tests/plan.mjs#one suggestion with its reason: the start view's waiting decision first, then what is wrong, unproven or planned, and a skip holds until the reason changes"
+        },
+        {
+          "id": "M-PLANREV",
+          "file": "factory/ledger.mjs",
+          "before": "ensure(now.rev === rev, 'Suunnitelma muuttui toisessa ikkunassa.",
+          "after": "ensure(true, 'Suunnitelma muuttui toisessa ikkunassa.",
+          "test": "factory/tests/plan.mjs#the plan is stored outside the project, written whole from the revision it was made on, and never for another project"
+        },
+        {
+          "id": "M-PLANOWNER",
+          "file": "factory/plan.mjs",
+          "before": "      plan.project === project &&\n",
+          "after": "",
+          "test": "factory/tests/plan.mjs#the plan is stored outside the project, written whole from the revision it was made on, and never for another project"
+        },
+        {
+          "id": "M-PLANVALID",
+          "file": "factory/ledger.mjs",
+          "before": "        ensure(valid(next, p.id), 'Muutos ei kelpaa.')\n",
+          "after": "",
+          "test": "factory/tests/plan.mjs#the plan is stored outside the project, written whole from the revision it was made on, and never for another project"
+        },
+        {
+          "id": "M-PLANSHARED",
+          "file": "factory/plan.mjs",
+          "before": "const linked = new Set(s.features.flatMap((f) => f.requirements))",
+          "after": "const linked = new Set()",
+          "test": "factory/tests/plan.mjs#a thousand small items open and search quickly, count each shared requirement once, and give the same view for the same input"
+        },
+        {
+          "id": "M-PLANASKREV",
+          "file": "factory/commands.mjs",
+          "before": "ensure(Number.isSafeInteger(a.rev), 'Muutos tarvitsee näkymän version, jolle se tehtiin.')",
+          "after": "ensure(true, 'Muutos tarvitsee näkymän version, jolle se tehtiin.')",
+          "test": "factory/tests/plan.mjs#billing: a change idea goes to the head of the Next list and survives reopening, while the accepted 100, the conflict and the missing run stay, and an old pass is not shown as proof of a new text"
+        },
+        {
+          "id": "M-PLANFACT",
+          "file": "factory/commands.mjs",
+          "before": "text: now.text, verification: now.verification, because:",
+          "after": "text: now.text, verification: 'passed', because:",
+          "test": "factory/tests/plan.mjs#billing: a change idea goes to the head of the Next list and survives reopening, while the accepted 100, the conflict and the missing run stay, and an old pass is not shown as proof of a new text"
+        },
+        {
+          "id": "M-PLANTERM",
+          "file": "factory/terminal.mjs",
+          "before": "const alter = async (change) => api('plan', { rev: (await api('plan')).rev, change })",
+          "after": "const alter = async (change) => api('plan', { rev: 0, change })",
+          "test": "factory/tests/terminal.mjs#the project view in the terminal: an idea in one line, the Next list in the person's order, and features that group requirements by their ids"
+        },
+        {
+          "id": "M-PLANPART",
+          "file": "factory/plan.mjs",
+          "before": "shown === mine.length ? (mine.length === 1 ? 'Vaatimus on osoitettu testeillä.'",
+          "after": "true ? (mine.length === 1 ? 'Vaatimus on osoitettu testeillä.'",
+          "test": "factory/tests/plan.mjs#a feature says truthfully how much of it is shown, a requirement waits for everything it rests on, and search gives every kind its room"
+        },
+        {
+          "id": "M-PLANCHAIN",
+          "file": "factory/plan.mjs",
+          "before": "return r.status !== 'verified' || r.depends.some((d) => shaky(d, seen))",
+          "after": "return r.status !== 'verified'",
+          "test": "factory/tests/plan.mjs#a feature says truthfully how much of it is shown, a requirement waits for everything it rests on, and search gives every kind its room"
+        },
+        {
+          "id": "M-PLANROOM",
+          "file": "factory/plan.mjs",
+          "before": "out.found = kinds.flatMap((k) => k.slice(0, 20))",
+          "after": "out.found = kinds.flatMap((k) => k.slice(0, 60))",
+          "test": "factory/tests/plan.mjs#a feature says truthfully how much of it is shown, a requirement waits for everything it rests on, and search gives every kind its room"
+        },
+        {
+          "id": "M-PLANSEQ",
+          "file": "factory/plan.mjs",
+          "before": "Number(id.slice(1)) <= plan.seq) && new Set(ids).size === ids.length",
+          "after": "true) && new Set(ids).size === ids.length",
+          "test": "factory/tests/plan.mjs#a stored plan is read whole or refused: ids are of their kind and never repeat, every place exists, and nothing is written that could not be read back"
+        },
+        {
+          "id": "M-PLANPLACE",
+          "file": "factory/plan.mjs",
+          "before": "(f.area === null || areas.has(f.area))",
+          "after": "(f.area === null || true)",
+          "test": "factory/tests/plan.mjs#a stored plan is read whole or refused: ids are of their kind and never repeat, every place exists, and nothing is written that could not be read back"
+        },
+        {
+          "id": "M-PLANPATH",
+          "file": "factory/ledger.mjs",
+          "before": "    ensure(typeof p?.id === 'string' && /^[\\w-]{1,64}$/.test(p.id), 'Projektin tunniste ei kelpaa.')\n",
+          "after": "",
+          "test": "factory/tests/plan.mjs#a stored plan is read whole or refused: ids are of their kind and never repeat, every place exists, and nothing is written that could not be read back"
+        },
+        {
+          "id": "M-PLANSTILL",
+          "file": "factory/ledger.mjs",
+          "before": "        still()\n        replace(file(p), text)",
+          "after": "        replace(file(p), text)",
+          "test": "factory/tests/plan.mjs#a stored plan is read whole or refused: ids are of their kind and never repeat, every place exists, and nothing is written that could not be read back"
+        },
+        {
+          "id": "M-PLANLOCK",
+          "file": "factory/ledger.mjs",
+          "before": "    if (held()) fs.rmSync(lock, { force: true })",
+          "after": "    fs.rmSync(lock, { force: true })",
+          "test": "factory/tests/plan.mjs#a stored plan is read whole or refused: ids are of their kind and never repeat, every place exists, and nothing is written that could not be read back"
+        },
+        {
+          "id": "M-PLANKNOWN",
+          "file": "factory/commands.mjs",
+          "before": "for (const id of named) ensure(",
+          "after": "for (const id of []) ensure(",
+          "test": "factory/tests/plan.mjs#billing: a change idea goes to the head of the Next list and survives reopening, while the accepted 100, the conflict and the missing run stay, and an old pass is not shown as proof of a new text"
+        }
+      ]
     }
   ]
 }

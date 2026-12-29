@@ -6,7 +6,8 @@ import { createInterface } from 'node:readline'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { trustStore, usageMeter } from './ledger.mjs'
+import { trustStore, usageMeter, planStore } from './ledger.mjs'
+import { emptyPlan, valid } from './plan.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
 import { readSettings, chatArgs } from './settings.mjs'
@@ -34,7 +35,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /web KYSYMYS · tutki verkosta: toimeksianto, haku ja tulkinta, jokainen vahvistetaan erikseen
 /input · näytä viimeksi mallille lähtenyt koko syöte
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
-/verify [N | stale] · /repair N · /apply N · /undo N · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
+/verify [N | stale] · /repair N · /apply N · /undo N · /plan (projektin ominaisuudet, ideat ja Seuraavaksi-lista; /plan help) · /idea TEKSTI · /next · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
@@ -89,6 +90,7 @@ async function main() {
     work: args.includes('--vm') ? work : undefined,
     trust: trustStore(path.join(dir, 'trust')),
     vcs: { commit, review, drop },
+    plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
     operator: userInfo().username,
   })
   // One command loop for both views: each gives a way to say a line and to ask for one.
@@ -752,6 +754,56 @@ async function main() {
           const x = await api('branch')
           x.lines.forEach((l) => say(l))
           say('GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. /land tallentaa päähaaraan yhtenä commitina ja poistaa haaran.')
+          continue
+        }
+        if (op === '/plan' || op === '/idea' || op === '/next') {
+          // The project view: what the project can do, what is planned and the person's own Next list.
+          // Things are named by the short handles the view shows: R-17, f2 (feature), a1 (area), i5 (idea).
+          const ref = (h) => (/^i\d+$/.test(h) ? 'idea:' + h : /^f\d+$/.test(h) ? 'feature:' + h : /^[A-Z][A-Z0-9-]*-\d+$/.test(h || '') ? 'requirement:' + h : ensure(false, 'Tuntematon tunniste: ' + (h || '(puuttuu)') + '. Käytä näkymän tunnisteita, esimerkiksi R-17, f2 tai i5.'))
+          const showPlan = (x) => x.lines.forEach((l) => say(l))
+          // A change is made on the view as it is now. Another window that changed it meanwhile is not written over.
+          const alter = async (change) => api('plan', { rev: (await api('plan')).rev, change })
+          const [sub, ...words] = arg.split(/\s+/).filter(Boolean)
+          const rest = words.join(' ')
+          if (op === '/idea') {
+            const at = /^@(f\d+)$/.exec(sub || '')?.[1]
+            const text = at ? rest : arg
+            ensure(text, '/idea [@OMINAISUUS] TEKSTI, esimerkiksi /idea Nosta tuonnin raja 200 riviin')
+            const x = await alter({ do: 'idea', text, ...(at ? { feature: at } : {}) })
+            say('Idea kirjattu' + (at ? ' ominaisuuteen ' + at : ' Saapuneisiin tunnisteella ' + x.inbox.at(-1).id) + '. Nosta Seuraavaksi-listalle: /next add TUNNISTE · koko näkymä: /plan')
+          } else if (op === '/next') {
+            const now = await api('plan')
+            const at = (h) => {
+              const i = now.next.findIndex((n) => n.ref === ref(h))
+              ensure(i >= 0, 'Kohde ei ole Seuraavaksi-listalla.')
+              return i
+            }
+            if (!sub) showPlan(now)
+            else if (sub === 'skip') {
+              ensure(now.suggestion, 'Ehdotusta ei ole.')
+              showPlan(await alter({ do: 'skip', key: now.suggestion.key }))
+            } else if (sub === 'add') showPlan(await alter({ do: 'next-add', ref: ref(words[0]), ...(words[1] === 'first' ? { first: true } : {}) }))
+            else if (sub === 'rm') showPlan(await alter({ do: 'next-remove', ref: ref(words[0]) }))
+            else if (['up', 'down', 'top'].includes(sub)) showPlan(await alter({ do: 'next-move', ref: ref(words[0]), to: sub === 'top' ? 0 : at(words[0]) + (sub === 'up' ? -1 : 1) }))
+            else say('/next · /next add TUNNISTE [first] · /next rm TUNNISTE · /next up|down|top TUNNISTE · /next skip (ohita ehdotus)')
+          } else if (!sub) showPlan(await api('plan'))
+          else if (sub === 'find') showPlan(await api('plan', { find: rest }))
+          else if (sub === 'area') showPlan(await alter({ do: 'area', name: rest }))
+          else if (sub === 'feature') {
+            const area = /^@(a\d+)$/.exec(words.at(-1) || '')?.[1]
+            showPlan(await alter({ do: 'feature', name: (area ? words.slice(0, -1) : words).join(' '), ...(area ? { area } : {}) }))
+          } else if (sub === 'link' || sub === 'unlink') showPlan(await alter({ do: sub, requirement: words[0], feature: words[1] }))
+          else if (sub === 'move') {
+            const [what, to] = words
+            if (/^i\d+$/.test(what || '')) showPlan(await alter({ do: 'idea-move', id: what, feature: to === 'inbox' || !to ? null : to }))
+            else showPlan(await alter({ do: 'feature-area', id: what, area: to === 'none' || !to ? null : to }))
+          } else if (sub === 'rename') {
+            const [what, ...name] = words
+            showPlan(await alter({ do: /^a\d+$/.test(what || '') ? 'area-rename' : /^i\d+$/.test(what || '') ? 'idea-text' : 'feature-rename', id: what, ...(/^i\d+$/.test(what || '') ? { text: name.join(' ') } : { name: name.join(' ') }) }))
+          } else if (sub === 'state') showPlan(await alter({ do: 'idea-state', id: words[0], state: words[1] }))
+          else if (sub === 'remove') showPlan(await alter({ do: /^a\d+$/.test(words[0] || '') ? 'area-remove' : 'feature-remove', id: words[0] }))
+          else if (sub === 'help') say('/plan (yleiskuva) · /plan TUNNISTE (avaa) · /plan find TEKSTI · /idea [@fN] TEKSTI · /next\n/plan area NIMI · /plan feature NIMI [@aN] · /plan link R-1 fN · /plan unlink R-1 fN · /plan move iN fN|inbox · /plan move fN aN|none\n/plan rename TUNNISTE NIMI · /plan state iN open|later|dropped · /plan remove fN|aN')
+          else showPlan(await api('plan', { open: ref(sub) }))
           continue
         }
         if (op === '/review') {

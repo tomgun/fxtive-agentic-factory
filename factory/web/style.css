@@ -1025,3 +1025,112 @@ label.check input {
   padding: 4px 10px;
   font-size: 12px;
 }
+
+/* The project view: rows that say what a thing is, how it stands and why, in one line each. */
+.psum {
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.pbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.pbar input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 9px 11px;
+}
+.prow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.prow small {
+  flex: 1 1 240px;
+}
+.plink {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.plink:hover,
+.plink:focus-visible {
+  text-decoration: underline;
+}
+.chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef1ef;
+  white-space: nowrap;
+}
+.chip.verified {
+  background: #dff3e6;
+  color: #17603a;
+}
+.chip.attention,
+.chip.gone {
+  background: #fde4e1;
+  color: #8a2318;
+}
+.chip.unverified {
+  background: #fff1cf;
+  color: #684918;
+}
+.ptools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.ptools button {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.pcard {
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 8px 0;
+}
+.pcard p {
+  margin: 4px 0 8px;
+}
+.pbox {
+  padding: 4px 0 8px 12px;
+  border-left: 3px solid var(--line);
+  margin: 6px 0;
+}
+.pcrit {
+  font-size: 13px;
+  padding: 2px 0;
+  color: var(--muted);
+}
+.pcrit.ok {
+  color: #17603a;
+}
+.pcrit.warn {
+  color: #8a2318;
+}
+.pcrumb {
+  margin: 6px 0;
+}
+#body details {
+  margin: 8px 0;
+}
+#body summary {
+  font-weight: 650;
+  cursor: pointer;
+  padding: 4px 0;
+}

@@ -159,7 +159,7 @@ test('the full screen gives typed lines to the question in wait, changes the con
   assert.match(seen(), /Liitetty seuraavaan viestiin: a\.mjs/)
   asked = ui.ask('[fable] > ')
   input.emit('data', '\x1b[C\x1b[B\r')
-  assert.equal(await asked, '/new')
+  assert.equal(await asked, '/plan')
   // A file opens beside the conversation.
   asked = ui.ask('[fable] > ')
   await new Promise((r) => setImmediate(r))

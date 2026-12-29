@@ -123,6 +123,80 @@ export function writeProfile(p, found) {
 }
 // Trusted state lives outside every project and work copy: the confirmed baseline, approvals,
 // manual checks and the latest evidence. A worker inside the project cannot reach or edit it.
+// One writer at a time. A lock left by a process that died is removed after ten seconds.
+function lockedFile(dir, target, busy, work) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const lock = target + '.lock',
+    mine = randomUUID()
+  // The lock names its holder. A writer that was paused so long that another took the lock over
+  // finds that out before it writes, and never removes a lock that is no longer its own.
+  const held = () => {
+    try {
+      return fs.readFileSync(lock, 'utf8') === mine
+    } catch {
+      return false
+    }
+  }
+  for (let i = 0; ; i++) {
+    try {
+      fs.writeFileSync(lock, mine, { flag: 'wx', mode: 0o600 })
+      break
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+      const s = fs.lstatSync(lock, { throwIfNoEntry: false })
+      if (s && Date.now() - s.mtimeMs > 10000) fs.rmSync(lock, { force: true })
+      ensure(i < 200, busy)
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try {
+    return work(() => ensure(held(), 'Tallennus keskeytyi liian pitkäksi aikaa ja varaus siirtyi toiselle. Katso tilanne uudelleen ja toista toiminto.'))
+  } finally {
+    if (held()) fs.rmSync(lock, { force: true })
+  }
+}
+/**
+ * The person's arrangement of the project: areas, features, ideas and the Next list. Kept beside
+ * the trusted state and apart from it, outside the project folder, so arranging never changes the
+ * project's content or what its evidence is worth. A change is written only from the revision it
+ * was made on, and the file is replaced whole or not at all.
+ */
+export function planStore(dir, { emptyPlan, valid }) {
+  const file = (p) => {
+    ensure(typeof p?.id === 'string' && /^[\w-]{1,64}$/.test(p.id), 'Projektin tunniste ei kelpaa.')
+    return path.join(dir, p.id + '.json')
+  }
+  const load = (p) => {
+    const s = fs.lstatSync(file(p), { throwIfNoEntry: false })
+    if (!s) return emptyPlan(p.id)
+    ensure(s.isFile() && s.nlink === 1 && s.size <= 8e6, 'Projektin suunnitelma ei kelpaa.')
+    let plan
+    try {
+      plan = JSON.parse(fs.readFileSync(file(p), 'utf8'))
+    } catch {
+      ensure(false, 'Projektin suunnitelma ei kelpaa.')
+    }
+    ensure(valid(plan, p.id), 'Projektin suunnitelma ei kelpaa tai kuuluu toiseen projektiin.')
+    return plan
+  }
+  return {
+    load,
+    apply(p, rev, change) {
+      return lockedFile(dir, file(p), 'Projektin suunnitelma on varattu toiselle prosessille. Yritä uudelleen.', (still) => {
+        const now = load(p)
+        ensure(now.rev === rev, 'Suunnitelma muuttui toisessa ikkunassa. Katso tilanne uudelleen ja toista muutos.')
+        const next = { ...change(now), rev: now.rev + 1 }
+        ensure(valid(next, p.id), 'Muutos ei kelpaa.')
+        const text = JSON.stringify(next)
+        // Nothing is written that could not be read back.
+        ensure(text.length <= 4e6, 'Suunnitelma on liian suuri.')
+        still()
+        replace(file(p), text)
+        return next
+      })
+    },
+  }
+}
 /** Fxtive's own calls per subscription, kept for a week. Only times, provider, token counts and what the service told of its limits. */
 export function usageMeter(file) {
   const meter = {
@@ -155,43 +229,24 @@ export function trustStore(dir) {
   }
   // One writer at a time, and only from the state it read. Two windows that approve at the same
   // moment cannot silently drop each other's decision: the later one is told to look again.
-  const locked = (p, work) => {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const lock = file(p) + '.lock'
-    for (let i = 0; ; i++) {
-      try {
-        fs.closeSync(fs.openSync(lock, 'wx', 0o600))
-        break
-      } catch (e) {
-        if (e.code !== 'EEXIST') throw e
-        // A lock left by a process that died is removed after ten seconds.
-        const s = fs.lstatSync(lock, { throwIfNoEntry: false })
-        if (s && Date.now() - s.mtimeMs > 10000) fs.rmSync(lock, { force: true })
-        ensure(i < 200, 'Luotettu tila on varattu toiselle prosessille. Yritä uudelleen.')
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
-      }
-    }
-    try {
-      return work()
-    } finally {
-      fs.rmSync(lock, { force: true })
-    }
-  }
+  const locked = (p, work) => lockedFile(dir, file(p), 'Luotettu tila on varattu toiselle prosessille. Yritä uudelleen.', work)
   return {
     load,
     save(p, t) {
-      locked(p, () => {
+      locked(p, (still) => {
         ensure(load(p).rev === (t.rev || 0), 'Luotettu tila muuttui toisessa ikkunassa. Katso tilanne uudelleen ja toista toiminto.')
         t.rev = (t.rev || 0) + 1
+        still()
         replace(file(p), JSON.stringify(t))
       })
     },
     // For a change that does not depend on what else the state holds, such as storing a test run.
     update(p, change) {
-      return locked(p, () => {
+      return locked(p, (still) => {
         const t = load(p)
         change(t)
         t.rev = (t.rev || 0) + 1
+        still()
         replace(file(p), JSON.stringify(t))
         return t
       })

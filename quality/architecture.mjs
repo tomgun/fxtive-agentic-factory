@@ -51,7 +51,7 @@ const allowed = {
   'mutants.mjs': [],
   'configure.mjs': ['node:fs', 'node:path', 'node:os', 'node:readline', './settings.mjs'],
   'scaffold.mjs': ['node:fs', 'node:path', 'node:url', './vcs.mjs'],
-  'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs', './ledger.mjs', './trace.mjs', './settings.mjs', './home.mjs', './mutants.mjs'],
+  'commands.mjs': ['./workflow.mjs', './verify.mjs', './batch.mjs', './project.mjs', './ledger.mjs', './trace.mjs', './settings.mjs', './home.mjs', './mutants.mjs', './plan.mjs'],
   'store.mjs': ['./project.mjs', 'node:sqlite', 'node:crypto'],
   'vcs.mjs': ['node:fs', 'node:path', 'node:os', 'node:child_process'],
   'provider.mjs': ['node:child_process', 'node:fs', 'node:path', 'node:os', './project.mjs'],
@@ -70,7 +70,9 @@ const allowed = {
     './ledger.mjs',
     './settings.mjs',
     './vcs.mjs',
+    './plan.mjs',
   ],
+  'plan.mjs': [],
   'tui.mjs': ['./web/prose.mjs'],
   'screen.mjs': ['./tui.mjs'],
   'terminal.mjs': [
@@ -88,6 +90,7 @@ const allowed = {
     './trace.mjs',
     './settings.mjs',
     './vcs.mjs',
+    './plan.mjs',
   ],
   'stdio.mjs': [
     'node:fs',

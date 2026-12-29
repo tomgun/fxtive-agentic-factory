@@ -207,3 +207,22 @@ Tekemättä: `toteuta` selaimessa (agenttiajo kestää jopa puoli tuntia eikä s
 
 **Mitä puuttuu.** Katso ROADMAP A4.
 
+## D21 · Projektinäkymä: jäsennys ja Seuraavaksi-lista ovat käyttäjän omaa järjestelyä, eivät uusi rekisteri — 29.12.2026
+
+**Päätös.** Fxtive näyttää projektista, mitä se osaa, mitä on suunniteltu ja mitä käyttäjä on valinnut seuraavaksi (FX-PLAN-01). Näkymä on johdettu: vaatimukset, kriteerit, näyttö ja tehtävät tulevat moottorin nykyisestä päätöksestä, ja oma tallennettu tieto on vain käyttäjän järjestely (alueet, ominaisuudet, ideat, Seuraavaksi-lista). Vaatimukseen viitataan tunnisteella; tekstiä ei kopioida.
+
+**Perustelut.**
+- *Kolme asiaa erillään.* Ominaisuuden tila kertoo, onko käyttäytyminen osoitettu. Se, onko jokin vialla, ja se, onko työtä käynnissä, näkyvät erikseen. Näin toimiva ominaisuus pysyy löydettävänä toimivana, vaikka sille kirjataan uusi idea, eikä puuttuva näyttö näytä käynnissä olevalta työltä.
+- *Jäsennys on vapaaehtoinen.* Vanha projekti toimii ilman luokittelua, Atlasta ja mallia. Vaatimuksen `category` on vaatimuksen laji (invariant, constraint, observed), ei tuotteen osa-alue, joten sitä ei käytetä ryhmittelyyn.
+- *Tallennus projektikansion ulkopuolella.* Suunnitelma on `~/.fxtive/plan/` -kansiossa luotetun tilan vieressä mutta siitä erillään. Järjestely ei siksi muuta työhakemiston sisältötunnistetta, näytön voimassaoloa, luotettua tilaa eikä fxtive-trace-vientiä. Jaettava jäsennys (`shared`) on erillään henkilökohtaisesta järjestyksestä (`personal`), jotta myöhempi vienti toiselle koneelle tai kehittäjälle voi ottaa vain jaettavan osan.
+- *Seuraavaksi-lista on sitoumus, ei jono.* Fxtive ei järjestä sitä uudelleen, ei lisää siihen mitään itse eikä käynnistä siitä työtä. Muuttunut tai valmistunut kohde sanoo sen ja odottaa poistoa.
+- *Yksi ehdotus.* Ehdotus seuraavaksi käyttää ensin aloitusnäkymän odottavaa päätöstä, jotta kaksi näkymää ei neuvo eri tavoin.
+- *Ei hiljaista ylikirjoitusta.* Jokainen muutos on pieni tyypitetty komento, joka kantaa näkemänsä version. Varaus nimeää haltijansa.
+
+**Vaihtoehdot.** Aluepuu sivupaneelilla vastaan ryhmitelty lista: valittiin ryhmitelty lista, jossa porautuminen avaa yksityiskohdat ja murupolku palaa, koska se toimii sellaisenaan kännykän leveydellä ja 80 sarakkeen päätteessä eikä vaadi hierarkian ymmärtämistä ennen lukemista. Suunnitelma projektin piilotiedostona (jaettavissa Gitillä): hylättiin nyt, koska se likaisi työpuun; jaettava osa on valmiiksi erotettu myöhempää vientiä varten. Perinteinen tikettijono: hylättiin, koska pienet tiketit eri alueilta ovat juuri se sotku, jota näkymällä vältetään.
+
+**Katselmointi.** GPT-Astra (Codex) arvioi suunnitelman ja toteutuksen synteettisellä laskutusesimerkillä. Suunnitelmasta otettiin: tilan jako kolmeen, alue vapaaehtoiseksi, Seuraavaksi henkilökohtaiseksi, yksi ehdotus, tallennus repon ulkopuolelle. Toteutuksesta korjattiin 11 löydöstä (varauksen omistajuus, tunnisteiden toistuminen, liian suuri tallenne, harhaanjohtava "kaikki osoitettu", riippuvuusketju, ohituksen jälkeen kadonnut ehdotus, alueen nimen kaksoiskappale, tuntematon vaatimusviite, haun peitto).
+
+**Suhde Atlakseen.** Fxtive omistaa työn, hyväksynnät, suojauksen ja todentamisen. Atlas kartoittaa, visualisoi ja ehdottaa. Tässä vaiheessa sopimuksia fxtive-trace 2.x ja fxtive-proposal 1 ei muutettu eikä jäsennystä viedä: olemassa olevat tunnisteet riittävät viittaamiseen. Jos Atlas tarvitsee jäsennyksen tai työjärjestyksen, se tehdään erillisenä pienenä versioituna vain luku -projektiona esimerkkeineen ja yhteensopivuustesteineen ennen käyttöä.
+
+**Mitä puuttuu.** Katso ROADMAP C10.

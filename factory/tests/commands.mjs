@@ -541,6 +541,37 @@ test('screenshots in a work copy come along as evidence beside the change set, a
   assert.equal(fs.existsSync(path.join(mediaDir, p.id)), false)
   assert.throws(() => store2.get(p, '../x'), /Kuvaa ei ole/)
 })
+test('a message whose words match no file still brings the project\'s main source files, so nobody has to know the files to ask', async (t) => {
+  const { run, p } = setup(t, { history: true })
+  const put = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(p.root, name)), { recursive: true })
+    fs.writeFileSync(path.join(p.root, name), text)
+  }
+  fs.rmSync(path.join(p.root, 'example.js'))
+  put('index.html', '<!doctype html><title>Demo</title><canvas></canvas>')
+  put('style.css', 'canvas { width: 100% }\n')
+  put('src/scene.mjs', 'export const scene = 1\n')
+  put('src/deep/part.mjs', 'export const part = 1\n')
+  put('README.md', '# Demo\n')
+  put('package.json', '{"type":"module"}')
+  put('tests/scene.test.mjs', 'export {}\n')
+  put('fxtive.tests.json', JSON.stringify({ schema: 1, node: ['tests/scene.test.mjs'], minTests: 1 }))
+  // Nothing in the request names a file or a word in one: the shallowest source files come along, with the reason.
+  const none = await run('context', { text: 'Tee siitä paljon näyttävämpi ja sujuvampi.', files: [] })
+  assert.deepEqual(none.picks.map((f) => [f.name, f.reason]), [
+    ['README.md', 'Projektin yleiskuva'],
+    ['package.json', 'Projektin yleiskuva'],
+    ['index.html', 'Viestin sanoilla ei löytynyt tiedostoa: projektin päätason lähdetiedosto'],
+    ['style.css', 'Viestin sanoilla ei löytynyt tiedostoa: projektin päätason lähdetiedosto'],
+    ['src/scene.mjs', 'Viestin sanoilla ei löytynyt tiedostoa: projektin päätason lähdetiedosto'],
+  ])
+  // A request that does match is answered by the match alone, and the person's own choice is never added to.
+  assert.deepEqual((await run('context', { text: 'scene.mjs', files: [] })).picks.map((f) => f.name).includes('index.html'), false)
+  assert.deepEqual((await run('context', { text: 'Tee siitä paljon näyttävämpi.', files: [{ name: 'README.md' }] })).picks, [])
+  // Never a test, a setting or a document, and nothing at all in a project without source files.
+  for (const name of ['index.html', 'style.css', 'src/scene.mjs', 'src/deep/part.mjs']) fs.rmSync(path.join(p.root, name))
+  assert.deepEqual((await run('context', { text: 'Tee siitä paljon näyttävämpi.', files: [] })).picks.map((f) => f.name), ['README.md', 'package.json'])
+})
 test('tests added by a work copy never run without the explicit permission to run project code', async (t) => {
   const { run, home, p } = setup(t, { history: true, edit: true })
   const copy = path.join(home, 'copy')

@@ -29,6 +29,27 @@ export function suggest(p, c, a) {
       }
     } catch {}
   }
+  // The request named nothing that the search could find, and the person chose nothing: beside the
+  // overview the model still gets the project's main source files, so that asking does not require
+  // knowing the files.
+  if (picks.every((x) => x.reason === 'Projektin yleiskuva') && !a.files.length) {
+    const general = picks.length
+    const locked = profile(p).locked
+    const depth = (n) => n.split('/').length
+    const main = names.files
+      .filter((n) => /\.(?:html|css|scss|vue|svelte|jsx?|tsx?|mjs|cjs|go|rs|py|rb|swift|java|kt|dart|php|lua|gd|c|h|cpp|hpp|cs)$/i.test(n) && !isLocked(n, locked))
+      .sort((x, y) => depth(x) - depth(y) || (x < y ? -1 : 1))
+    for (const name of main) {
+      if (picks.length === general + 3) break
+      try {
+        const w = prepare(p, c, { ...head, files: [...files, { name }] })
+        if (w.bytes <= base.max - 500) {
+          picks.push({ name, reason: 'Viestin sanoilla ei löytynyt tiedostoa: projektin päätason lähdetiedosto' })
+          files.push({ name })
+        }
+      } catch {}
+    }
+  }
   return { picks, limited: names.limited, scanned: result.scanned, available: Math.max(0, available) }
 }
 // Read-only picture of the project: what is specified, what is tested and where the gaps are.

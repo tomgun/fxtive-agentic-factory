@@ -327,6 +327,13 @@ Operaattorin ensimmäinen oma kokeilu selaimesta (`~/code/fxtive-projects/browse
 - **Rajat:** vain projektin kanssa samassa kansiossa oleva työkopio näkyy. Mallin yhden vuoron ehdotusta (ei työkopiota) ei voi kokeilla ennen tallennusta. Työkopion sivu on agentin kirjoittamaa koodia: se ajetaan operaattorin selaimessa esikatselun osoitteessa, jolla ei ole pääsyä ohjausnäkymään. Vanhoja työkopioita ei siivota, joten lista kasvaa.
 - **Opittua käytöstä:** koodimuutos ei tule voimaan käynnissä olevaan palvelimeen. Operaattorille pitää sanoa uudelleenkäynnistyksestä joka kerta, tai palvelimen pitää kertoa itse, että uudempi versio on rakennettu.
 
+## Valmistunut 30.12.2026 · tiedostosivu, tiedostot ilman valintaa ja historian läpikäynti (Fable, macOS arm64) · FX-PREVIEW-01, FX-CTX-05, ROADMAP F
+
+- **Tiedostosivu:** jokaisella projektilla ja työkopiolla on esikatselussa sivu `/NIMI/?tiedostot`; työkopion sivu merkitsee tallennetusta tilasta poikkeavat tiedostot (muuttunut, uusi) ja kertoo niiden määrän. Tyhjä projektisivu linkittää suoraan projektin omaan tallentamattomaan työhön.
+- **Tiedostot ilman valintaa:** operaattorin huomautus 30.12.2026, että selaimessa pitää yhä valita tiedostoja. Haku liitti jo osumat itse, mutta kun viestin sanat eivät osuneet mihinkään, mukaan tuli vain yleiskuva (README, package.json) ja näkymä kehotti valitsemaan tiedostot. Nyt yleiskuvan rinnalle liitetään enintään kolme päätason lähdetiedostoa (`workflow.mjs` `suggest`), ja kehotus on poistettu. Tarkkaa tilannetta, jossa operaattori joutui valitsemaan, ei toistettu: korjaus koskee sitä polkua, jonka koodista löysin.
+- **Historian läpikäynti:** operaattorin omat viestit neljästä istunnosta käytiin läpi. Puuttuneet asiat ovat ROADMAPin uudessa osassa F (F1–F6).
+- **Testit:** `./dev quick`, `./dev check` (kaikki 412 mutaatiota kaadettu), Python-tarkistukset. Docker-integraatio ajamatta tämän muutoksen jälkeen.
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

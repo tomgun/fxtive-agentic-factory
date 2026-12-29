@@ -1592,7 +1592,7 @@ async function submit(repair = null, stage) {
           picked.append(row)
         }
       } else if (repair == null && !own.length)
-        picked.append(el('p', 'Mallille lähtevät vain tiedostojen nimet, ei sisältöä. Valitse tiedostot paneelista, jos malli tarvitsee niitä.'))
+        picked.append(el('p', 'Projektissa ei ole vielä lähdetiedostoja, joita liittää. Malli saa tiedostojen nimet, eikä sinun tarvitse valita mitään.'))
       if (c?.id !== args.id || p.id !== args.project) {
         close()
         return

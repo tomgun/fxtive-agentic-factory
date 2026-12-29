@@ -79,6 +79,25 @@ test('the preview serves the files of a project as they are on disk, by name, an
   assert.match(nothing, /Avaa agentin tallentamaton työ.*href="\/peli-tyo-abc\/"/s)
   assert.doesNotMatch(nothing, /toinen-tyo-x/)
   assert.doesNotMatch(answer(projects, 'GET', '/peli/').body, /Avaa agentin/)
+  // Every project and copy has a page of its files, also when it has a front page. A copy's page
+  // marks what differs from the saved state of its project, and the front page links to both.
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>Peli</title>')
+  fs.writeFileSync(path.join(work, 'src-uusi.mjs'), 'export {}\n')
+  fs.mkdirSync(path.join(work, 'src'))
+  fs.writeFileSync(path.join(work, 'src/app.mjs'), 'export const a = 2\n')
+  fs.writeFileSync(path.join(work, 'src/big.js'), fs.readFileSync(path.join(dir, 'src/big.js')))
+  const seen = [...projects, ...copies(projects)]
+  const files = answer(seen, 'GET', '/peli/?tiedostot')
+  assert.deepEqual([files.status, files.type, /href="\/peli\/src\/app\.mjs">src\/app\.mjs<\/a><\/li>/.test(files.body), /href="\/peli\/">Avaa sivu/.test(files.body), /muuttunut|uusi/.test(files.body)], [200, 'text/html; charset=utf-8', true, true, false])
+  const changed = answer(seen, 'GET', '/peli-tyo-abc/?tiedostot').body
+  assert.match(changed, /src\/app\.mjs<\/a> · muuttunut/)
+  assert.match(changed, /src-uusi\.mjs<\/a> · uusi/)
+  assert.match(changed, /index\.html<\/a> · muuttunut/)
+  assert.match(changed, /src\/big\.js<\/a><\/li>/)
+  assert.match(changed, /Verrattu projektin peli tallennettuun tilaan: 3 tiedostoa poikkeaa/)
+  assert.match(answer(seen, 'GET', '/').body, /href="\/peli\/\?tiedostot">tiedostot<\/a>.*href="\/peli-tyo-abc\/\?tiedostot">tiedostot<\/a>/s)
+  assert.equal(answer(seen, 'GET', '/peli/src/app.mjs?tiedostot').type, 'text/javascript; charset=utf-8')
+  assert.equal(answer(seen, 'GET', '/muu/?tiedostot').status, 404)
   // Only the address the person was given reaches it: another site cannot read the project through a renamed address.
   assert.deepEqual(
     ['127.0.0.1:4174', 'localhost:4174', 'kone.verkko.ts.net:8443', 'paha.example:4174', '127.0.0.1:9999', undefined, 'kone.verkko.ts.net'].map((h) => hostOk(h, 4174, 'https://kone.verkko.ts.net:8443')),

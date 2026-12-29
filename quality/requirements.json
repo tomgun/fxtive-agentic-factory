@@ -841,12 +841,14 @@
     },
     {
       "id": "FX-CTX-05",
-      "must": "Mallin syöte sisältää projektin tiedostonimet ilman sisältöä myös liitteettömässä viestissä, matalimmat polut ensin ja enintään 1500 tavua. Loput ilmoitetaan lukumääränä.",
+      "must": "Mallin syöte sisältää projektin tiedostonimet ilman sisältöä myös liitteettömässä viestissä, matalimmat polut ensin ja enintään 1500 tavua. Loput ilmoitetaan lukumääränä. Kun viestin sanoilla ei löydy yhtään tiedostoa eikä käyttäjä ole valinnut mitään, yleiskuvan rinnalle liitetään enintään kolme projektin päätason lähdetiedostoa (ei testejä, asetuksia eikä dokumentteja), jotta kysyminen ei vaadi tiedostojen tuntemista.",
       "files": [
-        "factory/chat.mjs"
+        "factory/chat.mjs",
+        "factory/workflow.mjs"
       ],
       "tests": [
-        "factory/tests/workflow.mjs#a message without attachments still tells the model which project files exist, names only and bounded"
+        "factory/tests/workflow.mjs#a message without attachments still tells the model which project files exist, names only and bounded",
+        "factory/tests/commands.mjs#a message whose words match no file still brings the project's main source files, so nobody has to know the files to ask"
       ],
       "mutations": [
         {
@@ -862,6 +864,20 @@
           "before": "depth(x) - depth(y) || ",
           "after": "",
           "test": "factory/tests/workflow.mjs#a message without attachments still tells the model which project files exist, names only and bounded"
+        },
+        {
+          "id": "M-CTXMAIN",
+          "file": "factory/workflow.mjs",
+          "before": "if (picks.every((x) => x.reason === 'Projektin yleiskuva') && !a.files.length) {",
+          "after": "if (false) {",
+          "test": "factory/tests/commands.mjs#a message whose words match no file still brings the project's main source files, so nobody has to know the files to ask"
+        },
+        {
+          "id": "M-CTXMAINLOCK",
+          "file": "factory/workflow.mjs",
+          "before": "i.test(n) && !isLocked(n, locked))",
+          "after": "i.test(n))",
+          "test": "factory/tests/commands.mjs#a message whose words match no file still brings the project's main source files, so nobody has to know the files to ask"
         }
       ]
     },
@@ -1284,7 +1300,7 @@
     },
     {
       "id": "FX-PREVIEW-01",
-      "must": "Asetusten preview-kenttä avaa toisen paikallisen portin, josta projektin tiedostot voi avata selaimessa kokeiltaviksi sellaisina kuin ne ovat levyllä. Esikatselu vain lukee: se tarjoaa nimellä ne tiedostot, jotka Fxtive lukee tai kuljettaa resursseina, ei piilotettuja tai yksityisiksi nimettyjä tiedostoja, ei linkkejä eikä mitään projektin ulkopuolelta, ja muu kuin haku hylätään. Se vastaa vain paikalliseen osoitteeseen ja yhteen nimettyyn etäosoitteeseen, ja sen portti on eri kuin ohjausnäkymän, jotta projektin oma koodi ei jaa osoitetta hyväksyntöjä tekevän näkymän kanssa. Projektin vieressä oleva tekijän työkopio (kansio, jonka lähtötila on muistissa sen vieressä) näkyy esikatselussa omana kohteenaan, jotta ehdotusta voi kokeilla ennen tallennusta, ja työkopiosta tuotu muutosjoukko nimeää kopion. Kansio ilman etusivua kertoo sen ja listaa tiedostonsa.",
+      "must": "Asetusten preview-kenttä avaa toisen paikallisen portin, josta projektin tiedostot voi avata selaimessa kokeiltaviksi sellaisina kuin ne ovat levyllä. Esikatselu vain lukee: se tarjoaa nimellä ne tiedostot, jotka Fxtive lukee tai kuljettaa resursseina, ei piilotettuja tai yksityisiksi nimettyjä tiedostoja, ei linkkejä eikä mitään projektin ulkopuolelta, ja muu kuin haku hylätään. Se vastaa vain paikalliseen osoitteeseen ja yhteen nimettyyn etäosoitteeseen, ja sen portti on eri kuin ohjausnäkymän, jotta projektin oma koodi ei jaa osoitetta hyväksyntöjä tekevän näkymän kanssa. Projektin vieressä oleva tekijän työkopio (kansio, jonka lähtötila on muistissa sen vieressä) näkyy esikatselussa omana kohteenaan, jotta ehdotusta voi kokeilla ennen tallennusta, ja työkopiosta tuotu muutosjoukko nimeää kopion. Kansio ilman etusivua kertoo sen ja listaa tiedostonsa. Jokaisella projektilla ja työkopiolla on tiedostosivu (?tiedostot), ja työkopion sivu merkitsee tallennetusta tilasta poikkeavat tiedostot.",
       "files": [
         "factory/commands.mjs",
         "factory/preview.mjs",
@@ -1344,6 +1360,13 @@
           "file": "factory/preview.mjs",
           "before": "c.copy && c.name.startsWith(p.name + '-')",
           "after": "c.copy",
+          "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+        },
+        {
+          "id": "M-PREVMARK",
+          "file": "factory/preview.mjs",
+          "before": "if (before && bytes(p, name)?.equals(before)) return ''",
+          "after": "if (before) return ''",
           "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
         }
       ]

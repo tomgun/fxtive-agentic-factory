@@ -51,7 +51,39 @@ export function answer(projects, method, url) {
   const out = find(projects, url)
   return method === 'HEAD' ? { ...out, body: Buffer.alloc(0) } : out
 }
+// A page of the files of one project or copy. For a copy, what differs from the saved state of its project is marked.
+function filesPage(projects, p, note = '') {
+  const known = list(p)
+  const names = [...known.files, ...known.assets].sort().slice(0, 500)
+  const origin = p.copy ? projects.filter((q) => !q.copy && p.name.startsWith(q.name + '-')).sort((a, b) => b.name.length - a.name.length)[0] : undefined
+  const bytes = (q, name) => {
+    try {
+      return readAsset(q, name, textName.test(name) ? textName : assetName).bytes
+    } catch {
+      return undefined
+    }
+  }
+  let differs = 0
+  const mark = (name) => {
+    if (!origin) return ''
+    const before = bytes(origin, name)
+    if (before && bytes(p, name)?.equals(before)) return ''
+    differs++
+    return before ? ' · muuttunut' : ' · uusi'
+  }
+  const at = '/' + encodeURIComponent(p.name) + '/'
+  const rows = names.map((f) => '<li><a href="' + at + f.split('/').map(encodeURIComponent).join('/') + '">' + esc(f) + '</a>' + mark(f) + '</li>').join('')
+  const body =
+    head(p.name + ' · tiedostot') +
+    '<h1>' + esc(p.name) + '</h1>' +
+    note +
+    '<p><a href="' + at + '">Avaa sivu</a> · <a href="/">Esikatselun etusivu</a></p>' +
+    (origin ? '<p>Verrattu projektin ' + esc(origin.name) + ' tallennettuun tilaan: ' + differs + (differs === 1 ? ' tiedosto poikkeaa.' : ' tiedostoa poikkeaa.') + '</p>' : '') +
+    '<h2>' + (p.copy ? 'Työkopion tiedostot' : 'Tallennetut tiedostot') + '</h2><ul>' + rows + '</ul>'
+  return { status: 200, type: types.html, body }
+}
 function find(projects, url) {
+  const query = String(url).split('?')[1] || ''
   let parts
   try {
     parts = String(url).split('?')[0].split('/').slice(1).map(decodeURIComponent)
@@ -60,7 +92,7 @@ function find(projects, url) {
   }
   if (parts.length === 1 && parts[0] === '')
   {
-    const row = (p) => '<li><a href="/' + encodeURIComponent(p.name) + '/">' + esc(p.name) + '</a></li>'
+    const row = (p) => '<li><a href="/' + encodeURIComponent(p.name) + '/">' + esc(p.name) + '</a> · <a href="/' + encodeURIComponent(p.name) + '/?tiedostot">tiedostot</a></li>'
     const saved = projects.filter((p) => !p.copy),
       open = projects.filter((p) => p.copy)
     return { status: 200, type: types.html, body: head('Esikatselu') + '<h1>Esikatselu</h1><h2>Tallennettu tila</h2><ul>' + saved.map(row).join('') + '</ul>' + (open.length ? '<h2>Agentin työkopiot, ei vielä tallennettu</h2><ul>' + open.map(row).join('') + '</ul>' : '') }
@@ -69,6 +101,7 @@ function find(projects, url) {
   if (!p) return none
   if (parts.length === 1) return { status: 302, location: '/' + encodeURIComponent(p.name) + '/', body: Buffer.alloc(0) }
   const rest = parts.slice(1)
+  if (rest.length === 1 && rest[0] === '' && query === 'tiedostot') return filesPage(projects, p)
   if (rest.at(-1) === '') rest[rest.length - 1] = 'index.html'
   // Each part is a plain name. A decoded slash, a dot folder or an empty part never reaches the disk.
   if (rest.some((x) => !x || x === '.' || x === '..' || /[\/\\\x00-\x1f]/.test(x))) return none
@@ -77,9 +110,11 @@ function find(projects, url) {
   if (!kind) return none
   const known = list(p)
   // No front page: say so, point at this project's own unsaved work and list what there is.
-  const mine = p.copy ? [] : projects.filter((c) => c.copy && c.name.startsWith(p.name + '-'))
-  if (name === 'index.html' && !known.files.includes(name))
-    return { status: 200, type: types.html, body: head(p.name) + '<h1>' + esc(p.name) + '</h1><p>Tässä kansiossa ei ole etusivua (index.html)' + (p.copy ? '.' : ', tai muutoksia ei ole vielä tallennettu.') + '</p>' + (mine.length ? '<h2>Avaa agentin tallentamaton työ</h2><ul>' + mine.map((c) => '<li><a href="/' + encodeURIComponent(c.name) + '/">' + esc(c.name) + '</a></li>').join('') + '</ul>' : '') + '<p><a href="/">Esikatselun etusivu</a></p><h2>Tallennetut tiedostot</h2><ul>' + [...known.files, ...known.assets].sort().slice(0, 500).map((f) => '<li><a href="/' + encodeURIComponent(p.name) + '/' + f.split('/').map(encodeURIComponent).join('/') + '">' + esc(f) + '</a></li>').join('') + '</ul>' }
+  if (name === 'index.html' && !known.files.includes(name)) {
+    const mine = p.copy ? [] : projects.filter((c) => c.copy && c.name.startsWith(p.name + '-'))
+    const note = '<p>Tässä kansiossa ei ole etusivua (index.html)' + (p.copy ? '.' : ', tai muutoksia ei ole vielä tallennettu.') + '</p>' + (mine.length ? '<h2>Avaa agentin tallentamaton työ</h2><ul>' + mine.map((c) => '<li><a href="/' + encodeURIComponent(c.name) + '/">' + esc(c.name) + '</a></li>').join('') + '</ul>' : '')
+    return filesPage(projects, p, note)
+  }
   if (!(kind === textName ? known.files : known.assets).includes(name)) return none
   try {
     return { status: 200, type: types[name.split('.').pop().toLowerCase()] || 'text/plain; charset=utf-8', body: readAsset(p, name, kind).bytes }

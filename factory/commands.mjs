@@ -141,6 +141,10 @@ export function createEngine({
   vcs,
   plans,
   operator = 'operaattori',
+  // Creates a new project by name and returns its folder. Given by the adapter that knows the one
+  // root for new projects; root is only the text shown to the person.
+  create,
+  root,
 }) {
   const operations = [
     ...base,
@@ -153,6 +157,7 @@ export function createEngine({
     ...(db && edit && vcs?.review ? ['branch'] : []),
     ...(plans ? ['plan'] : []),
     ...(db && edit && work ? ['delegate'] : []),
+    ...(db && edit && create ? ['create'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -343,7 +348,18 @@ export function createEngine({
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
     ensure(operations.includes(a.op), 'Tuntematon tai estetty komento.')
     if (a.op === 'init')
-      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db }
+      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}) }
+    if (a.op === 'create') {
+      // The running list grows, so the project is there without a restart. A refused creation leaves it as it was.
+      ensure(projects.length < 12, 'Projekteja on enintään 12. Poista asetuksista jokin ennen uutta.')
+      const made = create(a.name)
+      const added = project(made.dir)
+      ensure(!projects.some((x) => x.id === added.id), 'Projekti on jo listassa.')
+      projects.push(added)
+      // What did not go as asked is told apart, so that an interface can stay quiet when all went well.
+      const warnings = [...(!made.repo ? ['Git: kansio on jo repon sisällä, joten uutta repoa ei luotu.'] : made.repo.note ? ['Git: ensimmäinen commit jäi tekemättä (' + made.repo.note + ').'] : []), ...(made.note ? [made.note] : [])]
+      return { project: added, files: made.files, commit: made.repo?.id, warnings }
+    }
     ensure(db || !a.id, 'Historia ei ole käytössä.')
     const p = projects.find((x) => x.id === a.project)
     ensure(p)

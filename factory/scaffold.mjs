@@ -29,6 +29,17 @@ export function create(target) {
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text, { flag: 'wx' })
   return { dir, files: Object.keys(files) }
 }
+// A new project asked for from an interface, possibly from another device: only into the one root
+// named in the settings, only under a plain name, and never over anything that is there.
+export function createIn(root, name) {
+  if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(name)) throw Error('Anna nimi, jossa on vain kirjaimia a–z, numeroita, väliviivoja ja alaviivoja, enintään 40 merkkiä.')
+  const there = typeof root === 'string' && path.isAbsolute(root) ? fs.lstatSync(root, { throwIfNoEntry: false }) : undefined
+  if (!there?.isDirectory()) throw Error('Juurikansiota ei ole tai se on linkki: ' + root)
+  const dir = path.join(fs.realpathSync(root), name)
+  if (fs.lstatSync(dir, { throwIfNoEntry: false })) throw Error('Kansio on jo olemassa: ' + name)
+  const made = create(dir)
+  return { ...made, repo: start(made.dir, made.files, 'Uusi projekti ' + name) }
+}
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const made = create(process.argv[2])

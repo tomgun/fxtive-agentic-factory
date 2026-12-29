@@ -894,6 +894,29 @@ async function projectChange() {
   show(null)
 }
 $('projects').onchange = projectChange
+// A new project is made by name into the one folder the settings allow, and opened at once.
+$('newproject').onclick = () => {
+  const field = el('input')
+  field.maxLength = 40
+  field.placeholder = 'esimerkiksi retkipeli'
+  field.setAttribute('aria-label', 'Projektin nimi')
+  dialog('Uusi projekti', el('p', 'Projekti luodaan kansioon ' + conf.root + '. Siihen tulee README, AGENTS.md, package.json, tyhjä testiprofiili ja Git-repo.'), field, el('small', 'Nimessä saa olla kirjaimia a–z, numeroita, väliviivoja ja alaviivoja.'))
+  action(
+    'Luo projekti',
+    async () => {
+      const made = await api('create', { name: field.value.trim() })
+      conf.projects.push(made.project)
+      $('projects').add(option(made.project.id, made.project.name))
+      $('projects').value = made.project.id
+      close()
+      await projectChange()
+      // The open project is the confirmation. Only what did not go as asked is said.
+      if (made.warnings.length) dialog('Projekti luotu', ...made.warnings.map((w) => el('p', w)))
+    },
+    true,
+  )
+  field.focus()
+}
 function message(m, index) {
   const a = el('article', null, m.role)
   const h = el('div', null, 'who')
@@ -2146,6 +2169,7 @@ async function init() {
   Object.assign(names, conf.labels || {})
   $('work').hidden = !conf.operations.includes('candidate')
   $('plan').hidden = !conf.operations.includes('plan')
+  $('newproject').hidden = !conf.operations.includes('create')
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.
   for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))

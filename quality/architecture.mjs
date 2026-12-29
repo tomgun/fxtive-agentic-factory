@@ -71,6 +71,7 @@ const allowed = {
     './settings.mjs',
     './vcs.mjs',
     './plan.mjs',
+    './scaffold.mjs',
   ],
   'plan.mjs': [],
   'tui.mjs': ['./web/prose.mjs'],

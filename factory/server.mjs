@@ -11,7 +11,8 @@ import { store } from './store.mjs'
 import { trustStore, usageMeter, planStore } from './ledger.mjs'
 import { emptyPlan, valid } from './plan.mjs'
 import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
-import { readSettings } from './settings.mjs'
+import { readSettings, addProject } from './settings.mjs'
+import { createIn } from './scaffold.mjs'
 import { commit, review, drop } from './vcs.mjs'
 process.umask(0o077)
 // One command: without a project on the command line the settings file says what to open and how.
@@ -104,8 +105,27 @@ const probe = async (provider) => {
 const meter = usageMeter(path.join(dir, 'usage.json'))
 // The menu names what is asked for, so that nobody has to assume which model answers.
 const labels = { codex: 'Codex · ' + (choice ? choice.model + (choice.effort ? ' · ' + choice.effort : '') : 'oletusmalli') }
+// A new project from the browser goes only into the root named in the settings, and is written
+// into the settings so that it is there after a restart too. Without the root nothing is created.
+const newRoot = settings?.root
+ensure(!newRoot || fs.lstatSync(newRoot, { throwIfNoEntry: false })?.isDirectory(), 'Asetusten root-kansiota ei ole: ' + newRoot)
+const create = (name) => {
+  const made = createIn(newRoot, name)
+  try {
+    const next = addProject(fs.readFileSync(file, 'utf8'), made.dir, homedir())
+    readSettings(next, { home: homedir(), has: onPath })
+    const temp = file + '.' + randomBytes(6).toString('hex')
+    fs.writeFileSync(temp, next, { mode: 0o600, flag: 'wx' })
+    fs.renameSync(temp, file)
+  } catch (e) {
+    made.note = 'Projekti on käytössä nyt, mutta sen kirjaus asetuksiin epäonnistui (' + e.message + '). Lisää kansio itse: fxtive configure'
+  }
+  return made
+}
 const engine = createEngine({
   projects,
+  create: newRoot ? create : undefined,
+  root: newRoot && (newRoot.startsWith(homedir() + '/') ? '~' + newRoot.slice(homedir().length) : newRoot),
   db,
   models,
   edit,

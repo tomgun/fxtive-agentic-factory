@@ -1194,6 +1194,71 @@
       ]
     },
     {
+      "id": "FX-SETUP-04",
+      "must": "Uuden projektin voi luoda käyttöliittymästä vain asetuksissa nimettyyn juurikansioon (root) ja vain pelkällä nimellä: polku, piste, välilyönti tai linkki hylätään, eikä olemassa olevaan kansioon kirjoiteta. Komento on tarjolla vain kirjoitusluvalla. Luotu projekti on heti käynnissä olevan palvelimen projektilistassa ja kirjataan asetustiedostoon; projekteja on enintään 12, ja täysi lista hylkää luonnin ennen kuin mitään kirjoitetaan.",
+      "files": [
+        "factory/scaffold.mjs",
+        "factory/settings.mjs",
+        "factory/commands.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/scaffold.mjs#a new project from an interface goes only into the named root under a plain name, appears at once and is written into the settings"
+      ],
+      "mutations": [
+        {
+          "id": "M-ROOTNAME",
+          "file": "factory/scaffold.mjs",
+          "before": "typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(name)",
+          "after": "typeof name !== 'string'",
+          "test": "factory/tests/scaffold.mjs#a new project from an interface goes only into the named root under a plain name, appears at once and is written into the settings"
+        },
+        {
+          "id": "M-ROOTEXISTS",
+          "file": "factory/scaffold.mjs",
+          "before": "if (fs.lstatSync(dir, { throwIfNoEntry: false })) throw Error('Kansio on jo olemassa",
+          "after": "if (false) throw Error('Kansio on jo olemassa",
+          "test": "factory/tests/scaffold.mjs#a new project from an interface goes only into the named root under a plain name, appears at once and is written into the settings"
+        },
+        {
+          "id": "M-ROOTLINK",
+          "file": "factory/scaffold.mjs",
+          "before": "if (!there?.isDirectory()) throw",
+          "after": "if (!there) throw",
+          "test": "factory/tests/scaffold.mjs#a new project from an interface goes only into the named root under a plain name, appears at once and is written into the settings"
+        },
+        {
+          "id": "M-CREATEPERM",
+          "file": "factory/commands.mjs",
+          "before": "...(db && edit && create ? ['create'] : [])",
+          "after": "...(db && create ? ['create'] : [])",
+          "test": "factory/tests/scaffold.mjs#a new project from an interface goes only into the named root under a plain name, appears at once and is written into the settings"
+        },
+        {
+          "id": "M-CREATELIST",
+          "file": "factory/commands.mjs",
+          "before": "      projects.push(added)\n",
+          "after": "",
+          "test": "factory/tests/scaffold.mjs#a new project from an interface goes only into the named root under a plain name, appears at once and is written into the settings"
+        },
+        {
+          "id": "M-CREATEFULL",
+          "file": "factory/commands.mjs",
+          "before": "ensure(projects.length < 12, 'Projekteja on enintään 12. Poista asetuksista jokin ennen uutta.')\n      const made = create(a.name)",
+          "after": "const made = create(a.name)",
+          "test": "factory/tests/scaffold.mjs#a new project from an interface goes only into the named root under a plain name, appears at once and is written into the settings"
+        },
+        {
+          "id": "M-SETTINGSFULL",
+          "file": "factory/settings.mjs",
+          "before": "if (list.length >= 12) fail",
+          "after": "if (list.length >= 13) fail",
+          "test": "factory/tests/scaffold.mjs#a new project from an interface goes only into the named root under a plain name, appears at once and is written into the settings"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

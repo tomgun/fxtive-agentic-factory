@@ -277,6 +277,14 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 - **Operaattorin uusi pyyntö 29.12.2026, kirjattu ROADMAP C11:** uusin versio ajoon kehitys- tai testiympäristöön käyttöliittymästä. Ei toteutettu; ensimmäinen kohdetyyppi on operaattorin valinta.
 - **Seuraava pieni askel:** nykyiset resurssit tekijän työkopioon ja testikopioon kokorajalla (avoin valinta: mitä tehdään, kun projektin resurssit ylittävät rajan), sitten kuvan esikatselu selaimen muutosjoukossa. Sen jälkeen yksi käsin tehty Design-kierros retkipelissä kitkan kirjaamiseksi.
 
+## Valmistunut 29.12.2026 · uusi projekti selaimesta (Fable, macOS arm64) · FX-SETUP-04, ROADMAP C6
+
+- **Tehty:** asetusten uusi kenttä `root` nimeää yhden kansion, johon käyttöliittymä saa luoda projektin. Selaimen painike Uusi projekti kysyy nimen, luo pohjan ja Git-repon, avaa projektin heti ja kirjaa sen asetustiedostoon. Moottorin komento `create` on tarjolla vain kirjoitusluvalla ja sovittimen kanssa; nimi on pelkkä nimi (ei polkua, pistettä, välilyöntiä), juuri ei saa olla linkki, olemassa olevaan kansioon ei kirjoiteta, ja täysi 12 projektin lista hylkää luonnin ennen kirjoitusta.
+- **Tarkoituksellinen rajamuutos:** `server.mjs` saa tuoda `scaffold.mjs`:n (quality/architecture.mjs), koska palvelin on sovitin, joka antaa moottorille luontitavan. Selainkoe saa asetustiedoston ja Git-nimen omaan väliaikaiseen kotikansioonsa.
+- **Rajat:** jos asetustiedostoon kirjaus epäonnistuu, projekti on käytössä vain palvelimen käynnissäolon ajan ja siitä kerrotaan. Päätteen näkymässä ei ole luontia. `fxtive configure` ei kysy `root`-kenttää: se lisätään tiedostoon käsin.
+- **Havainto selainkokeesta, korjaamatta:** yksi ajo kaatui kerran vanhassa vaiheessa "Ehdotus tai projekti muuttui" (capture/factory.mjs, hyväksyntä projektin muututtua dialogin aikana); neljä seuraavaa ajoa meni läpi. Mahdollinen ajoitusriippuvuus kokeessa, syytä ei selvitetty.
+- **Operaattorin suunta 29.12.2026 seuraavaksi (a–e):** keskustelut helposti palattavina kysymys–vastaus-pareina; suunnitelmat näkyvissä ja "tee seuraava", myöhemmin itsenäinen eteneminen; Claude ja Codex yhteistyössä eristettyinä; edistymisen seuranta, kuvat Playwright-testeistä ja oma kokeilu; sujuva Git (katselmointi haarana tai PR:nä, tai sovittu nopea tila suoraan päähaaraan). Ylläpitäjän järjestys: (1) selain ja Playwright virtuaalikoneen kuvaan, agentin kuvakaappaukset näkyviin muutosjoukossa, staattinen esikatseluosoite (C11); (2) keskustelun kysymysluettelo ja lukemattomat; (3) usean tehtävän ajo peräkkäin luvalla ja katolla; (4) Codex-työtila virtuaalikoneessa; (5) projektikohtainen Git-työtapa.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

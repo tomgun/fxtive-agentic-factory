@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, appendFileSync, readdirSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, appendFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -11,6 +11,11 @@ const dir = join(home, 'Pulse'),
   other = join(home, 'Lab')
 execFileSync(bin, ['quality-demo', dir])
 execFileSync(bin, ['ui-lab', other])
+// The settings name the one folder where the browser may create a new project.
+mkdirSync(join(home, 'uudet'))
+writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = Testi\n\temail = testi@example.invalid\n[commit]\n\tgpgsign = false\n')
+mkdirSync(join(home, '.fxtive'), { mode: 0o700 })
+writeFileSync(join(home, '.fxtive', 'config.json'), JSON.stringify({ projects: [dir, other], root: join(home, 'uudet'), awake: false }))
 const mock = join(home, 'claude')
 writeFileSync(
   mock,
@@ -83,6 +88,22 @@ try {
   assert.equal((await fetch(new URL(url).origin + '/api', { method: 'POST' })).status, 403)
   await page.goto(url)
   await q('#projects option').first().waitFor({ state: 'attached' })
+  // A new project is made from the browser into the named folder, opens at once and is in the settings.
+  await q('#newproject').click()
+  await q('input[aria-label="Projektin nimi"]').pressSequentially('../ulos')
+  await button('Luo projekti')
+  await page.getByText('Anna nimi, jossa on vain').first().waitFor()
+  assert.deepEqual(readdirSync(join(home, 'uudet')), [])
+  await q('input[aria-label="Projektin nimi"]').fill('')
+  await q('input[aria-label="Projektin nimi"]').pressSequentially('uusi-peli')
+  await button('Luo projekti')
+  await page.waitForFunction(() => document.querySelector('#projects').selectedOptions[0]?.textContent === 'uusi-peli')
+  assert.ok(existsSync(join(home, 'uudet', 'uusi-peli', 'fxtive.tests.json')))
+  assert.equal(execFileSync('git', ['-C', join(home, 'uudet', 'uusi-peli'), 'rev-list', '--count', 'HEAD'], { encoding: 'utf8' }), '1\n')
+  assert.equal(await q('#modal').evaluate((m) => m.open), false)
+  assert.ok(JSON.parse(readFileSync(join(home, '.fxtive', 'config.json'), 'utf8')).projects.some((d) => d.endsWith('uudet/uusi-peli')))
+  // Back to the first project: everything below works in it as before.
+  await q('#projects').selectOption({ label: 'Pulse' })
   await q('#tree .file').first().waitFor()
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'Fxtive.png') })
   // One field by default: no way of working to choose. The rest of this run uses the advanced ways.
@@ -507,7 +528,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

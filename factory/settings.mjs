@@ -21,10 +21,13 @@ export function readSettings(text, { home, has }) {
   } catch {
     fail('JSON ei kelpaa')
   }
-  only(o, ['projects', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
+  only(o, ['projects', 'root', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
   const dirs = o.projects ?? []
   if (!Array.isArray(dirs) || !dirs.length || dirs.length > 12 || !dirs.every((d) => typeof d === 'string' && d && !d.startsWith('--')))
     fail('projects: anna 1–12 projektikansiota')
+  // The one folder in which an interface may create a new project. Without it none is created.
+  if (o.root !== undefined && !(typeof o.root === 'string' && o.root && !o.root.startsWith('--'))) fail('root: anna yksi kansio, johon uudet projektit luodaan')
+  const expand = (d) => (d === '~' || d.startsWith('~/') ? home + d.slice(1) : d)
   const flags = []
   if (o.port !== undefined) {
     if (!Number.isInteger(o.port) || o.port < 1024 || o.port > 65535) fail('port: 1024–65535')
@@ -59,7 +62,8 @@ export function readSettings(text, { home, has }) {
   if (o.awake !== undefined && typeof o.awake !== 'boolean') fail('awake on true tai false')
   return {
     flags,
-    dirs: dirs.map((d) => (d === '~' || d.startsWith('~/') ? home + d.slice(1) : d)),
+    dirs: dirs.map(expand),
+    ...(o.root === undefined ? {} : { root: expand(o.root) }),
     roles,
     limits,
     onLimit,
@@ -121,6 +125,16 @@ export function chatArgs(typed, settings, isDir) {
   if (hits.length !== 1) throw Error((names.length ? 'Projektia ' + names[0] + ' ei löydy asetuksista yksikäsitteisesti.' : 'Asetuksissa on useita projekteja.') + ' Valitse: ' + settings.dirs.map((d) => 'fxtive chat ' + base(d)).join(' · '))
   const flags = settings.flags.filter((x) => !x.startsWith('--port=') && !x.startsWith('--origin=')).map((x) => (x === '--claude' ? '--fable' : x))
   return { args: [...flags, hits[0]], model: settings.roles.chat }
+}
+
+// The settings text with one more project folder, everything else as it was. Pure.
+export function addProject(text, dir, home) {
+  const o = JSON.parse(text)
+  const expand = (d) => (d === '~' || d.startsWith('~/') ? home + d.slice(1) : d)
+  const list = Array.isArray(o.projects) ? o.projects : []
+  if (list.some((d) => expand(d) === dir)) fail('projekti on jo asetuksissa: ' + dir)
+  if (list.length >= 12) fail('projekteja on enintään 12. Poista asetuksista jokin ennen uutta.')
+  return JSON.stringify({ ...o, projects: [...list, dir.startsWith(home + '/') ? '~' + dir.slice(home.length) : dir] }, null, 2) + '\n'
 }
 
 // The settings a person gave by answering questions, merged over what the file already holds.

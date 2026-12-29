@@ -547,13 +547,15 @@ async function planDialog() {
     find.placeholder = 'Hae, myös valmiista'
     find.setAttribute('aria-label', 'Hae ominaisuuksista, vaatimuksista ja ideoista, myös valmiista')
     find.value = seen.find
-    find.onkeydown = async (e) => {
-      if (e.key !== 'Enter') return
-      seen.find = find.value.trim()
+    const search = async (text) => {
+      seen.find = text.trim()
       await load()
       draw()
       $('planfind').focus()
     }
+    find.onkeydown = (e) => e.key === 'Enter' && search(find.value)
+    // Emptying the field, by hand or with its own cross, ends the search at once.
+    find.oninput = () => !find.value && seen.find && search('')
     const finder = el('label', null, 'pfield pfind')
     finder.append(ico('search'), find)
     head.append(stand, finder)
@@ -637,12 +639,12 @@ async function planDialog() {
       }
       page.append(head, crumb, ...(d.kind === 'feature' ? [cap] : []), ...parts)
     } else if (x.found) {
-      const back = btn('Tyhjennä haku', async () => {
-        seen.find = ''
-        await load()
-        draw()
-      }, 'quiet')
-      page.append(head, section(x.found.length ? 'Löytyi ' + (x.found.length + x.more) + (x.more ? ', näytetään ' + x.found.length + '. Tarkenna hakua.' : '') : 'Ei osumia', null, ...x.found.map((f) => row(f.title, f.status, f.where, openIt(f.ref))), back))
+      // What was searched, and a plain way back to the whole project.
+      const crumb = el('div', null, 'pcrumb')
+      crumb.append(btn('‹ Takaisin projektiin', () => search(''), 'ghost'), el('span', 'Haku: ' + seen.find))
+      const hits = section(x.found.length ? 'Löytyi ' + (x.found.length + x.more) + (x.more ? ', näytetään ' + x.found.length + '. Tarkenna hakua.' : '') : 'Ei osumia', null, ...x.found.map((f) => row(f.title, f.status, f.where, openIt(f.ref))))
+      if (!x.found.length) hits.append(el('p', 'Millään ominaisuudella, vaatimuksella tai idealla ei ole tekstiä "' + seen.find + '". Kokeile toista sanaa tai palaa projektiin.', 'pnone'))
+      page.append(head, crumb, hits)
     } else {
       const side = el('div', null, 'pside')
       if (x.suggestion) {

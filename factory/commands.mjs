@@ -1054,13 +1054,32 @@ export function createEngine({
         typeof a.model === 'string' && a.model.startsWith('vm-') && models.includes(a.model),
         'Agenttityö tehdään vain virtuaalikoneessa. Käynnistä valinnalla --vm.',
       )
-      const { turns = 20, minutes = 15, changes = [] } = a
+      // A review round: the person's comments go to the worker in the copy that already holds its
+      // earlier changes, and what comes back replaces the proposal that was under review.
+      const revise = a.comments !== undefined
+      const underReview = (chat) => chat.body.filter((m) => m.batch && !m.batch.applied && !m.superseded && m.model === 'työkopio')
+      const prior = revise ? c.body.findLast((m) => m.work?.dir) : undefined
+      if (revise) {
+        const names = new Set(underReview(c).flatMap((m) => m.batch.changes.map((f) => f.name)))
+        ensure(prior && names.size, 'Katselmoitavaa agentin muutosjoukkoa ei ole.')
+        ensure(
+          Array.isArray(a.comments) && a.comments.length >= 1 && a.comments.length <= 20 &&
+            a.comments.every((k) => k && typeof k.text === 'string' && k.text.trim() && k.text.length <= 1000 && (k.file === undefined || names.has(k.file)) && (k.line === undefined || (k.file !== undefined && Number.isInteger(k.line) && k.line >= 1))),
+          'Kommentteja 1–20, kukin enintään 1000 merkkiä, ja kommentoidun tiedoston pitää olla avoimessa muutosjoukossa.',
+        )
+      }
+      const text = revise ? 'Katselmoinnin kommentit:\n' + a.comments.map((k) => '- ' + (k.file ? k.file + (k.line ? ':' + k.line : '') + ' · ' : '') + k.text.trim()).join('\n') : a.text
+      const origin = revise ? c.body.find((m) => m.work?.dir === prior.work.dir && !m.review) : undefined
+      const order = revise
+        ? 'A reviewer read your earlier changes, which are already in this copy. Make the corrections the comments ask for and leave the rest as it is. Line numbers refer to the files as you left them.\n' + text + '\n\nOriginal task:\n' + (origin?.text || '')
+        : text
+      const { turns = 20, minutes = 15, changes = prior?.work.changes || [] } = a
       ensure(
         Number.isInteger(turns) && turns >= 1 && turns <= 40 && Number.isInteger(minutes) && minutes >= 1 && minutes <= 30,
         'Rajat: 1–40 vuoroa ja 1–30 minuuttia.',
       )
       ensure(
-        !c.archived && typeof a.text === 'string' && a.text.trim() && a.text.length <= 8000,
+        !c.archived && typeof text === 'string' && text.trim() && text.length <= 8000,
         'Kirjoita tehtävä, enintään 8000 merkkiä.',
       )
       ensure(
@@ -1073,14 +1092,15 @@ export function createEngine({
       ensure(allowance()?.state !== 'over' || a.over === true, 'Tilauksen claude raja on täynnä. Agenttityötä ei aloiteta ilman nimenomaista valintaasi.')
       room(c)
       // Without a named folder the copy goes beside the project.
-      const made = workCopy(p, a.dir ?? p.root.replace(/[\\/]+$/, '') + '-tyo-' + Date.now().toString(36))
+      const made = revise ? { dir: prior.work.dir } : workCopy(p, a.dir ?? p.root.replace(/[\\/]+$/, '') + '-tyo-' + Date.now().toString(36))
+      if (revise) project(made.dir)
       const frame = changes.length ? brief({ refs: changes, ...(({ t, candidate, decision }) => ({ decision, register: candidate.register, baseline: t.baseline }))(judge(p)) }) : null
       // Work on named requirements outside an open task is a task of its own: its criteria are those requirements'.
       if (changes.length && !openScope(c).length) {
         const named = judge(p).decision.criteria.filter((x) => changes.includes(x.requirement) && x.intent !== 'retired').map((x) => x.ref)
         if (named.length) c.body.push({ role: 'note', model: 'manual', text: 'Tehtävän kriteerit: ' + named.join(', '), at: Date.now(), scope: named })
       }
-      c.body.push({ role: 'user', text: a.text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true } })
+      c.body.push({ role: 'user', text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true, changes }, ...(revise ? { review: a.comments.map(({ file, line, text }) => ({ file, line, text: text.trim() })) } : {}) })
       db.save(c)
       const controller = new AbortController()
       running.set(c.id, controller)
@@ -1104,7 +1124,7 @@ export function createEngine({
       }
       const job = async () => {
         try {
-          let end = await attempt(a.text)
+          let end = await attempt(order)
           // One continuation after the five-hour window resets, and only with the permission given
           // at the start. Every condition is checked again when the wait ends.
           if (end.limited && resume && !controller.signal.aborted) {
@@ -1129,7 +1149,7 @@ export function createEngine({
               else if (used(chat) >= chat.quota) add({ role: 'note', model: 'manual', text: 'Jatko peruttu: keskustelun kutsuraja on täynnä.' })
               else {
                 add({ role: 'user', model: a.model, text: 'Jatka keskeneräistä tehtävää (lupa annettu aloituksessa, raja nollautui).', files: [], charged: true, resumed: true, work: { dir: made.dir, turns, minutes, resume: false } })
-                end = await attempt('Continue the unfinished task. The copy already holds your earlier changes: inspect them first and do not repeat finished work. Original task:\n' + a.text)
+                end = await attempt('Continue the unfinished task. The copy already holds your earlier changes: inspect them first and do not repeat finished work. Original task:\n' + order)
               }
             }
           }
@@ -1146,12 +1166,27 @@ export function createEngine({
             try {
               // A named requirement the worker never created opens nothing.
               const known = profile(project(made.dir)).requirements
+              const old = revise ? underReview(now) : [],
+                from = now.body.length
               bring(
                 p,
                 now,
                 made.dir,
                 changes.filter((id) => Object.hasOwn(known, id)),
               )
+              if (revise) {
+                // The new round is told as a difference to the one it replaces.
+                const fresh = now.body.slice(from).filter((m) => m.batch)
+                const before = new Map(old.flatMap((m) => m.batch.changes.map((f) => [f.name, f.result])))
+                const after = new Map(fresh.flatMap((m) => m.batch.changes.map((f) => [f.name, f.result])))
+                for (const m of old) m.superseded = true
+                const changed = [...after].filter(([n, r]) => before.get(n) !== r).map(([n]) => n).sort()
+                const dropped = [...before.keys()].filter((n) => !after.has(n)).sort()
+                const n = now.body.filter((m) => m.review).length
+                for (const m of fresh) m.round = { n, changed: m.batch.changes.map((f) => f.name).filter((x) => changed.includes(x)).sort() }
+                const same = after.size - changed.length
+                now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Katselmointikierros ' + n + ': ' + (changed.length ? 'muuttui ' + changed.join(', ') : 'tekijä ei muuttanut ehdotusta') + ' · ennallaan ' + same + (same === 1 ? ' tiedosto' : ' tiedostoa') + (dropped.length ? ' · pois jäi ' + dropped.join(', ') : '') + '.' })
+              }
             } catch (e) {
               now.body.push({ role: 'assistant', model: 'työkopio', text: 'Tuonti ei onnistunut: ' + e.message + ' Työkopio on kansiossa ' + made.dir, at: Date.now() })
             }

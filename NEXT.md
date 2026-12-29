@@ -237,6 +237,13 @@ Operaattorin pyyntö: mutaatiokoe kohdeprojektille ainakin aika ajoin, ja toisen
 - Rajat: selaimessa ei ole painiketta; jos muokattavassa tiedostossa on käyttäjän oma commitoimaton muutos, se näkyy haarassa, koska muutosjoukko on tehty työpuun tiedostoa vasten; haara rakennetaan joka kerta uudestaan, joten kierrosten välinen ero ei vielä näy; sovitusvirheelle ("ei enää sovi projektin nykyiseen tilaan") ei ole omaa testiä.
 - Seuraava askel: ROADMAP C3a kohta 1 (diffi ja rivikommentit selaimessa, kommenteista korjauspyyntö agentille).
 
+## Valmistunut 29.12.2026 · katselmointikierros ilman GitHubia (Fable, macOS arm64) · FX-REVIEW-01, ROADMAP C3a askel 1
+
+- Moottorin `delegate` ottaa `comments` (1–20, tiedosto ja rivi valinnaisia): agentti ajetaan uudestaan samassa työkopiossa kommenttien ja alkuperäisen tehtävän kanssa, onnistunut tuonti korvaa katselmoidut työkopion muutosjoukot ja merkitsee uusiin `round` (kierros, edellisestä muuttuneet tiedostot) sekä kirjaa muistiinpanon. Epäonnistunut ajo tai tuonti jättää vanhan ehdotuksen avoimeksi. `work.changes` tallentuu nyt viestiin, jotta kierros saa samat testiluvat; vanhoissa keskusteluissa se puuttuu ja kierros ajetaan ilman testilupia.
+- Pääte: `/review [TIEDOSTO[:RIVI]] KOMMENTTI`, `/review send`, `/review clear`. Selain: Kommentoi tätä kohtaa, Kommentoi koko ehdotusta, Lähetä N kommenttia agentille korjattavaksi, Näytä Git-haarana.
+- Operaattorin linjaus 29.12.2026: GitHubissa oleva PR yhdistetään GitHubin kautta, paikallinen katselmointi tallennetaan Fxtivessä ilman GitHubia.
+- Rajat: kommentit koskevat vain agentin (työkopion) ehdotuksia, eivät mallin yksittäisiä muutosehdotuksia. Selaimen kommentit ovat muistissa lähetykseen asti ja katoavat sivun latauksessa. Uusia painikkeita ja `/review`-komentoa ei ole kokeiltu käsin eikä selainkokeessa; oikealla Isolagentilla kierrosta ei ole ajettu. Kierroksen ero näytetään tiedostotasolla, ei rivitasolla.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

@@ -713,3 +713,58 @@ test('delegated work runs in a fresh copy within limits and comes back only as p
   const plain = setup(t, { history: true, edit: true, models: ['manual', 'vm-fable'] })
   await assert.rejects(plain.run('delegate', {}), /estetty/)
 })
+test('review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed', async (t) => {
+  const seen = []
+  let act = (dir) => {
+    fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7')
+    fs.writeFileSync(path.join(dir, 'extra.js'), 'export const extra = 1\n')
+  }
+  const { run, file, home } = setup(t, {
+    history: true,
+    edit: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir, limits) => {
+      seen.push({ prompt, dir, limits })
+      act(dir)
+      return { ok: true, stopped: '', summary: 'Valmis.' }
+    },
+  })
+  let chat = await run('new')
+  const comment = async (comments, extra = {}) => (chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', comments, ...extra }))
+  await assert.rejects(comment([{ file: 'example.js', text: 'Käytä lukua 8' }]), /Katselmoitavaa agentin muutosjoukkoa ei ole/)
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', dir: path.join(home, 'w') })
+  const first = chat.body.findIndex((m) => m.batch)
+  await assert.rejects(comment([]), /Kommentteja 1–20/)
+  await assert.rejects(comment([{ file: 'muu.js', text: 'Korjaa' }]), /Kommentteja 1–20/)
+  await assert.rejects(comment([{ file: 'example.js', line: 0, text: 'Korjaa' }]), /Kommentteja 1–20/)
+  await assert.rejects(comment([{ file: 'example.js', text: ' ' }]), /Kommentteja 1–20/)
+  assert.equal(seen.length, 1)
+  act = (dir) => fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 8')
+  await comment([{ file: 'example.js', line: 1, text: 'Käytä lukua 8' }, { text: 'Älä koske muuhun' }])
+  assert.equal(seen.length, 2)
+  assert.equal(seen[1].dir, seen[0].dir)
+  assert.match(seen[1].prompt, /example\.js:1 · Käytä lukua 8/)
+  assert.match(seen[1].prompt, /Älä koske muuhun/)
+  assert.match(seen[1].prompt, /Original task:\nVaihda luku/)
+  assert.equal(chat.body[first].superseded, true)
+  const open = chat.body.filter((m) => m.batch && !m.superseded)
+  assert.equal(open.length, 1)
+  assert.deepEqual(open[0].batch.changes.map((f) => f.name).sort(), ['example.js', 'extra.js'])
+  assert.deepEqual(open[0].round, { n: 1, changed: ['example.js'] })
+  assert.match(chat.body.at(-1).text, /Katselmointikierros 1: muuttui example\.js · ennallaan 1 tiedosto\./)
+  assert.equal(chat.body.find((m) => m.review).review.length, 2)
+  assert.equal(chat.used, 2)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 42')
+  // A round that fails leaves the proposal under review as it was.
+  act = () => {
+    throw Error('VM ei vastaa')
+  }
+  await comment([{ text: 'Vielä kerran' }])
+  assert.equal(chat.body.at(-1).role, 'error')
+  assert.equal(chat.body.filter((m) => m.batch && !m.superseded).length, 1)
+  // So does a round whose result cannot be brought in.
+  act = (dir) => fs.writeFileSync(path.join(dir, 'example.test.js'), 'export {}\n')
+  await comment([{ text: 'Ja vielä' }])
+  assert.match(chat.body.at(-1).text, /Tuonti ei onnistunut/)
+  assert.equal(chat.body.filter((m) => m.batch && !m.superseded).length, 1)
+})

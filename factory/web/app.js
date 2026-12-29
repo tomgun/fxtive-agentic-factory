@@ -67,6 +67,8 @@ let conf,
   queryID = 0,
   waiting = false
 const drafts = new Map()
+// Review comments on the agent's open proposal, per conversation, until they are sent as one round.
+const reviews = new Map()
 let ranges = new Map(),
   historyMode = 'recent',
   budget = 'small'
@@ -654,19 +656,26 @@ function message(m, index) {
   if (m.batch) {
     const d = m.batch,
       r = m.report
-    const diff = () =>
-      d.changes.flatMap((f) =>
-        f.parts
-          .map((e) => [
+    const canComment = m.model === 'työkopio' && !d.applied && !m.superseded && !c.busy && !c.archived && conf.operations.includes('delegate')
+    const diff = (comment = false) =>
+      d.changes.flatMap((f) => {
+        // A comment names the line in the proposed file, which is what the agent has in its copy.
+        let shift = 0
+        return f.parts
+          .map((e) => {
+            const at = e.line + shift
+            shift += (e.after ? e.after.split('\n').length : 0) - (e.before ? e.before.split('\n').length : 0)
+            return [
             // The name opens the whole file with this change shown in its place, when the file is there.
             (f.created && !d.applied) || (f.removed && d.applied)
               ? el('b', f.name + (f.created ? ' · uusi tiedosto' : ' · poistettu'))
               : btn(f.name + (f.created ? ' · uusi tiedosto' : f.removed ? ' · poistetaan' : ' · rivi ' + e.line) + ' · näytä tiedostossa', () => viewFile(f.name, f.created || f.removed ? [] : f.parts, !!d.applied), 'flink head'),
             el('pre', (d.applied ? e.after : e.before) || '(tyhjä)', 'minus'),
             el('pre', (d.applied ? e.before : e.after) || '(poista)', 'plus'),
-          ])
-          .flat(),
-      )
+            ...(comment && canComment ? [btn('Kommentoi tätä kohtaa', () => commentDialog(c.id, f.name, f.removed ? undefined : at), 'flink')] : []),
+          ]})
+          .flat()
+      })
     a.append(
       el(
         'p',
@@ -676,8 +685,14 @@ function message(m, index) {
           '/2' +
           (d.applied ? ' · tallennettu, alla kumoaminen' : ''),
       ),
-      ...diff(),
+      ...(m.round ? [el('small', 'Katselmointikierros ' + m.round.n + ' · ' + (m.round.changed.length ? 'edellisestä muuttui: ' + m.round.changed.join(', ') : 'ei muutoksia edelliseen'))] : []),
+      ...diff(true),
     )
+    if (canComment) {
+      const rows = reviews.get(c.id) || []
+      a.append(btn('Kommentoi koko ehdotusta', () => commentDialog(c.id)))
+      if (rows.length) a.append(btn('Lähetä ' + rows.length + (rows.length === 1 ? ' kommentti' : ' kommenttia') + ' agentille korjattavaksi', () => reviewDialog(), 'primary'))
+    }
     if (r) a.append(...testResult(r))
     if (m.superseded) a.append(el('small', 'Korvattu uudella kierroksella.'))
     else if (!c.busy) {
@@ -701,6 +716,7 @@ function message(m, index) {
         // One review of the whole result: the same gates as the single steps, in order.
         if (conf.edit && conf.operations.includes('land'))
           a.append(btn('Katselmoi ja tallenna kaikki', () => landDialog(), 'primary'))
+        if (conf.operations.includes('branch')) a.append(btn('Näytä Git-haarana', () => branchDialog()))
         if (conf.allowNode)
           a.append(
             el('small', 'Testit voivat suorittaa ehdotettua koodia. Tarkista muutos ennen testiä.'),
@@ -1396,6 +1412,62 @@ async function requirementPanel() {
 // A requirement proposal from a model reply or a pasted file. Every change of a choice or of a
 // wording asks the engine again and draws its answer, and the button confirms that drawn answer by
 // its token. What is accepted is therefore exactly what is on the screen.
+// One comment for the agent, on a place in the proposal or on the whole of it.
+function commentDialog(id, file, line) {
+  const box = el('textarea')
+  box.id = 'reviewtext'
+  box.rows = 3
+  dialog('Kommentti agentille', el('p', file ? file + (line ? ' · rivi ' + line : '') : 'Koko ehdotusta koskeva kommentti'), box)
+  action('Peruuta', close)
+  action(
+    'Lisää kommentti',
+    () => {
+      const text = box.value.trim()
+      if (!text) return
+      reviews.set(id, [...(reviews.get(id) || []), { ...(file ? { file } : {}), ...(line ? { line } : {}), text }])
+      close()
+      render()
+    },
+    true,
+  )
+}
+// The gathered comments leave as one correction round. The start is confirmed here.
+function reviewDialog() {
+  const id = c.id,
+    rows = reviews.get(id) || []
+  const model = conf.models.includes(conf.roles?.work) && conf.roles.work.startsWith('vm-') ? conf.roles.work : conf.models.find((x) => x.startsWith('vm-'))
+  dialog(
+    'Lähetä kommentit agentille',
+    el('p', 'Agentti (' + (names[model] || model) + ') korjaa ehdotustaan samassa työkopiossa virtuaalikoneessa, enintään 20 vuoroa ja 15 minuuttia. Uusi ehdotus korvaa nykyisen ja kertoo, mikä muuttui. Projektiin ei kirjoiteta mitään.'),
+    el('p', 'Agenttityö kuluttaa tilauksen käyttörajaa selvästi enemmän kuin yksi kysymys.', 'warning'),
+    ...rows.map((k) => el('p', (k.file ? k.file + (k.line ? ':' + k.line : '') + ' · ' : '') + k.text)),
+  )
+  action('Tyhjennä kommentit', () => {
+    reviews.delete(id)
+    close()
+    render()
+  })
+  action(
+    'Lähetä agentille',
+    async () => {
+      const chat = await api('delegate', { model, comments: rows, background: true })
+      reviews.delete(id)
+      close()
+      show(chat)
+    },
+    true,
+  )
+}
+// The open change sets as a Git branch to read with any tool. Nothing in the folder changes.
+async function branchDialog() {
+  const x = await api('branch')
+  dialog(
+    'Katselmointihaara',
+    ...x.lines.map((l) => el('p', l)),
+    el('small', 'Fxtive ei puske mitään. GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. Tallennus vie muutokset päähaaraan yhtenä commitina ja poistaa haaran.'),
+  )
+  action('Sulje', close)
+}
 async function landDialog(proof = false) {
   const extra = proof ? { proof: true } : {}
   const x = await api('land', extra)

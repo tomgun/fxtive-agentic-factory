@@ -3332,6 +3332,68 @@
           "test": "factory/tests/adapters.mjs#only the web searcher gets tools: web search and page reading, on the small model, for a bounded number of turns"
         }
       ]
+    },
+    {
+      "id": "FX-REVIEW-01",
+      "must": "Agentin avoimen ehdotuksen voi katselmoida kommentein ilman GitHubia: 1–20 kommenttia, kukin koko ehdotukseen tai avoimen muutosjoukon tiedostoon ja valinnaiseen riviin, lähtevät yhtenä erikseen vahvistettuna korjauskierroksena samalle agentille samaan työkopioon, jossa sen aiemmat muutokset ovat, alkuperäisen tehtävän kanssa ja samoin rajoin kuin muu agenttityö (FX-WORK-01). Onnistunut kierros korvaa katselmoidun ehdotuksen uudella ja kertoo, mitkä tiedostot muuttuivat edellisestä, mitkä pysyivät ja mitkä jäivät pois. Epäonnistunut kierros jättää katselmoidun ehdotuksen ennalleen. Projektiin ei kirjoiteta mitään.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+      ],
+      "mutations": [
+        {
+          "id": "M-REVISECOPY",
+          "file": "factory/commands.mjs",
+          "before": "const made = revise ? { dir: prior.work.dir } : workCopy(",
+          "after": "const made = false ? { dir: prior.work.dir } : workCopy(",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-REVISEOLD",
+          "file": "factory/commands.mjs",
+          "before": "for (const m of old) m.superseded = true",
+          "after": "for (const m of []) m.superseded = true",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-REVISEFILE",
+          "file": "factory/commands.mjs",
+          "before": "(k.file === undefined || names.has(k.file))",
+          "after": "(k.file === undefined || true)",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-REVISELINE",
+          "file": "factory/commands.mjs",
+          "before": "Number.isInteger(k.line) && k.line >= 1))",
+          "after": "Number.isInteger(k.line)))",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-REVISEROUND",
+          "file": "factory/commands.mjs",
+          "before": "filter(([n, r]) => before.get(n) !== r)",
+          "after": "filter(([n, r]) => before.get(n) === r)",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-REVISETASK",
+          "file": "factory/commands.mjs",
+          "before": "'\\n\\nOriginal task:\\n' + (origin?.text || '')",
+          "after": "''",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-REVISEKEEP",
+          "file": "factory/commands.mjs",
+          "before": "const old = revise ? underReview(now) : [],",
+          "after": "const old = revise ? underReview(now).map((m) => ((m.superseded = true), m)) : [],",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        }
+      ]
     }
   ]
 }

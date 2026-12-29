@@ -31,7 +31,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /web KYSYMYS · tutki verkosta: toimeksianto, haku ja tulkinta, jokainen vahvistetaan erikseen
 /input · näytä viimeksi mallille lähtenyt koko syöte
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
-/verify [N | stale] · /repair N · /apply N · /undo N · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
+/verify [N | stale] · /repair N · /apply N · /undo N · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
@@ -82,6 +82,7 @@ async function main() {
   })
   const rl = createInterface({ input: process.stdin, output: process.stdout, crlfDelay: Infinity })
   const iter = rl[Symbol.asyncIterator]()
+  let notes = { chat: undefined, rows: [] }
   let chat,
     model = (models.includes(started.model) && started.model) || models[1] || 'manual',
     files = [],
@@ -685,6 +686,34 @@ async function main() {
           const x = await api('branch')
           x.lines.forEach((l) => say(l))
           say('GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. /land tallentaa päähaaraan yhtenä commitina ja poistaa haaran.')
+          continue
+        }
+        if (op === '/review') {
+          // Comments on the agent's open proposal are gathered here and sent as one correction round.
+          ensure(chat, 'Avaa ensin keskustelu.')
+          if (notes.chat !== chat.id) notes = { chat: chat.id, rows: [] }
+          const names = new Set(chat.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).flatMap((m) => m.batch.changes.map((f) => f.name)))
+          if (arg === 'clear') notes.rows = []
+          else if (arg === 'send') {
+            ensure(edit && models.includes('vm-fable'), 'Käynnistä valinnoilla --vm ja --edit.')
+            ensure(notes.rows.length, 'Ei kommentteja. /review [TIEDOSTO[:RIVI]] KOMMENTTI')
+            notes.rows.forEach((k) => say('·', k.file ? k.file + (k.line ? ':' + k.line : '') + ' ·' : '', k.text))
+            say('Agentti korjaa samassa työkopiossa virtuaalikoneessa, enintään 20 vuoroa ja 15 minuuttia. Uusi ehdotus korvaa nykyisen. Tämä kuluttaa tilauksen käyttörajaa.')
+            if ((await ask('Lähetä kirjoittamalla kyllä > ')) !== 'kyllä') {
+              say('Peruttu. Kommentit säilyvät.')
+              continue
+            }
+            const from = chat.body.length
+            chat = await api('delegate', { model: 'vm-fable', comments: notes.rows })
+            notes.rows = []
+            chat.body.slice(from).forEach((m, i) => show(m, from + i))
+            continue
+          } else if (arg) {
+            const [, file, line, text] = arg.match(/^(\S+?)(?::(\d+))?\s+([\s\S]+)$/) || []
+            notes.rows.push(file && names.has(file) ? { file, ...(line ? { line: Number(line) } : {}), text } : { text: arg })
+          }
+          notes.rows.forEach((k, i) => say(i + 1 + '.', k.file ? k.file + (k.line ? ':' + k.line : '') + ' ·' : '(yleinen) ·', k.text))
+          say(notes.rows.length ? 'Lähetä agentille: /review send · tyhjennä: /review clear' : 'Ei kommentteja. /review [TIEDOSTO[:RIVI]] KOMMENTTI · tiedostot: ' + ([...names].join(', ') || '(ei avointa muutosjoukkoa)'))
           continue
         }
         if (op === '/land') {

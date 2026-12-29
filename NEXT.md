@@ -259,6 +259,7 @@ Operaattorin pyyntö: mutaatiokoe kohdeprojektille ainakin aika ajoin, ja toisen
 - Varauksen omistajuus tarkistetaan nyt myös luotetun tilan tallennuksissa (`lockedFile`, sama korjaus kuin suunnitelmalle).
 - GPT-Astralta (Codex, tilauksen kautta, synteettinen aineisto) pyydettiin suunnittelukritiikki ja toteutuksen katselmus; tulokset D21:ssä.
 - Testit: `node --test factory/tests/plan.mjs` (10 testiä: laskutusesimerkki moottorin läpi, 1 000 kohdetta, kaksi samanaikaista muutosta, keskeytynyt tallennus, väärä projekti, katkennut viite), `factory/tests/terminal.mjs` (projektinäkymä päätteessä), selainkoe `capture/factory.mjs` (kohta project view; kuvat `SHOTS=KANSIO node capture/factory.mjs .fxtive-dev/fxtive`).
+- Ulkoasu uusittu operaattorin palautteesta (29.12.): leveä ikkuna, vasemmalla lista ja oikealla ehdotus ja Seuraavaksi-lista, tilapalkki, rivit tilapisteellä, tyhjän projektin opastus, jäsennyslomake avattavana, kännykässä koko ruutu. Vain `factory/web/app.js`, `style.css` ja selainkokeen valitsimet muuttuivat. Ajettu: `./dev quick`, selainkoe PASS, Python-tarkistukset OK, Docker smoke test passed. `./dev full` ajamatta tämän muutoksen jälkeen. Ei kokeiltu oikealla projektilla, jossa on kymmeniä vaatimuksia.
 - Rajat ja seuraavat askeleet: ROADMAP C10. Tärkein puuttuva on C9:n kytkentä (agentin tekemättä jääneet kohdat ideoiksi).
 
 ## Ylläpitoistunnon käynnistys

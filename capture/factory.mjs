@@ -315,13 +315,21 @@ try {
   // groups the requirement by its id, the way in to its criteria and the way back with the place kept.
   await click('#plan')
   await page.getByText('Projekti · Lab').waitFor()
+  if (process.env.SHOTS) {
+    // What an empty project looks like, drawn from the same view with nothing in it.
+    await page.screenshot({ path: join(process.env.SHOTS, 'plan-first.png') })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: join(process.env.SHOTS, 'plan-mobile.png') })
+    await page.setViewportSize({ width: 1360, height: 850 })
+  }
   await page.locator('.prow', { hasText: 'R-1 · Tyyli saa olla lukukelvoton.' }).waitFor()
   await page.getByText('Lista on tyhjä.').waitFor()
   await q('#planidea').fill('Lisää tumma teema')
   await q('#planidea').press('Enter')
   const ideaRow = page.locator('.prow', { hasText: 'Lisää tumma teema' })
   await ideaRow.getByRole('button', { name: 'Seuraavaksi', exact: true }).click()
-  await page.locator('details', { hasText: 'Seuraavaksi (1)' }).locator('.prow', { hasText: '1. Lisää tumma teema' }).waitFor()
+  await page.locator('.pnext .prow', { hasText: 'Lisää tumma teema' }).locator('.pnum', { hasText: '1' }).waitFor()
+  await page.getByText('Jäsennä: lisää ominaisuus tai alue').click()
   await q('#planname').fill('Ulkoasu')
   await button('Lisää')
   await page.locator('.prow', { hasText: 'Ulkoasu' }).waitFor()
@@ -347,7 +355,8 @@ try {
   await page.getByText('Löytyi 1').waitFor()
   await q('#planfind').fill('')
   await q('#planfind').press('Enter')
-  await page.locator('details', { hasText: 'Seuraavaksi (1)' }).waitFor()
+  await page.locator('.pnext .prow').waitFor()
+  assert.equal(await page.locator('.pnext .prow').count(), 1)
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'plan-next.png') })
   await click('#close')
   const work = join(home, 'labwork'),

@@ -1176,9 +1176,11 @@
     },
     {
       "id": "FX-WORK-03",
-      "must": "Virtuaalikoneen verkon säännöissä on kielto tilin liittimien välityspalvelimelle (mcp-proxy.anthropic.com). Kielto voittaa sallivat säännöt, joten mikään vieraassa käynnistetty ohjelma ei tavoita tilin liittimiä, kuten sähköpostia, tiedostoja tai kalenteria, käynnistysvalinnoista riippumatta.",
+      "must": "Claude-virtuaalikoneessa ei ole tilin kirjautumista: tilauksen tunnus pysyy isännän avainnipussa, Isolagent lisää sen liikenteeseen isännällä ja vieras näkee vain paikkamerkin, ja oikea tunnus vieraassa hylätään. Vieras tavoittaa verkosta vain mallipalvelun (api.anthropic.com). Tilin liittimien välityspalvelin (mcp-proxy.anthropic.com) on lisäksi kielletty nimeltä, ja kielto voittaa sallivat säännöt.",
       "files": [
-        "vm.go"
+        "vm.go",
+        "control/guest.py",
+        "checks/test_dispatch.py"
       ],
       "tests": [
         "local/fxtive#TestEnv"
@@ -1189,6 +1191,20 @@
           "file": "vm.go",
           "before": ", \"!mcp-proxy.anthropic.com\"}",
           "after": "}",
+          "test": "local/fxtive#TestEnv"
+        },
+        {
+          "id": "M-VMAPIONLY",
+          "file": "vm.go",
+          "before": "hosts := []string{\"api.anthropic.com\", ",
+          "after": "hosts := []string{\".anthropic.com\", ",
+          "test": "local/fxtive#TestEnv"
+        },
+        {
+          "id": "M-VMTOKENHOST",
+          "file": "vm.go",
+          "before": "\"CURSOR_API_KEY\", \"ANTHROPIC_API_KEY\"",
+          "after": "\"CURSOR_API_KEY\", \"CLAUDE_CODE_OAUTH_TOKEN\", \"ANTHROPIC_API_KEY\"",
           "test": "local/fxtive#TestEnv"
         }
       ]

@@ -10,16 +10,20 @@ import tempfile
 import time
 
 KEYS = ('OPENAI_API_KEY','CODEX_API_KEY','OPENAI_BASE_URL','ANTHROPIC_API_KEY',
-        'ANTHROPIC_AUTH_TOKEN','ANTHROPIC_BASE_URL','CLAUDE_CODE_OAUTH_TOKEN',
+        'ANTHROPIC_AUTH_TOKEN','ANTHROPIC_BASE_URL',
         'CLAUDE_CODE_USE_BEDROCK','CLAUDE_CODE_USE_VERTEX','CLAUDE_CODE_USE_FOUNDRY',
         'GH_TOKEN','GITHUB_TOKEN')
 ALLOWED = ('HOME','PATH','USER','LANG','TERM','SSL_CERT_FILE','NODE_EXTRA_CA_CERTS',
            'HTTPS_PROXY','HTTP_PROXY','NO_PROXY','https_proxy','http_proxy','no_proxy',
-           'CLAUDE_CONFIG_DIR','CODEX_HOME')
+           'CLAUDE_CONFIG_DIR','CODEX_HOME','CLAUDE_CODE_OAUTH_TOKEN')
+# The sandbox gives the guest a placeholder in place of the subscription token and adds the real
+# one on the host, on the way to the model service. A real token in the guest is refused.
+PLACEHOLDER = 'isolagent-'
 
 
 def environment():
-    if any(os.getenv(k) for k in KEYS):
+    token = os.getenv('CLAUDE_CODE_OAUTH_TOKEN')
+    if any(os.getenv(k) for k in KEYS) or (token and not token.startswith(PLACEHOLDER)):
         raise ValueError('Refusing credentials, gateway or third-party configuration')
     env = {k:os.environ[k] for k in ALLOWED if k in os.environ}
     env.update(CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1',NO_COLOR='1')
@@ -32,6 +36,10 @@ def authenticate(engine, env, cwd):
     if engine=='claude':
         info = json.loads(result.stdout)
         if info.get('authMethod')=='claude.ai' and info.get('loggedIn') is True:
+            return
+        # The token the host adds: only ever seen here as the sandbox's placeholder.
+        if (info.get('authMethod')=='oauth_token' and info.get('loggedIn') is True
+                and str(env.get('CLAUDE_CODE_OAUTH_TOKEN','')).startswith(PLACEHOLDER)):
             return
     else:
         status = (result.stdout + result.stderr).decode().lower()

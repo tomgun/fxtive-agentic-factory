@@ -27,8 +27,19 @@ class Limits(unittest.TestCase):
         for key in guest.KEYS:
             with patch.dict(os.environ,{key:'test'},clear=True),self.assertRaises(ValueError):
                 guest.environment()
+        # A real subscription token never belongs in the guest. Only the sandbox's placeholder passes.
+        with patch.dict(os.environ,{'CLAUDE_CODE_OAUTH_TOKEN':'sk-ant-oat01-test'},clear=True),self.assertRaises(ValueError):
+            guest.environment()
+        with patch.dict(os.environ,{'CLAUDE_CODE_OAUTH_TOKEN':'isolagent-claude-placeholder'},clear=True):
+            self.assertEqual(guest.environment()['CLAUDE_CODE_OAUTH_TOKEN'],'isolagent-claude-placeholder')
 
     def test_reject_api_login(self):
+        token = SimpleNamespace(stdout=b'{"authMethod":"oauth_token","loggedIn":true}',stderr=b'')
+        with patch('subprocess.run',return_value=token):
+            guest.authenticate('claude',{'CLAUDE_CODE_OAUTH_TOKEN':'isolagent-claude-placeholder'},'.')
+            for env in [{},{'CLAUDE_CODE_OAUTH_TOKEN':'sk-ant-oat01-test'}]:
+                with self.assertRaises(ValueError):
+                    guest.authenticate('claude',env,'.')
         for engine,msg in [('claude','{"authMethod":"api_key","loggedIn":true}'),
                            ('codex','Logged in using an API key'),('codex','not logged in using ChatGPT')]:
             with patch('subprocess.run',return_value=SimpleNamespace(stdout=msg.encode(),stderr=b'')),self.assertRaises(ValueError):

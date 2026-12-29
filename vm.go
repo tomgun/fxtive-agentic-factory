@@ -39,15 +39,17 @@ func vmFiles() Files {
 	files := Files{"config.toml": fmt.Sprintf("flavors_dir = %s\nhost_claude_dir = %s\np10k_file = %s\ntunnel_ports = []\nmodel_access = \"subscription\"\n", encode(path(root, "flavors")), encode(path(root, "empty")), encode(path(root, "empty", "blank"))), "empty/blank": ""}
 	// Managed empty sources suppress Isolagent's automatic keychain/gh fallback.
 	files["config.toml"] += "\n[secrets]\n"
-	for _, key := range []string{"GH_TOKEN", "LINEAR_API_KEY", "CURSOR_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "AWS_BEARER_TOKEN_BEDROCK"} {
+	// The Claude subscription token is the one exception: Isolagent reads it from the host keychain
+	// and adds it on the host to traffic for the model service only, so the guest never holds it.
+	for _, key := range []string{"GH_TOKEN", "LINEAR_API_KEY", "CURSOR_API_KEY", "ANTHROPIC_API_KEY", "AWS_BEARER_TOKEN_BEDROCK"} {
 		files["config.toml"] += key + " = { command = [\"/usr/bin/true\"] }\n"
 	}
 	for _, engine := range []string{"claude", "codex"} {
 		pkg := "@anthropic-ai/claude-code@2.1.353"
-		// The login in the guest belongs to an account whose connectors (mail, files, calendar) are
-		// reached through one relay. A deny rule wins over any allow, so no program in the guest
-		// reaches them, whatever flags it starts Claude Code with.
-		hosts := []string{".anthropic.com", ".claude.ai", ".claude.com", "!mcp-proxy.anthropic.com"}
+		// The guest holds no login of the account, only a placeholder for the token, and reaches the
+		// model service alone. The account's connectors (mail, files, calendar) use another host,
+		// which is also denied by name: a deny rule wins if the allow list is ever widened.
+		hosts := []string{"api.anthropic.com", "!mcp-proxy.anthropic.com"}
 		if engine == "codex" {
 			pkg = "@openai/codex@0.179.0"
 			hosts = []string{"chatgpt.com", "auth.openai.com", "api.openai.com"}
@@ -99,6 +101,10 @@ func vmCommand(action, engine string) {
 		return
 	}
 	if action == "login" {
+		if provider(engine) == "claude" {
+			fmt.Println("Claude ei kirjaudu virtuaalikoneessa. Luo tunnus isännällä halutun tilauksen asetuskansiolla ja tallenna se avainnippuun:\n  claude setup-token\n  security add-generic-password -s claude-code-oauth-token -a \"$USER\" -w\nIsolagent lisää tunnuksen liikenteeseen isännällä, eikä se ole virtuaalikoneessa. Kokeile: fxtive smoke claude")
+			return
+		}
 		vm(engine, "", true)
 		return
 	}

@@ -43,8 +43,12 @@ func TestEnv(t *testing.T) {
 		if strings.HasSuffix(k, "isolagent.toml") && strings.Contains(v, "github") {
 			t.Fatal(k)
 		}
-		// The account's connectors are never reachable from a guest that holds a Claude login.
-		if strings.HasSuffix(k, "claude-eng-claude/isolagent.toml") && !strings.Contains(v, `"!mcp-proxy.anthropic.com"`) {
+		// The Claude guest reaches the model service alone, and the account's connectors are denied by name.
+		if strings.HasSuffix(k, "claude-eng-claude/isolagent.toml") && !strings.HasPrefix(v, `allow = ["api.anthropic.com","!mcp-proxy.anthropic.com"]`+"\n") {
+			t.Fatal(k, v)
+		}
+		// Every host secret is kept out of the guest except the subscription token, which Isolagent adds on the host.
+		if k == "config.toml" && (strings.Contains(v, "CLAUDE_CODE_OAUTH_TOKEN") || !strings.Contains(v, `ANTHROPIC_API_KEY = { command = ["/usr/bin/true"] }`)) {
 			t.Fatal(k)
 		}
 	}

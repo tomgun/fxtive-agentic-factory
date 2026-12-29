@@ -3894,6 +3894,25 @@
           "test": "factory/tests/plan.mjs#billing: a change idea goes to the head of the Next list and survives reopening, while the accepted 100, the conflict and the missing run stay, and an old pass is not shown as proof of a new text"
         }
       ]
+    },
+    {
+      "id": "FX-WEB-01",
+      "must": "Selaimen kenttiin voi kirjoittaa ja painikkeita painaa: tapahtumankäsittelijä ei peru näppäintä tai napsautusta palautusarvollaan. Näppäinkäsittelijä on aina lohko, eikä muukaan peruttavan tapahtuman käsittelijä palauta ehtolausekkeen arvoa.",
+      "files": [
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/web.mjs#a browser event handler never cancels a key or a click by what it returns"
+      ],
+      "mutations": [
+        {
+          "id": "M-WEBKEYCANCEL",
+          "file": "factory/web/app.js",
+          "before": "    idea.onkeydown = (e) => {\n      if (e.key === 'Enter') save()\n    }",
+          "after": "    idea.onkeydown = (e) => e.key === 'Enter' && save()",
+          "test": "factory/tests/web.mjs#a browser event handler never cancels a key or a click by what it returns"
+        }
+      ]
     }
   ]
 }

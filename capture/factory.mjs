@@ -43,6 +43,29 @@ async function stop() {
 try {
   const page = await b.newPage({ viewport: { width: 1360, height: 850 } })
   page.setDefaultTimeout(18000)
+  // Every field is typed key by key, as a person does. A field that swallows keys then stays empty
+  // and the step that needs its text fails. Long and many-line texts are pasted, as a person would.
+  const locator = Object.getPrototypeOf(page.locator('body')),
+    paste = locator.fill
+  locator.fill = async function (text, o) {
+    if (!text || text.length > 120 || text.includes('\n')) return paste.call(this, text, o)
+    await paste.call(this, '', o)
+    await this.pressSequentially(text, o)
+  }
+  // Nothing in an open window may be wider than the window or reach outside it.
+  const fits = async (what) => {
+    const out = await page.evaluate(() => {
+      const d = document.querySelector('dialog[open]'),
+        box = d.getBoundingClientRect(),
+        body = d.querySelector('#body')
+      const bad = [...d.querySelectorAll('button, input, select, .chip, h3, b')].filter((e) => {
+        const r = e.getBoundingClientRect()
+        return r.width && (r.left < box.left - 1 || r.right > box.right + 1)
+      })
+      return { wide: body.scrollWidth - body.clientWidth, off: innerWidth - box.right, bad: bad.map((e) => e.textContent.slice(0, 40) || e.id) }
+    })
+    assert.ok(out.wide <= 1 && out.off >= -1 && !out.bad.length, what + ': ' + JSON.stringify(out))
+  }
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const q = (s) => page.locator(s),
@@ -315,13 +338,12 @@ try {
   // groups the requirement by its id, the way in to its criteria and the way back with the place kept.
   await click('#plan')
   await page.getByText('Projekti · Lab').waitFor()
-  if (process.env.SHOTS) {
-    // What an empty project looks like, drawn from the same view with nothing in it.
-    await page.screenshot({ path: join(process.env.SHOTS, 'plan-first.png') })
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.screenshot({ path: join(process.env.SHOTS, 'plan-mobile.png') })
-    await page.setViewportSize({ width: 1360, height: 850 })
-  }
+  await fits('project view, wide')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'plan-first.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fits('project view, phone')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'plan-mobile.png') })
+  await page.setViewportSize({ width: 1360, height: 850 })
   await page.locator('.prow', { hasText: 'R-1 · Tyyli saa olla lukukelvoton.' }).waitFor()
   await page.getByText('Lista on tyhjä.').waitFor()
   // Typed key by key, as a person does: a field that swallows keys would stay empty.
@@ -334,6 +356,10 @@ try {
   await q('#planname').pressSequentially('Ulkoasu')
   await button('Lisää')
   await page.locator('.prow', { hasText: 'Ulkoasu' }).waitFor()
+  await fits('project view with rows')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fits('project view with rows, phone')
+  await page.setViewportSize({ width: 1360, height: 850 })
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'plan-overview.png') })
   await page.locator('.prow', { hasText: 'R-1 · Tyyli' }).getByRole('button').first().click()
   await page.locator('.pcrit', { hasText: 'R-1/C-1' }).first().waitFor()
@@ -345,6 +371,7 @@ try {
   await featureRow.getByRole('button').first().click()
   await page.locator('.pcrumb', { hasText: 'Ulkoasu' }).waitFor()
   await page.locator('.pbox', { hasText: 'R-1/C-1' }).waitFor()
+  await fits('feature view')
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'plan-feature.png') })
   // Closed and opened again, the view is where it was left.
   await click('#close')

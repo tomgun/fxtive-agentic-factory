@@ -455,6 +455,10 @@ try {
   await page.getByText('Muutosjoukko työkopiosta labwork').waitFor()
   await page.getByText('.worker { color: teal }').first().waitFor()
   await page.waitForFunction(() => document.querySelector('.shots img')?.naturalWidth === 1)
+  // The change set can be tried from the work copy before it is saved.
+  assert.equal(await q('a.tryout').getAttribute('href'), 'http://127.0.0.1:' + previewPort + '/labwork/')
+  assert.match(await (await fetch('http://127.0.0.1:' + previewPort + '/labwork/style.css')).text(), /\.worker \{ color: teal \}/)
+  assert.match(await (await fetch('http://127.0.0.1:' + previewPort + '/')).text(), /Agentin työkopiot, ei vielä tallennettu.*href="\/labwork\/"/s)
   assert.equal(await q('.shots figcaption').textContent(), 'mobile.png · 1 kt')
   assert.equal(existsSync(join(other, 'fxtive-shots')), false)
   assert.equal(readFileSync(join(other, 'style.css'), 'utf8'), labStyle)

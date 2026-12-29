@@ -76,7 +76,7 @@ const allowed = {
     './tailnet.mjs',
   ],
   'tailnet.mjs': [],
-  'preview.mjs': ['./project.mjs'],
+  'preview.mjs': ['node:fs', 'node:path', './project.mjs'],
   'plan.mjs': [],
   'tui.mjs': ['./web/prose.mjs'],
   'screen.mjs': ['./tui.mjs'],

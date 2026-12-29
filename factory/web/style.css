@@ -151,6 +151,10 @@ aside {
 #body > img {
   max-width: 100%;
 }
+a.tryout {
+  display: inline-block;
+  margin: 6px 0;
+}
 #tryout {
   display: block;
   font-size: 13px;

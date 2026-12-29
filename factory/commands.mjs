@@ -257,9 +257,13 @@ export function createEngine({
       })
     // The operator named these requirements before the work. Only their tests may change.
     if (acceptance) acceptance.accept = ids
+    const from = c.body.length
     add(acceptance, 'Hyväksymisehdon muutos (' + ids.join(', ') + ')')
     add(work, 'Muutosjoukko')
     if (kept.length) c.body.at(-1).shots = kept
+    // A copy beside the project can be opened in the preview before its changes are saved.
+    const parent = (root) => root.slice(0, root.lastIndexOf('/'))
+    if (parent(copy.root) === parent(p.root)) for (const m of c.body.slice(from)) m.copy = copy.name
   }
   // One calculation for every interface: terminal, browser, JSON lines and the apply gate.
   const look = (p, batch, more = []) => {

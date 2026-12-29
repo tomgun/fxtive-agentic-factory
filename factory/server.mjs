@@ -13,7 +13,7 @@ import { emptyPlan, valid } from './plan.mjs'
 import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
 import { readSettings, addProject, removeProject } from './settings.mjs'
 import { createIn, retireDir } from './scaffold.mjs'
-import { answer, hostOk } from './preview.mjs'
+import { answer, hostOk, copies } from './preview.mjs'
 import { wanted, plan } from './tailnet.mjs'
 import { commit, review, drop } from './vcs.mjs'
 process.umask(0o077)
@@ -247,7 +247,8 @@ if (shown)
         res.writeHead(403)
         return res.end()
       }
-      const out = answer(projects, req.method, req.url)
+      // The saved state of each project, and beside it the work copies whose changes are not saved yet.
+      const out = answer([...projects, ...copies(projects)], req.method, req.url)
       if (out.type) res.setHeader('Content-Type', out.type)
       if (out.location) res.setHeader('Location', out.location)
       res.writeHead(out.status)

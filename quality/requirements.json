@@ -1284,12 +1284,13 @@
     },
     {
       "id": "FX-PREVIEW-01",
-      "must": "Asetusten preview-kenttä avaa toisen paikallisen portin, josta projektin tiedostot voi avata selaimessa kokeiltaviksi sellaisina kuin ne ovat levyllä. Esikatselu vain lukee: se tarjoaa nimellä ne tiedostot, jotka Fxtive lukee tai kuljettaa resursseina, ei piilotettuja tai yksityisiksi nimettyjä tiedostoja, ei linkkejä eikä mitään projektin ulkopuolelta, ja muu kuin haku hylätään. Se vastaa vain paikalliseen osoitteeseen ja yhteen nimettyyn etäosoitteeseen, ja sen portti on eri kuin ohjausnäkymän, jotta projektin oma koodi ei jaa osoitetta hyväksyntöjä tekevän näkymän kanssa.",
+      "must": "Asetusten preview-kenttä avaa toisen paikallisen portin, josta projektin tiedostot voi avata selaimessa kokeiltaviksi sellaisina kuin ne ovat levyllä. Esikatselu vain lukee: se tarjoaa nimellä ne tiedostot, jotka Fxtive lukee tai kuljettaa resursseina, ei piilotettuja tai yksityisiksi nimettyjä tiedostoja, ei linkkejä eikä mitään projektin ulkopuolelta, ja muu kuin haku hylätään. Se vastaa vain paikalliseen osoitteeseen ja yhteen nimettyyn etäosoitteeseen, ja sen portti on eri kuin ohjausnäkymän, jotta projektin oma koodi ei jaa osoitetta hyväksyntöjä tekevän näkymän kanssa. Projektin vieressä oleva tekijän työkopio (kansio, jonka lähtötila on muistissa sen vieressä) näkyy esikatselussa omana kohteenaan, jotta ehdotusta voi kokeilla ennen tallennusta, ja työkopiosta tuotu muutosjoukko nimeää kopion. Kansio ilman etusivua kertoo sen ja listaa tiedostonsa.",
       "files": [
+        "factory/commands.mjs",
         "factory/preview.mjs",
-        "factory/settings.mjs",
-        "factory/server.mjs",
         "factory/project.mjs",
+        "factory/server.mjs",
+        "factory/settings.mjs",
         "factory/web/app.js"
       ],
       "tests": [
@@ -1322,6 +1323,20 @@
           "file": "factory/settings.mjs",
           "before": " || port === o.port) fail('preview.port",
           "after": ") fail('preview.port",
+          "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+        },
+        {
+          "id": "M-PREVCOPY",
+          "file": "factory/preview.mjs",
+          "before": " && fs.lstatSync(dir + '.fxtive-base.json', { throwIfNoEntry: false })?.isFile()",
+          "after": "",
+          "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+        },
+        {
+          "id": "M-PREVINDEX",
+          "file": "factory/preview.mjs",
+          "before": "if (name === 'index.html' && !known.files.includes(name))",
+          "after": "if (false)",
           "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
         }
       ]

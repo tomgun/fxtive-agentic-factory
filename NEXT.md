@@ -318,6 +318,15 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 - **Tarkoituksellinen muutos:** tekijän tehtävänanto tiivistetty, koska selainohje nosti sen yli kokeilun 3000 tavun rajan (nyt 2696). Resurssityyppien luettelo on tehtävänannossa enää yleisnimin.
 - **Rajat:** kuvia ei siivota (ne poistuvat vain projektin poistossa), ei viedä haaraan tai PR:ään eikä näytetä päätteessä. Kuvan sisältöä ei tarkisteta: pääte ratkaisee tyypin. Avointa ehdotusta ei vieläkään voi kokeilla ennen hyväksyntää, eikä kehityspalvelimia käynnistetä (C11 kohdetyyppi 2, projektikohtaiset portit). Codex-kuvassa ei ole selainta. Isännän Playwright-testisovitinta ei ole: selain on agentin käytössä, ei hyväksynnän ratkaisevassa tarkistuksessa.
 
+## Valmistunut 30.12.2026 · ehdotuksen kokeilu ennen tallennusta (Fable, macOS arm64) · FX-PREVIEW-01
+
+Operaattorin ensimmäinen oma kokeilu selaimesta (`~/code/fxtive-projects/browser-3d-effects`) toi kaksi havaintoa: agentti sanoi, ettei ympäristössä ole selainta, ja Kokeile selaimessa näytti tyhjää.
+
+- **Syyt:** palvelin oli käynnistetty ennen kuin selainohje tuli agentin tehtävänantoon (käynnissä oleva palvelin käyttää käynnistyshetken koodia), ja esikatselu näytti vain tallennetun tilan, vaikka työ oli vielä hyväksymättä työkopiossa. Tyhjä projekti vastasi pelkällä "Ei löydy".
+- **Tehty:** esikatselu näyttää myös projektin vieressä olevat tekijän työkopiot (`copies`: kansio, jonka `.fxtive-base.json` on sen vieressä), etusivu erottelee tallennetun tilan ja tallentamattomat työkopiot, ja työkopiosta tuodussa muutosjoukossa on linkki Kokeile tätä ehdotusta selaimessa (`m.copy`). Kansio ilman `index.html`-tiedostoa kertoo syyn ja listaa tiedostonsa. Kokeiltu uudella koodilla operaattorin oikeaa työkopiota vasten koskematta käynnissä olevaan palvelimeen: demo aukeaa.
+- **Rajat:** vain projektin kanssa samassa kansiossa oleva työkopio näkyy. Mallin yhden vuoron ehdotusta (ei työkopiota) ei voi kokeilla ennen tallennusta. Työkopion sivu on agentin kirjoittamaa koodia: se ajetaan operaattorin selaimessa esikatselun osoitteessa, jolla ei ole pääsyä ohjausnäkymään. Vanhoja työkopioita ei siivota, joten lista kasvaa.
+- **Opittua käytöstä:** koodimuutos ei tule voimaan käynnissä olevaan palvelimeen. Operaattorille pitää sanoa uudelleenkäynnistyksestä joka kerta, tai palvelimen pitää kertoa itse, että uudempi versio on rakennettu.
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

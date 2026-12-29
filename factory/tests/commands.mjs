@@ -504,6 +504,8 @@ test('screenshots in a work copy come along as evidence beside the change set, a
   const m = chat.body[0]
   // The change set holds the code alone. The pictures are listed beside it by name, size and digest.
   assert.deepEqual(m.batch.changes.map((f) => f.name), ['example.js'])
+  // The copy sits beside the project, so the message names it and the preview can show it before anything is saved.
+  assert.equal(m.copy, 'copy')
   assert.deepEqual(m.shots.map((s) => [s.name, s.size, /^[0-9a-f]{64}$/.test(s.digest)]), [['desktop.png', 7, true], ['mobile.png', 7, true]])
   const got = await run('shot', { id: chat.id, index: 0, name: 'mobile.png' })
   assert.deepEqual([got.type, Buffer.from(got.data, 'base64').equals(png(1))], ['image/png', true])

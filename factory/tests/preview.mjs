@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { project } from '../project.mjs'
-import { answer, hostOk } from '../preview.mjs'
+import { answer, hostOk, copies } from '../preview.mjs'
 import { readSettings } from '../settings.mjs'
 
 test('the preview serves the files of a project as they are on disk, by name, and nothing else', (t) => {
@@ -47,6 +47,29 @@ test('the preview serves the files of a project as they are on disk, by name, an
     assert.equal(get(bad).status, 404, bad)
   for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) assert.equal(get('/peli/', method).status, 405, method)
   assert.deepEqual([get('/peli/', 'HEAD').status, get('/peli/', 'HEAD').body.length], [200, 0])
+  // A project without a front page says so and lists what it has, instead of an empty page.
+  const bare = get('/toinen/src/')
+  assert.equal(bare.status, 404)
+  fs.rmSync(path.join(other, 'index.html'))
+  fs.writeFileSync(path.join(other, 'README.md'), '# toinen\n')
+  const empty = get('/toinen/')
+  assert.deepEqual([empty.status, empty.type, /ei ole etusivua \(index\.html\)/.test(empty.body), /href="\/toinen\/README\.md"/.test(empty.body)], [200, 'text/html; charset=utf-8', true, true])
+  // A worker's copy beside a project can be tried before its changes are saved: a folder with its
+  // remembered start next to it. Other folders, links and the projects themselves are not copies.
+  const work = path.join(home, 'peli-tyo-abc')
+  fs.mkdirSync(work)
+  fs.writeFileSync(path.join(work, 'index.html'), '<h1>ehdotus</h1>')
+  fs.writeFileSync(work + '.fxtive-base.json', '{}')
+  fs.mkdirSync(path.join(home, 'muu-kansio'))
+  fs.writeFileSync(path.join(home, 'peli.fxtive-base.json'), '{}')
+  fs.symlinkSync(work, path.join(home, 'linkki-tyo'))
+  fs.writeFileSync(path.join(home, 'linkki-tyo.fxtive-base.json'), '{}')
+  const found = copies(projects)
+  assert.deepEqual(found.map((c) => [c.name, c.root, c.copy]), [['peli-tyo-abc', fs.realpathSync(work), true]])
+  const all = [...projects, ...found]
+  assert.equal(String(answer(all, 'GET', '/peli-tyo-abc/').body), '<h1>ehdotus</h1>')
+  assert.match(answer(all, 'GET', '/').body, /Tallennettu tila.*href="\/peli\/".*Agentin työkopiot, ei vielä tallennettu.*href="\/peli-tyo-abc\/"/s)
+  assert.doesNotMatch(answer(projects, 'GET', '/').body, /työkopiot/)
   // Only the address the person was given reaches it: another site cannot read the project through a renamed address.
   assert.deepEqual(
     ['127.0.0.1:4174', 'localhost:4174', 'kone.verkko.ts.net:8443', 'paha.example:4174', '127.0.0.1:9999', undefined, 'kone.verkko.ts.net'].map((h) => hostOk(h, 4174, 'https://kone.verkko.ts.net:8443')),

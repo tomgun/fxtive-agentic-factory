@@ -2,6 +2,8 @@
 // Read only, by name, and only what Fxtive itself reads or carries: no hidden or private file, no
 // link, nothing outside the project. It is served from a port of its own, because the pages are
 // the project's own code and must not share an address with the view that approves changes.
+import fs from 'node:fs'
+import path from 'node:path'
 import { list, readAsset, textName, assetName } from './project.mjs'
 
 const types = {
@@ -12,7 +14,29 @@ const types = {
   woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', mp4: 'video/mp4', webm: 'video/webm',
 }
 const esc = (s) => s.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
+const head = (title) => '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title>'
 const none = { status: 404, type: 'text/plain; charset=utf-8', body: Buffer.from('Ei löydy.\n') }
+/**
+ * Work copies beside the projects: a real folder with its remembered start next to it. Each can be
+ * tried like a project before its changes are saved.
+ * @returns {{ name: string, root: string, copy: true }[]}
+ */
+export function copies(projects) {
+  const out = new Map(),
+    taken = new Set(projects.map((p) => p.root))
+  for (const parent of new Set(projects.map((p) => path.dirname(p.root)))) {
+    let names = []
+    try {
+      names = fs.readdirSync(parent)
+    } catch {}
+    for (const name of names) {
+      const dir = path.join(parent, name),
+        s = fs.lstatSync(dir, { throwIfNoEntry: false })
+      if (s?.isDirectory() && !taken.has(dir) && fs.lstatSync(dir + '.fxtive-base.json', { throwIfNoEntry: false })?.isFile() && !projects.some((p) => p.name === name)) out.set(dir, { name, root: dir, copy: true })
+    }
+  }
+  return [...out.values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+}
 /** Only the local address and the one named remote address are answered. */
 export function hostOk(host, port, origin) {
   if (typeof host !== 'string') return false
@@ -35,7 +59,12 @@ function find(projects, url) {
     return none
   }
   if (parts.length === 1 && parts[0] === '')
-    return { status: 200, type: types.html, body: '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Esikatselu</title><h1>Esikatselu</h1><ul>' + projects.map((p) => '<li><a href="/' + encodeURIComponent(p.name) + '/">' + esc(p.name) + '</a></li>').join('') + '</ul>' }
+  {
+    const row = (p) => '<li><a href="/' + encodeURIComponent(p.name) + '/">' + esc(p.name) + '</a></li>'
+    const saved = projects.filter((p) => !p.copy),
+      open = projects.filter((p) => p.copy)
+    return { status: 200, type: types.html, body: head('Esikatselu') + '<h1>Esikatselu</h1><h2>Tallennettu tila</h2><ul>' + saved.map(row).join('') + '</ul>' + (open.length ? '<h2>Agentin työkopiot, ei vielä tallennettu</h2><ul>' + open.map(row).join('') + '</ul>' : '') }
+  }
   const p = projects.find((x) => x.name === parts[0])
   if (!p) return none
   if (parts.length === 1) return { status: 302, location: '/' + encodeURIComponent(p.name) + '/', body: Buffer.alloc(0) }
@@ -47,6 +76,9 @@ function find(projects, url) {
   const kind = textName.test(name) ? textName : assetName.test(name) ? assetName : undefined
   if (!kind) return none
   const known = list(p)
+  // No front page: say so and list what there is, rather than show nothing.
+  if (name === 'index.html' && !known.files.includes(name))
+    return { status: 200, type: types.html, body: head(p.name) + '<h1>' + esc(p.name) + '</h1><p>Tässä kansiossa ei ole etusivua (index.html)' + (p.copy ? '.' : ', tai muutoksia ei ole vielä tallennettu. Hyväksymätön työ näkyy esikatselun etusivulla agentin työkopiona.') + '</p><p><a href="/">Esikatselun etusivu</a></p><ul>' + [...known.files, ...known.assets].sort().slice(0, 500).map((f) => '<li><a href="/' + encodeURIComponent(p.name) + '/' + f.split('/').map(encodeURIComponent).join('/') + '">' + esc(f) + '</a></li>').join('') + '</ul>' }
   if (!(kind === textName ? known.files : known.assets).includes(name)) return none
   try {
     return { status: 200, type: types[name.split('.').pop().toLowerCase()] || 'text/plain; charset=utf-8', body: readAsset(p, name, kind).bytes }

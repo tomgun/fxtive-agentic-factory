@@ -178,6 +178,8 @@ window.addEventListener('unhandledrejection', (e) => {
       : e.reason.message,
   )
 })
+// The preview has another address than this view: the named remote one when this view was opened remotely.
+const previewBase = () => (location.protocol === 'https:' && conf.preview.origin ? conf.preview.origin : 'http://127.0.0.1:' + conf.preview.port)
 function dialog(title, ...children) {
   $('heading').textContent = title
   $('body').replaceChildren(...children)
@@ -887,7 +889,7 @@ async function projectChange() {
   $('text').value = ''
   $('projects').title = p.root
   // The project's own pages open from another address than this view, also from another device.
-  if (conf.preview) $('tryout').href = (location.protocol === 'https:' && conf.preview.origin ? conf.preview.origin : 'http://127.0.0.1:' + conf.preview.port) + '/' + encodeURIComponent(p.name) + '/'
+  if (conf.preview) $('tryout').href = previewBase() + '/' + encodeURIComponent(p.name) + '/'
   arch = false
   $('filter').value = ''
   $('find').value = ''
@@ -1050,6 +1052,14 @@ function message(m, index) {
   // Accepted criteria can be handed to the agent from here. The start is confirmed in its own dialog.
   if (m.scope?.length && !c.busy && !c.archived && conf.operations.includes('delegate') && index === c.body.findLastIndex((x) => x.scope?.length))
     a.append(btn('Toteuta agentilla', () => workDialog(m.scope), 'primary'))
+  // A change set that is still in the worker's copy can be tried in the browser before it is saved.
+  if (m.copy && conf.preview && m.batch && !m.batch.applied && !m.superseded) {
+    const link = el('a', 'Kokeile tätä ehdotusta selaimessa', 'tryout')
+    link.href = previewBase() + '/' + encodeURIComponent(m.copy) + '/'
+    link.target = '_blank'
+    link.rel = 'noopener'
+    a.append(link)
+  }
   // Pictures of the result, such as a worker's screenshots. Each is fetched when the message is drawn.
   if (m.shots?.length) {
     const strip = el('div', null, 'shots')

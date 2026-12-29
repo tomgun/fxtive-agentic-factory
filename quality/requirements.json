@@ -2589,14 +2589,16 @@
     },
     {
       "id": "FX-HOME-01",
-      "must": "Pääte ja selain alkavat samasta aloitusnäkymästä, jonka yksi puhdas funktio laskee projektin tilasta ilman mallikutsua ja mitään muuttamatta. Näkymä kertoo järjestyksessä: mitä projekti on (README:n ensimmäinen kappale), täsmälleen yhden seuraavan askeleen, muut käyttäjää odottavat asiat, käynnissä olevat kutsut ja projektin kunnon. Sama asia näkyy vain kerran ja tyhjä osio jää pois. Keskustelu on tehtävä vasta, kun siinä on päätettävää, ja sen vaihe (Vaatimus, Toteutus, Katselmointi, Valmis) seuraa viimeisintä tilaa: kirjattu ehdotus, tallennettu tai korvattu muutosjoukko, arkistoitu keskustelu ja kesken oleva kutsu eivät odota käyttäjää. Tehtävä nimetään pyynnön mukaan. Odottava muutos tulee ennen uutta ehdotusta. Tyhjä projekti kysyy, mitä rakennetaan, ja hiljainen sanoo, ettei mikään odota. Tilaus mainitaan vain lähellä rajaa tai täynnä. Näkymän askel vain avaa kohteen: hyväksyntä, tallennus ja mallikutsu kysytään edelleen omassa kohdassaan. Päätteessä Enter avaa seuraavan askeleen ja numero muun odottavan kohdan vain aloitusnäkymässä, ja askeleen jälkeen näkymä näytetään uudelleen. Näkymä nimeää viimeksi projektiin tallennetun muutoksen tiedostot; odottava, korvattu tai arkistoidun keskustelun muutos ei ole tallennettu muutos. Projekti, jolla ei ole vaatimuksia mutta on testitiedostoja, ohjataan ensin käyttöönottoon ennen uuden pyytämistä.",
+      "must": "Pääte ja selain alkavat samasta aloitusnäkymästä, jonka yksi puhdas funktio laskee projektin tilasta ilman mallikutsua ja mitään muuttamatta. Näkymä kertoo järjestyksessä: mitä projekti on (README:n ensimmäinen kappale), täsmälleen yhden seuraavan askeleen, muut käyttäjää odottavat asiat, käynnissä olevat kutsut ja projektin kunnon. Sama asia näkyy vain kerran ja tyhjä osio jää pois. Keskustelu on tehtävä vasta, kun siinä on päätettävää, ja sen vaihe (Vaatimus, Toteutus, Katselmointi, Valmis) seuraa viimeisintä tilaa: kirjattu ehdotus, tallennettu tai korvattu muutosjoukko, arkistoitu keskustelu ja kesken oleva kutsu eivät odota käyttäjää. Tehtävä nimetään pyynnön mukaan. Odottava muutos tulee ennen uutta ehdotusta. Tyhjä projekti kysyy, mitä rakennetaan, ja hiljainen sanoo, ettei mikään odota. Projektin kunnossa tilaus mainitaan vain lähellä rajaa tai täynnä; omalla rivillään näkyy aina jokaisen käytössä olevan palvelun uusin oma ilmoitus rajoistaan (5 h ja viikko) ja ilmoituksen aika, tai se, ettei voimassa olevaa ilmoitusta ole ja montako kutsua Fxtive on tehnyt. Näkymän askel vain avaa kohteen: hyväksyntä, tallennus ja mallikutsu kysytään edelleen omassa kohdassaan. Päätteessä Enter avaa seuraavan askeleen ja numero muun odottavan kohdan vain aloitusnäkymässä, ja askeleen jälkeen näkymä näytetään uudelleen. Näkymä nimeää viimeksi projektiin tallennetun muutoksen tiedostot; odottava, korvattu tai arkistoidun keskustelun muutos ei ole tallennettu muutos. Projekti, jolla ei ole vaatimuksia mutta on testitiedostoja, ohjataan ensin käyttöönottoon ennen uuden pyytämistä.",
       "files": [
+        "factory/ledger.mjs",
         "factory/home.mjs",
         "factory/commands.mjs",
         "factory/terminal.mjs",
         "factory/web/app.js"
       ],
       "tests": [
+        "factory/tests/terminal.mjs#the terminal start view shows what each service last told of its limits, from the record it shares with the browser",
         "factory/tests/home.mjs#the start view gives the goal, exactly one next step and then what else waits, each thing once",
         "factory/tests/home.mjs#the stage of a task follows its latest state, and a settled decision no longer waits",
         "factory/tests/home.mjs#an empty project asks what to build, a quiet one says so, and trouble is named in plain words",
@@ -2605,6 +2607,34 @@
         "factory/tests/commands.mjs#a project with tests and no requirements is led to adoption first, and looking writes nothing"
       ],
       "mutations": [
+        {
+          "id": "M-TERMLIMITS",
+          "file": "factory/terminal.mjs",
+          "before": "    meter: usageMeter(path.join(dir, 'usage.json')),\n",
+          "after": "",
+          "test": "factory/tests/terminal.mjs#the terminal start view shows what each service last told of its limits, from the record it shares with the browser"
+        },
+        {
+          "id": "M-HOMELIMITS",
+          "file": "factory/home.mjs",
+          "before": "if (limits.length) lines.push(",
+          "after": "if (false) lines.push(",
+          "test": "factory/tests/home.mjs#an empty project asks what to build, a quiet one says so, and trouble is named in plain words"
+        },
+        {
+          "id": "M-HOMELIMITTIME",
+          "file": "factory/home.mjs",
+          "before": "' · palvelun ilmoitus ' + clock(u.reported.at)",
+          "after": "''",
+          "test": "factory/tests/home.mjs#an empty project asks what to build, a quiet one says so, and trouble is named in plain words"
+        },
+        {
+          "id": "M-HOMELIMITNONE",
+          "file": "factory/home.mjs",
+          "before": "'ei voimassa olevaa palvelun ilmoitusta · Fxtiven kautta '",
+          "after": "'Fxtiven kautta '",
+          "test": "factory/tests/home.mjs#an empty project asks what to build, a quiet one says so, and trouble is named in plain words"
+        },
         {
           "id": "M-TAKENWAITS",
           "file": "factory/home.mjs",
@@ -3413,6 +3443,89 @@
           "before": "const old = revise ? underReview(now) : [],",
           "after": "const old = revise ? underReview(now).map((m) => ((m.superseded = true), m)) : [],",
           "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        }
+      ]
+    },
+    {
+      "id": "FX-TUI-01",
+      "must": "Valinta fxtive chat --full avaa päätteen koko ruudun näkymänä, joka on sama istunto ja sama komentosilmukka kuin rivipääte eikä tuo uusia oikeuksia: yläpalkissa projekti, malli ja palvelujen uusin tieto rajoista, vasemmalla keskustelujen lista ja kansio kerrallaan selattava tiedostolista, oikealla keskustelu tai luettavaksi avattu tiedosto rivinumeroin, alla viestikenttä ja näppäinohje. Kirjoitus menee aina viestikenttään ja Enter lähettää sen kysymykseen, joka odottaa; komennon aikana kirjoitettu rivi odottaa seuraavaa kysymystä. Keskustelun voi vaihtaa listasta vain komentojen välissä, ei vastauksena kesken olevan komennon kysymykseen. Uusi tuloste sulkee avatun tiedoston. Ruutu on aina täsmälleen päätteen kokoinen, kapea pääte näyttää yhden ruudun kerrallaan, vieritys ei mene sisällön ohi, eikä mallin tai tiedoston ohjausmerkki pääse päätteelle. Lopetus palauttaa päätteen ennalleen. Näkymä vaatii päätteen; näkymän tila ja piirto ovat puhtaita funktioita ilman riippuvuuksia.",
+      "files": [
+        "factory/tui.mjs",
+        "factory/screen.mjs",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/tui.mjs#raw terminal input becomes named keys and typed text, and an unknown sequence is dropped",
+        "factory/tests/tui.mjs#text wraps at spaces to the given width, and control characters never reach the screen",
+        "factory/tests/tui.mjs#the screen is always exactly its size, on a wide and a narrow terminal and with long content",
+        "factory/tests/tui.mjs#typing always goes to the message field, Enter submits it, and Tab moves between the field, the lists and the conversation",
+        "factory/tests/tui.mjs#the lists open a conversation, walk folders like a file manager and open a file to read",
+        "factory/tests/tui.mjs#the conversation scrolls back from its end and a file from its top, and neither goes past its content",
+        "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+      ],
+      "mutations": [
+        {
+          "id": "M-TUIKEYS",
+          "file": "factory/tui.mjs",
+          "before": "  '\\x1b[5~': 'pgup',",
+          "after": "  '\\x1b[5~': 'pgdn',",
+          "test": "factory/tests/tui.mjs#raw terminal input becomes named keys and typed text, and an unknown sequence is dropped"
+        },
+        {
+          "id": "M-TUICLEAN",
+          "file": "factory/tui.mjs",
+          "before": "(i === s.at ? '▸ ' : '  ') + clean(row.label)",
+          "after": "(i === s.at ? '▸ ' : '  ') + row.label",
+          "test": "factory/tests/tui.mjs#text wraps at spaces to the given width, and control characters never reach the screen"
+        },
+        {
+          "id": "M-TUIWIDTH",
+          "file": "factory/tui.mjs",
+          "before": "a.slice(0, n - 1).join('') + '…'",
+          "after": "a.slice(0, n).join('') + '…'",
+          "test": "factory/tests/tui.mjs#the screen is always exactly its size, on a wide and a narrow terminal and with long content"
+        },
+        {
+          "id": "M-TUITYPE",
+          "file": "factory/tui.mjs",
+          "before": "focus: 'input', input: s.input + key.text",
+          "after": "focus: s.focus, input: s.input + key.text",
+          "test": "factory/tests/tui.mjs#typing always goes to the message field, Enter submits it, and Tab moves between the field, the lists and the conversation"
+        },
+        {
+          "id": "M-TUIFOLDER",
+          "file": "factory/tui.mjs",
+          "before": "if (row.dir) return [{ ...s, dir: row.path, at: 0 }]",
+          "after": "if (false) return [{ ...s, dir: row.path, at: 0 }]",
+          "test": "factory/tests/tui.mjs#the lists open a conversation, walk folders like a file manager and open a file to read"
+        },
+        {
+          "id": "M-TUISCROLL",
+          "file": "factory/tui.mjs",
+          "before": "back: Math.min(most, Math.max(0, s.back + by))",
+          "after": "back: Math.max(0, s.back + by)",
+          "test": "factory/tests/tui.mjs#the conversation scrolls back from its end and a file from its top, and neither goes past its content"
+        },
+        {
+          "id": "M-TUIOPENREST",
+          "file": "factory/screen.mjs",
+          "before": "if (waiting && atRest(waiting.label)) deliver(",
+          "after": "if (waiting) deliver(",
+          "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+        },
+        {
+          "id": "M-TUIRESTORE",
+          "file": "factory/screen.mjs",
+          "before": "output.write('\\x1b[?25h\\x1b[?1049l')",
+          "after": "output.write('')",
+          "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+        },
+        {
+          "id": "M-TUIFRESH",
+          "file": "factory/screen.mjs",
+          "before": "back: 0, view: null,",
+          "after": "back: 0,",
+          "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
         }
       ]
     }

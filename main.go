@@ -306,6 +306,7 @@ func cli(a []string) {
 			fmt.Println(`fxtive chat [--fable] [--codex] [--vm] [--edit] [--node-tests] KANSIO
 fxtive chat [NIMI]   asetustiedoston ~/.fxtive/config.json projekti, mallit ja luvat
 Paikallinen keskustelu. /help näyttää komennot. Kummankin mallin voi sallia.
+--full avaa koko ruudun näkymän: keskustelut, tiedostoselain ja viestikenttä.
 Ilman mallivalintaa vastaukset liitetään käsin. --edit sallii vahvistetun kirjoituksen.
 --node-tests sallii projektikoodin suorituksen testien kautta.
 --python-tests sallii myös Python unittest -testit. Niiden prosessia ei rajata.`)

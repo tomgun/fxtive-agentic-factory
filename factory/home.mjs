@@ -34,7 +34,7 @@ export function stageOf(body = []) {
   return { stage: 0, index: -1 }
 }
 const count = (n, one, many) => n + ' ' + (n === 1 ? one : many)
-export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {}, adoptable = 0, sweeps = [], unswept = 0 }) {
+export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {}, adoptable = 0, sweeps = [], unswept = 0, clock = (at) => new Date(at).toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' }) }) {
   const live = criteria.filter((c) => c.intent !== 'retired')
   const proven = live.filter((c) => (c.accepted || c.proposed)?.verification === 'passed').length
   // A task is named by what was asked, when the conversation holds that. Otherwise by its title,
@@ -138,7 +138,11 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   if (running.length) lines.push('', 'Käynnissä: ' + running.map((r) => r.title).join(', '))
   if (!waiting.length && !running.length && live.length) lines.push('Mikään ei odota sinua juuri nyt.')
   lines.push('', 'Projektin kunto: ' + facts.join(' '))
+  // What each service last told of its limits. The figure is only as new as the last call to it.
+  const share = (x) => (Number.isFinite(x) ? Math.round(x * 100) + ' % käytetty' : 'ei tietoa')
+  const limits = usage.map((u) => u.provider + ': ' + (u.reported ? '5 h ' + share(u.reported.five) + ' · viikko ' + share(u.reported.week) + ' · palvelun ilmoitus ' + clock(u.reported.at) : 'ei voimassa olevaa palvelun ilmoitusta · Fxtiven kautta ' + count(u.calls || 0, 'kutsu', 'kutsua') + ' viimeisen ' + u.hours + ' h aikana'))
+  if (limits.length) lines.push('', 'Tilausten rajat, uusin tieto:', ...limits.map((l) => '  ' + l))
   // The same state as figures, for an interface that draws it.
   const health = { criteria: live.length, proven, tests: !last ? (evident ? 'ok' : 'none') : !last.ok ? 'failed' : last.current ? 'ok' : 'stale' }
-  return { name, about: goal, finished: finished?.title, changed, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines }
+  return { name, about: goal, finished: finished?.title, changed, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines, limits }
 }

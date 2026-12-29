@@ -923,6 +923,8 @@ export function createEngine({
         can: { accept: operations.includes('baseline'), delegate: operations.includes('delegate') },
         // Test files by their names, for a project that has no requirements yet. Looking is cheap; /req adopt reads them.
         adoptable: seen.criteria?.length ? 0 : list(p).files.filter(likelyTest).length,
+        // An older figure is shown with its date, so it is not taken for today's.
+        clock: (at) => (Date.now() - at > 20 * 3600000 ? new Date(at).toLocaleDateString('fi-FI') + ' ' : '') + 'klo ' + clock(at),
         sweeps: sweepsOf(p),
         unswept: sweepsOf(p).length ? unswept(p).length : 0,
       })

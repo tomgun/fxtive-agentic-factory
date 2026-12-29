@@ -310,3 +310,19 @@ test('web research in the terminal is three confirmed steps, and stopping at any
   // Without Claude Code there is no searcher, and that is said.
   assert.match(run('/web Mikä on raja?', []), /Verkkohaku vaatii Claude Coden/)
 })
+test('the terminal start view shows what each service last told of its limits, from the record it shares with the browser', (t) => {
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-limits-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const root = path.join(home, 'peli')
+  fs.mkdirSync(root)
+  fs.writeFileSync(path.join(root, 'a.mjs'), 'export const a = 1\n')
+  const start = () => spawnSync(process.execPath, [fileURLToPath(new URL('../terminal.mjs', import.meta.url)), '--fable', root], { env: { HOME: home, PATH: home }, encoding: 'utf8', input: '/quit\n', timeout: 30000 })
+  let r = start()
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Tilausten rajat, uusin tieto:\n  claude: ei voimassa olevaa palvelun ilmoitusta · Fxtiven kautta 0 kutsua viimeisen 5 h aikana/)
+  const soon = Date.now() + 3600000
+  fs.writeFileSync(path.join(home, '.fxtive', 'usage.json'), JSON.stringify([{ at: Date.now() - 60000, provider: 'claude', in: 10, out: 5, reported: { status: 'allowed', five: { used: 0.41, resets: soon }, week: { used: 0.12, resets: soon } } }]))
+  r = start()
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /  claude: 5 h 41 % käytetty · viikko 12 % käytetty · palvelun ilmoitus klo \d\d\.\d\d\n/)
+})

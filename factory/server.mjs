@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { trustStore } from './ledger.mjs'
+import { trustStore, usageMeter } from './ledger.mjs'
 import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
 import { readSettings } from './settings.mjs'
 import { commit, review, drop } from './vcs.mjs'
@@ -99,23 +99,8 @@ const probe = async (provider) => {
   asked = Date.now()
   return codexLimits()
 }
-// Fxtive's own calls per subscription, kept for a week. Only times, provider and token counts.
-const usageFile = path.join(dir, 'usage.json')
-const meter = {
-  read() {
-    try {
-      const rows = JSON.parse(fs.readFileSync(usageFile, 'utf8'))
-      return Array.isArray(rows) ? rows : []
-    } catch {
-      return []
-    }
-  },
-  add(entry) {
-    const rows = [...meter.read().filter((e) => e.at > Date.now() - 7 * 86400000).slice(-4999), entry]
-    fs.writeFileSync(usageFile + '.tmp', JSON.stringify(rows), { mode: 0o600 })
-    fs.renameSync(usageFile + '.tmp', usageFile)
-  },
-}
+// Fxtive's own calls per subscription, shared with the terminal through the same file.
+const meter = usageMeter(path.join(dir, 'usage.json'))
 // The menu names what is asked for, so that nobody has to assume which model answers.
 const labels = { codex: 'Codex · ' + (choice ? choice.model + (choice.effort ? ' · ' + choice.effort : '') : 'oletusmalli') }
 const engine = createEngine({

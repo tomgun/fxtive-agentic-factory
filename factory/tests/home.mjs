@@ -123,6 +123,11 @@ test('an empty project asks what to build, a quiet one says so, and trouble is n
   assert.doesNotMatch(home({ ...live, usage: [use('ok', 0.1)] }).facts.join(' '), /Tilaus/)
   assert.match(home({ ...live, usage: [use('near', 0.914)] }).facts.join(' '), /Tilaus claude on lähellä rajaa \(5 h: 91 % käytetty\)\./)
   assert.match(home({ ...live, usage: [use('over')] }).facts.join(' '), /Tilaus claude on täynnä\./)
+  // The latest known limits of every service are always in sight, with the time the service told them.
+  const told = home({ ...live, clock: (at) => 'klo ' + at, usage: [{ provider: 'claude', state: 'ok', calls: 2, hours: 5, reported: { at: 7, five: 0.337, week: null } }, { provider: 'codex', state: 'ok', calls: 3, hours: 5, reported: null }] })
+  assert.deepEqual(told.limits, ['claude: 5 h 34 % käytetty · viikko ei tietoa · palvelun ilmoitus klo 7', 'codex: ei voimassa olevaa palvelun ilmoitusta · Fxtiven kautta 3 kutsua viimeisen 5 h aikana'])
+  assert.ok(told.lines.includes('Tilausten rajat, uusin tieto:') && told.lines.includes('  ' + told.limits[1]))
+  assert.deepEqual([home(live).limits, home(live).lines.includes('Tilausten rajat, uusin tieto:')], [[], false])
   assert.match(home({ ...live, findings: [{ level: 'block', code: 'TEST-FAILED', message: 'Testi T100 epäonnistui.' }] }).facts.join(' '), /Este: Testi T100 epäonnistui\./)
   // A missing test is unfinished work, not an obstacle the person must clear by hand.
   const todo = home({ ...live, findings: [{ level: 'block', code: 'NO-CHECK', message: 'Kriteerillä ei ole testiä.' }, { level: 'block', code: 'NO-CHECK', message: 'Kriteerillä ei ole testiä.' }] }).facts.join(' ')

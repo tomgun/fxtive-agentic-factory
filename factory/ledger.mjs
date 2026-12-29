@@ -123,6 +123,25 @@ export function writeProfile(p, found) {
 }
 // Trusted state lives outside every project and work copy: the confirmed baseline, approvals,
 // manual checks and the latest evidence. A worker inside the project cannot reach or edit it.
+/** Fxtive's own calls per subscription, kept for a week. Only times, provider, token counts and what the service told of its limits. */
+export function usageMeter(file) {
+  const meter = {
+    read() {
+      try {
+        const rows = JSON.parse(fs.readFileSync(file, 'utf8'))
+        return Array.isArray(rows) ? rows : []
+      } catch {
+        return []
+      }
+    },
+    add(entry) {
+      const rows = [...meter.read().filter((e) => e.at > Date.now() - 7 * 86400000).slice(-4999), entry]
+      fs.writeFileSync(file + '.tmp', JSON.stringify(rows), { mode: 0o600 })
+      fs.renameSync(file + '.tmp', file)
+    },
+  }
+  return meter
+}
 export function trustStore(dir) {
   const file = (p) => path.join(dir, p.id + '.json')
   const empty = { schema: 1, rev: 0, baseline: null, approvals: [], manual: [], probes: [], covers: [], run: null }

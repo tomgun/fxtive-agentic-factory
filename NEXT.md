@@ -245,6 +245,12 @@ Operaattorin pyyntö: mutaatiokoe kohdeprojektille ainakin aika ajoin, ja toisen
 - Operaattorin linjaus 29.12.2026, tehty (FX-GIT-02 muutettu tarkoituksella): `/branch` uudestaan lisää korjaukset haaraan uutena commitina eikä rakenna haaraa uudestaan; edennyt päähaara tulee yhdistämiscommitina; squash vasta tallennuksessa. Testin odotus "yhä yksi commit" vaihdettiin tämän linjauksen mukaiseksi.
 - Rajat: kommentit koskevat vain agentin (työkopion) ehdotuksia, eivät mallin yksittäisiä muutosehdotuksia. Selaimen kommentit ovat muistissa lähetykseen asti ja katoavat sivun latauksessa. Uusia painikkeita ja `/review`-komentoa ei ole kokeiltu käsin eikä selainkokeessa; oikealla Isolagentilla kierrosta ei ole ajettu. Kierroksen ero näytetään tiedostotasolla, ei rivitasolla.
 
+## Valmistunut 29.12.2026 · koko ruudun pääte ja rajojen näyttö (Fable, macOS arm64) · FX-TUI-01, FX-HOME-01, ROADMAP C7
+
+- `fxtive chat --full`: `factory/tui.mjs` (puhdas: näppäimet, tila, piirto) ja `factory/screen.mjs` (raakatila, vaihtoehtoinen ruutupuskuri). `terminal.mjs`:n komentosilmukka käyttää nyt `io.ask`/`out`-paria, jonka antaa joko readline tai koko ruutu, joten kaikki komennot toimivat molemmissa. Oma ANSI-toteutus, ei riippuvuuksia. Kokeiltu pseudopäätteessä (aloitusnäkymä, tiedostolista, tiedoston avaus, /help, Ctrl-C), ei oikealla mallikutsulla eikä SSH:n yli.
+- Rajat: merkin leveys lasketaan yhdeksi sarakkeeksi (emoji ja CJK voivat siirtää reunaa); viestikentässä ei ole kohdistimen siirtoa eikä historiaa; listasta ei vielä voi liittää tiedostoa viestiin (käytä `/add`); vahvistukset kirjoitetaan yhä sanana `kyllä`; diffejä ei väritetä.
+- Rajojen näyttö: aloitusnäkymä näyttää aina jokaisen palvelun uusimman oman ilmoituksen (5 h, viikko, kellonaika) tai sen puuttumisen. `usageMeter` siirtyi `ledger.mjs`:ään ja pääte käyttää samaa `~/.fxtive/usage.json`-tiedostoa kuin selain. Seuraus: päätteessäkin täysi Claude-tilaus estää `/delegate`-aloituksen, eikä päätteessä ole vielä ohitusvalintaa. Codexin rajoja ei kysytä päätteessä erikseen (selain kysyy esikatselussa).
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

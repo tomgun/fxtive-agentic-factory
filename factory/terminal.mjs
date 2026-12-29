@@ -6,11 +6,12 @@ import { createInterface } from 'node:readline'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { trustStore } from './ledger.mjs'
+import { trustStore, usageMeter } from './ledger.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
 import { readSettings, chatArgs } from './settings.mjs'
 import { commit, review, drop } from './vcs.mjs'
+import { screen } from './screen.mjs'
 process.umask(0o077)
 process.on('exit', () => {
   const d = process.env.FX_RUNTIME
@@ -23,7 +24,9 @@ process.on('exit', () => {
 })
 // Keep control sequences out of the terminal even when displaying model output.
 const safe = (x) => String(x).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '�')
-const say = (...xs) => console.log(xs.map(safe).join(' '))
+// Where a line goes: the plain terminal, or the full-screen view when that is in use.
+let out = (line) => console.log(line)
+const say = (...xs) => out(xs.map(safe).join(' '))
 const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jokaista lähetystä.
 /list · /open TUNNUS · /new · /log · /pin N · /note TEKSTI
 /model [fable|codex|manual] · /quota [0–12] · /budget [small|normal|large]
@@ -45,7 +48,10 @@ async function main() {
   const file = path.join(homedir(), '.fxtive', 'config.json')
   const onPath = (name) => (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, name)))
   const settings = fs.existsSync(file) ? readSettings(fs.readFileSync(file, 'utf8'), { home: homedir(), has: onPath }) : undefined
-  const started = chatArgs(process.argv.slice(2), settings, (d) => fs.existsSync(d))
+  // The full-screen view is a way to show the same session, not a permission, so it is not part of the choice below.
+  const full = process.argv.includes('--full')
+  ensure(!full || (process.stdin.isTTY && process.stdout.isTTY), 'Koko ruudun näkymä (--full) vaatii päätteen.')
+  const started = chatArgs(process.argv.slice(2).filter((x) => x !== '--full'), settings, (d) => fs.existsSync(d))
   const args = started.args,
     dirs = args.filter((x) => !x.startsWith('--'))
   ensure(
@@ -75,13 +81,32 @@ async function main() {
     allowPython: args.includes('--python-tests'),
     invoke: (model, prompt, signal) => invoke(model, prompt, signal, choice),
     waitForReply: true,
+    // The same record as the browser's, so both show what each service last told of its limits.
+    meter: usageMeter(path.join(dir, 'usage.json')),
+    limits: settings?.limits,
     work: args.includes('--vm') ? work : undefined,
     trust: trustStore(path.join(dir, 'trust')),
     vcs: { commit, review, drop },
     operator: userInfo().username,
   })
-  const rl = createInterface({ input: process.stdin, output: process.stdout, crlfDelay: Infinity })
-  const iter = rl[Symbol.asyncIterator]()
+  // One command loop for both views: each gives a way to say a line and to ask for one.
+  let io
+  if (full) {
+    io = screen()
+    out = io.say
+  } else {
+    const rl = createInterface({ input: process.stdin, output: process.stdout, crlfDelay: Infinity })
+    const iter = rl[Symbol.asyncIterator]()
+    rl.on('SIGINT', () => stop())
+    io = {
+      ask: async (label) => {
+        process.stdout.write(safe(label))
+        const next = await iter.next()
+        return next.done ? null : next.value
+      },
+      close: () => rl.close(),
+    }
+  }
   let notes = { chat: undefined, rows: [] }
   let chat,
     model = (models.includes(started.model) && started.model) || models[1] || 'manual',
@@ -92,13 +117,12 @@ async function main() {
     lastPrompt = '',
     forced
   const ask = async (label) => {
-    process.stdout.write(safe(label))
-    const next = await iter.next()
-    if (next.done) {
+    const next = await io.ask(safe(label))
+    if (next === null) {
       ended = true
       return ''
     }
-    return next.value
+    return next
   }
   const api = (op, extra = {}) =>
     engine.execute({ v: 1, op, project: p.id, id: chat?.id, rev: chat?.rev, ...extra })
@@ -216,10 +240,20 @@ async function main() {
   }
   const stop = () => {
     ended = true
-    rl.close()
+    io.close()
+    out = (line) => console.log(line)
     void engine.close()
   }
-  rl.on('SIGINT', stop)
+  // The side panes of the full-screen view read the same engine: conversations, files and the latest limits.
+  io.attach?.({
+    quit: stop,
+    read: async (name) => (await api('read', { name })).text,
+    refresh: async () => {
+      const x = await api('list')
+      const limits = await api('home').then((h) => h.limits, () => [])
+      return { chats: x.chats.filter((t) => !t.archived), files: x.files, open: chat?.id, bar: p.name + ' · ' + model + (limits.length ? ' · ' + limits.join(' | ') : '') }
+    },
+  })
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   try {
@@ -777,7 +811,8 @@ async function main() {
       }
     }
   } finally {
-    rl.close()
+    io.close()
+    out = (line) => console.log(line)
     await engine.close()
     db.close()
   }

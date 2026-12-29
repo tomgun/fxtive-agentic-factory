@@ -13,6 +13,7 @@ Ylläpitäjä kehittää tätä repoa suoraan Claude Codessa tai Codexissa. ./de
 | Go-komennot ja upotetun työtilan käynnistys | main.go, factory.go | go test -run TestPackageEdges . |
 | Keskustelu selaimessa | factory/web/app.js, factory/server.mjs | node capture/factory.mjs .fxtive-dev/fxtive |
 | Keskustelu päätteessä | factory/terminal.mjs | node --test factory/tests/terminal.mjs |
+| Koko ruudun pääte (`chat --full`): puhdas tila ja piirto, ruudun ohjaus | factory/tui.mjs, factory/screen.mjs | node --test factory/tests/tui.mjs |
 | JSON-rivisovitin | factory/stdio.mjs, examples/command_client.py | node --test factory/tests/adapters.mjs |
 | Yhteiset komennot, kiintiö ja hyväksyntä | factory/commands.mjs | node --test factory/tests/commands.mjs |
 | Aloitusnäkymä: tavoite, yksi seuraava askel, odottavat asiat (puhdas) | factory/home.mjs | node --test factory/tests/home.mjs |

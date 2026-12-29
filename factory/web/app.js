@@ -505,6 +505,8 @@ async function homeView() {
   }
   const notes = x.facts.filter((f) => /^(Este|Tilaus|Vaatimuksia ei ole vielä vahvistettu)/.test(f))
   if (notes.length) parts.push(el('small', notes.join(' '), 'notes'))
+  // The latest the services have told of their limits. It is only as new as the last call to each.
+  if (x.limits?.length) parts.push(el('small', 'Tilausten rajat, uusin tieto: ' + x.limits.join(' | '), 'notes'))
   $('home').replaceChildren(...parts)
   icons()
 }

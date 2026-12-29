@@ -70,7 +70,10 @@ const allowed = {
     './settings.mjs',
     './vcs.mjs',
   ],
+  'tui.mjs': [],
+  'screen.mjs': ['./tui.mjs'],
   'terminal.mjs': [
+    './screen.mjs',
     'node:fs',
     'node:path',
     'node:url',

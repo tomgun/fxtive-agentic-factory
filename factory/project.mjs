@@ -10,7 +10,7 @@ const ignored =
   /^(?:\.|node_modules$|vendor$|target$|dist$|build$|coverage$|out$|cache$|venv$|Pods$|DerivedData$|__pycache__$)/i
 const privateName =
   /(credential|secret|passwd|password|token|keychain|id_rsa|private[._-]?key|^auth\.|^config\.local|^package-lock|^pnpm-lock|^yarn\.lock|\.min\.)/i
-const allowed =
+export const textName =
   /\.(?:md|txt|css|scss|html|vue|svelte|jsx?|tsx?|mjs|cjs|json|go|rs|cpp|hpp|c|h|cs|py|rb|sh|swift|java|kt|sql|ya?ml|toml|xml|dart|php|lua|gd|glsl|wgsl|graphql|proto|mod)$/i
 // Files a project carries that Fxtive never reads as text: pictures, models, sound, fonts, video.
 export const assetName = /\.(?:png|jpe?g|webp|gif|avif|ico|svg|glb|ogg|mp3|wav|m4a|flac|woff2?|ttf|otf|mp4|webm)$/i
@@ -52,7 +52,7 @@ export function list(p) {
       if (!safe(d.name) || d.isSymbolicLink()) continue
       const k = base + d.name
       if (d.isDirectory()) walk(path.join(dir, d.name), k + '/', depth + 1)
-      else if (d.isFile() && allowed.test(k)) files.push(k)
+      else if (d.isFile() && textName.test(k)) files.push(k)
       else if (d.isFile() && assetName.test(k)) assets.push(k)
       else if (d.isFile()) other++
     }
@@ -63,7 +63,7 @@ export function list(p) {
 }
 export function read(p, name) {
   ensure(
-    typeof name === 'string' && allowed.test(name) && name.split('/').every(safe),
+    typeof name === 'string' && textName.test(name) && name.split('/').every(safe),
     'Tiedostoa ei voi lukea',
   )
   const file = path.join(p.root, name)
@@ -84,8 +84,9 @@ export function read(p, name) {
   return { name, text, digest: hash(text), mode: s.mode & 0o777 }
 }
 // The bytes of an asset file, from the project or from a work copy. Never a link, never empty.
-export function readAsset(p, name) {
-  ensure(typeof name === 'string' && assetName.test(name) && name.split('/').every(safe), 'Resurssi ei kelpaa: ' + name)
+// kind: which names are taken. The preview reads a text file this way too, whatever its size.
+export function readAsset(p, name, kind = assetName) {
+  ensure(typeof name === 'string' && kind.test(name) && name.split('/').every(safe), 'Resurssi ei kelpaa: ' + name)
   const file = path.join(p.root, name)
   const s = fs.lstatSync(file, { throwIfNoEntry: false })
   ensure(
@@ -98,7 +99,7 @@ export function readAsset(p, name) {
   return { name, bytes, digest: hash(bytes), size: bytes.length }
 }
 // Path of a new project file. Nothing may exist there and no link may lead to it.
-export function absent(p, name, kind = allowed) {
+export function absent(p, name, kind = textName) {
   ensure(
     typeof name === 'string' && kind.test(name) && name.split('/').every(safe),
     'Tiedostoa ei voi luoda',

@@ -13,6 +13,7 @@ import { emptyPlan, valid } from './plan.mjs'
 import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
 import { readSettings, addProject } from './settings.mjs'
 import { createIn } from './scaffold.mjs'
+import { answer, hostOk } from './preview.mjs'
 import { commit, review, drop } from './vcs.mjs'
 process.umask(0o077)
 // One command: without a project on the command line the settings file says what to open and how.
@@ -124,6 +125,7 @@ const create = (name) => {
 }
 const engine = createEngine({
   projects,
+  preview: settings?.preview,
   create: newRoot ? create : undefined,
   root: newRoot && (newRoot.startsWith(homedir() + '/') ? '~' + newRoot.slice(homedir().length) : newRoot),
   db,
@@ -214,6 +216,26 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ error: e.message }))
   }
 })
+// The preview listens on loopback too, on its own port: the pages are the project's own code and
+// get no address in common with this view. It reads the running project list, so a new project is there at once.
+const shown = settings?.preview
+if (shown)
+  http
+    .createServer((req, res) => {
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Referrer-Policy', 'no-referrer')
+      if (!hostOk(req.headers.host, shown.port, shown.origin)) {
+        res.writeHead(403)
+        return res.end()
+      }
+      const out = answer(projects, req.method, req.url)
+      if (out.type) res.setHeader('Content-Type', out.type)
+      if (out.location) res.setHeader('Location', out.location)
+      res.writeHead(out.status)
+      res.end(out.body)
+    })
+    .listen(shown.port, '127.0.0.1')
 server.listen(fixed, '127.0.0.1', () => {
   origin = 'http://127.0.0.1:' + server.address().port
   allowed.push(origin, ...(remote ? [remote] : []))
@@ -222,7 +244,8 @@ server.listen(fixed, '127.0.0.1', () => {
     'Fxtive Agentic Factory · 0.12.0\n' +
       url +
       '\nPidä osoite omana tietonasi. Lopeta Ctrl-C.' +
-      (remote ? '\nEtäosoite: ' + remote + '/#' + key : ''),
+      (remote ? '\nEtäosoite: ' + remote + '/#' + key : '') +
+      (shown ? '\nEsikatselu: http://127.0.0.1:' + shown.port + '/' + (shown.origin ? ' · etänä ' + shown.origin + '/' : '') : ''),
   )
   // A sleeping machine answers nobody. The helper ends with this process.
   if (bare && settings.awake && process.platform === 'darwin')

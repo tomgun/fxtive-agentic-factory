@@ -127,6 +127,14 @@ aside {
 #new {
   padding: 11px;
 }
+#tryout {
+  display: block;
+  font-size: 13px;
+  padding: 4px 2px;
+}
+#tryout[hidden] {
+  display: none;
+}
 .search {
   display: flex;
   align-items: center;

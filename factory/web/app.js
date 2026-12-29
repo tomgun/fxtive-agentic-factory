@@ -886,6 +886,8 @@ async function projectChange() {
   selected.clear()
   $('text').value = ''
   $('projects').title = p.root
+  // The project's own pages open from another address than this view, also from another device.
+  if (conf.preview) $('tryout').href = (location.protocol === 'https:' && conf.preview.origin ? conf.preview.origin : 'http://127.0.0.1:' + conf.preview.port) + '/' + encodeURIComponent(p.name) + '/'
   arch = false
   $('filter').value = ''
   $('find').value = ''
@@ -2170,6 +2172,7 @@ async function init() {
   $('work').hidden = !conf.operations.includes('candidate')
   $('plan').hidden = !conf.operations.includes('plan')
   $('newproject').hidden = !conf.operations.includes('create')
+  $('tryout').hidden = !conf.preview
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.
   for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))

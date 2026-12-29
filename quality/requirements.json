@@ -1259,6 +1259,50 @@
       ]
     },
     {
+      "id": "FX-PREVIEW-01",
+      "must": "Asetusten preview-kenttä avaa toisen paikallisen portin, josta projektin tiedostot voi avata selaimessa kokeiltaviksi sellaisina kuin ne ovat levyllä. Esikatselu vain lukee: se tarjoaa nimellä ne tiedostot, jotka Fxtive lukee tai kuljettaa resursseina, ei piilotettuja tai yksityisiksi nimettyjä tiedostoja, ei linkkejä eikä mitään projektin ulkopuolelta, ja muu kuin haku hylätään. Se vastaa vain paikalliseen osoitteeseen ja yhteen nimettyyn etäosoitteeseen, ja sen portti on eri kuin ohjausnäkymän, jotta projektin oma koodi ei jaa osoitetta hyväksyntöjä tekevän näkymän kanssa.",
+      "files": [
+        "factory/preview.mjs",
+        "factory/settings.mjs",
+        "factory/server.mjs",
+        "factory/project.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+      ],
+      "mutations": [
+        {
+          "id": "M-PREVHOST",
+          "file": "factory/preview.mjs",
+          "before": "(typeof origin === 'string' && 'https://' + host === origin)",
+          "after": "typeof origin === 'string'",
+          "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+        },
+        {
+          "id": "M-PREVMETHOD",
+          "file": "factory/preview.mjs",
+          "before": "if (method !== 'GET' && method !== 'HEAD') return",
+          "after": "if (false) return",
+          "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+        },
+        {
+          "id": "M-PREVPROJECT",
+          "file": "factory/preview.mjs",
+          "before": "const p = projects.find((x) => x.name === parts[0])",
+          "after": "const p = projects[0]",
+          "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+        },
+        {
+          "id": "M-PREVPORT",
+          "file": "factory/settings.mjs",
+          "before": " || port === o.port) fail('preview.port",
+          "after": ") fail('preview.port",
+          "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

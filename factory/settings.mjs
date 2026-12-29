@@ -21,13 +21,22 @@ export function readSettings(text, { home, has }) {
   } catch {
     fail('JSON ei kelpaa')
   }
-  only(o, ['projects', 'root', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
+  only(o, ['projects', 'root', 'preview', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
   const dirs = o.projects ?? []
   if (!Array.isArray(dirs) || !dirs.length || dirs.length > 12 || !dirs.every((d) => typeof d === 'string' && d && !d.startsWith('--')))
     fail('projects: anna 1–12 projektikansiota')
   // The one folder in which an interface may create a new project. Without it none is created.
   if (o.root !== undefined && !(typeof o.root === 'string' && o.root && !o.root.startsWith('--'))) fail('root: anna yksi kansio, johon uudet projektit luodaan')
   const expand = (d) => (d === '~' || d.startsWith('~/') ? home + d.slice(1) : d)
+  // A second local port that serves the project files for trying them out in a browser, and
+  // optionally the one remote address a private-network proxy gives it.
+  if (o.preview !== undefined) {
+    if (!o.preview || typeof o.preview !== 'object' || Array.isArray(o.preview)) fail('preview: anna { "port": PORTTI }')
+    for (const k of Object.keys(o.preview)) if (!['port', 'origin'].includes(k)) fail('preview: tuntematon kenttä ' + k)
+    const { port, origin } = o.preview
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === o.port) fail('preview.port: 1024–65535, eri kuin port')
+    if (origin !== undefined && !(typeof origin === 'string' && /^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(origin))) fail('preview.origin: https://NIMI[:PORTTI] ilman polkua')
+  }
   const flags = []
   if (o.port !== undefined) {
     if (!Number.isInteger(o.port) || o.port < 1024 || o.port > 65535) fail('port: 1024–65535')
@@ -64,6 +73,7 @@ export function readSettings(text, { home, has }) {
     flags,
     dirs: dirs.map(expand),
     ...(o.root === undefined ? {} : { root: expand(o.root) }),
+    ...(o.preview === undefined ? {} : { preview: { ...o.preview } }),
     roles,
     limits,
     onLimit,

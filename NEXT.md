@@ -285,14 +285,21 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 - **Havainto selainkokeesta, korjaamatta:** yksi ajo kaatui kerran vanhassa vaiheessa "Ehdotus tai projekti muuttui" (capture/factory.mjs, hyväksyntä projektin muututtua dialogin aikana); neljä seuraavaa ajoa meni läpi. Mahdollinen ajoitusriippuvuus kokeessa, syytä ei selvitetty.
 - **Operaattorin suunta 29.12.2026 seuraavaksi (a–e):** keskustelut helposti palattavina kysymys–vastaus-pareina; suunnitelmat näkyvissä ja "tee seuraava", myöhemmin itsenäinen eteneminen; Claude ja Codex yhteistyössä eristettyinä; edistymisen seuranta, kuvat Playwright-testeistä ja oma kokeilu; sujuva Git (katselmointi haarana tai PR:nä, tai sovittu nopea tila suoraan päähaaraan). Ylläpitäjän järjestys: (1) selain ja Playwright virtuaalikoneen kuvaan, agentin kuvakaappaukset näkyviin muutosjoukossa, staattinen esikatseluosoite (C11); (2) keskustelun kysymysluettelo ja lukemattomat; (3) usean tehtävän ajo peräkkäin luvalla ja katolla; (4) Codex-työtila virtuaalikoneessa; (5) projektikohtainen Git-työtapa.
 
+## Valmistunut 29.12.2026 · esikatselu omasta portistaan (Fable, macOS arm64) · FX-PREVIEW-01, ROADMAP C11 kohdetyyppi 1
+
+- **Tehty:** asetusten `preview: { port, origin? }` käynnistää `fxtive serve`n yhteydessä toisen kuuntelijan osoitteessa 127.0.0.1. Se tarjoaa käynnissä olevan projektilistan projektit polusta `/NIMI/` (kansio avaa `index.html`:n), tekstitiedostot koosta riippumatta ja resurssit tavuina. Selaimessa projektivalikon alla linkki Kokeile selaimessa, joka käyttää etäosoitetta, kun ohjausnäkymä on avattu etänä. Käynnistys tulostaa esikatselun osoitteen.
+- **Rajat:** vain staattiset tiedostot levyltä, eli tallennettu tila; avointa ehdotusta ei voi esikatsella ennen hyväksyntää. Palvelinta tarvitsevaa sovellusta ei käynnistetä (kohdetyyppi 2: käynnistyskomento virtuaalikoneessa ja portin julkaisu). Esikatselussa ei ole avainta: sen näkee jokainen, joka pääsee osoitteeseen, eli oma kone ja oma Tailscale-verkko. Jokainen pyyntö käy projektin tiedostolistan läpi, mikä on hidasta suuressa projektissa. Asetus luetaan vain asetustiedostosta, komentorivivalintaa ei ole. `fxtive configure` ei kysy kenttää.
+- **Selainkokeen ajoitusvika korjattu:** vaihe "Ehdotus tai projekti muuttui" muutti projektia ennen kuin dialogin uudelleenpiirto oli valmis; koe odottaa nyt verkon hiljenemistä. Neljä peräkkäistä ajoa läpi.
+- **Operaattorin linjaukset 29.12.2026:** etäkäyttö vähintään selaimella käytettävään localhost-kehityspalvelimeen; GitHub-push on projektikohtainen asetus (ei toteutettu, C6). Tunnus `claude setup-token` luodaan isännällä Team-tilin asetuskansiolla; profiilin muutos odottaa operaattorin ilmoitusta.
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
-1. Tunnuksen luonti `claude setup-token` Team-tilillä, jotta virtuaalikoneissa ei ole kirjautumista lainkaan (D23). Vain operaattori voi tehdä tämän.
+1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.
 2. Verkkotutkimuksen hakuaskel: pysyy isännällä nimettynä poikkeuksena, kunnes hakukone on tehty (D23). Ylläpitäjän oletus, ellei toisin sanota.
-3. Resurssitiedostojen rajat (24 Mt ja 64 Mt): siirretäänkö asetukseksi (D22).
+3. PÄÄTETTY 29.12.2026: resurssitiedostojen rajat siirretään asetukseksi, koska ne voivat helposti olla suurempia. Toteuttamatta.
 4. Design-istunto virtuaalikoneessa vaatii yhden interaktiivisen kokeen (D22, D23).
-5. Testiympäristöön asennus (C11): aloitetaanko staattisesta esikatselusta, ja esikatsellaanko myös avoin ehdotus ennen hyväksyntää.
-6. Playwright-testien ajopaikka: isännällä omalla luvallaan vai virtuaalikoneessa, jolloin isäntä luottaa koneen raporttiin (B2).
+5. PÄÄTETTY 29.12.2026: käyttöliittymän muutoksista kuvat katselmointiin (haara tai PR), ja operaattori kokeilee ehdotettua muutosta itse ennen hyväksyntää: selainsovellus localhostissa tai asennettuna VPS:lle tai pilveen, muu ohjelma (mobiilisimulaattori, VST-isäntä) projektikohtaisella käynnistyskomennolla omalla koneella. Staattinen esikatselu tallennetusta tilasta on tehty (FX-PREVIEW-01), muu toteuttamatta.
+6. PÄÄTETTY 29.12.2026: Playwright ajetaan virtuaalikoneessa ja kuvat tuodaan työkopiosta tiedostoina. Toteuttamatta.
 7. Git-työtapa projektikohtaisesti: nopea (suoraan päähaaraan) vai katselmoitu (haara tai PR), ja kumpi on oletus.
 8. Itsenäisen etenemisen katto: montako tehtävää ja kutsua agentti saa tehdä peräkkäin ilman vahvistusta.
 9. Vaatimustenhallinnan D13–D17 hyväksyntä ja siirtopaketin allekirjoitus (D16), auki 28.12. alkaen.

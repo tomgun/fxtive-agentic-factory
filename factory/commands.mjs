@@ -145,6 +145,8 @@ export function createEngine({
   // root for new projects; root is only the text shown to the person.
   create,
   root,
+  // Where the project files can be tried in a browser: { port, origin? }. Only passed on to the interfaces.
+  preview,
 }) {
   const operations = [
     ...base,
@@ -348,7 +350,7 @@ export function createEngine({
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
     ensure(operations.includes(a.op), 'Tuntematon tai estetty komento.')
     if (a.op === 'init')
-      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}) }
+      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}), ...(preview ? { preview } : {}) }
     if (a.op === 'create') {
       // The running list grows, so the project is there without a restart. A refused creation leaves it as it was.
       ensure(projects.length < 12, 'Projekteja on enintään 12. Poista asetuksista jokin ennen uutta.')

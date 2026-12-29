@@ -19,6 +19,7 @@ Ylläpitäjä kehittää tätä repoa suoraan Claude Codessa tai Codexissa. ./de
 | Yhteiset komennot, kiintiö ja hyväksyntä | factory/commands.mjs | node --test factory/tests/commands.mjs |
 | Aloitusnäkymä: tavoite, yksi seuraava askel, odottavat asiat (puhdas) | factory/home.mjs | node --test factory/tests/home.mjs |
 | Asetustiedosto: lukija, kysymällä tehty tiedosto, päätteen käynnistys, tilausten käyttö (puhdas) ja `fxtive configure` | factory/settings.mjs, factory/configure.mjs | node --test factory/tests/settings.mjs |
+| Esikatselu: projektin tiedostot omasta portistaan, vain luku (puhdas vastausfunktio; kuuntelija `server.mjs`:ssä) | factory/preview.mjs | node --test factory/tests/preview.mjs |
 | Historian pysyvyys | factory/store.mjs | node --test factory/tests/check.mjs |
 | Syöte ja konteksti | factory/chat.mjs, context.mjs, workflow.mjs | node --test factory/tests/workflow.mjs |
 | Tiedostorajat, ehdotukset ja testikopio | factory/project.mjs, batch.mjs, verify.mjs | node --test factory/tests/workflow.mjs |

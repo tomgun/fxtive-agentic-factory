@@ -15,7 +15,8 @@ execFileSync(bin, ['ui-lab', other])
 mkdirSync(join(home, 'uudet'))
 writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = Testi\n\temail = testi@example.invalid\n[commit]\n\tgpgsign = false\n')
 mkdirSync(join(home, '.fxtive'), { mode: 0o700 })
-writeFileSync(join(home, '.fxtive', 'config.json'), JSON.stringify({ projects: [dir, other], root: join(home, 'uudet'), awake: false }))
+const previewPort = 20000 + (process.pid % 20000)
+writeFileSync(join(home, '.fxtive', 'config.json'), JSON.stringify({ projects: [dir, other], root: join(home, 'uudet'), preview: { port: previewPort }, awake: false }))
 const mock = join(home, 'claude')
 writeFileSync(
   mock,
@@ -102,6 +103,12 @@ try {
   assert.equal(execFileSync('git', ['-C', join(home, 'uudet', 'uusi-peli'), 'rev-list', '--count', 'HEAD'], { encoding: 'utf8' }), '1\n')
   assert.equal(await q('#modal').evaluate((m) => m.open), false)
   assert.ok(JSON.parse(readFileSync(join(home, '.fxtive', 'config.json'), 'utf8')).projects.some((d) => d.endsWith('uudet/uusi-peli')))
+  // The new project can be tried at once from the preview address, which is not this view's address.
+  assert.equal(await q('#tryout').getAttribute('href'), 'http://127.0.0.1:' + previewPort + '/uusi-peli/')
+  const front = await fetch('http://127.0.0.1:' + previewPort + '/')
+  assert.deepEqual([front.status, /href="\/uusi-peli\/"/.test(await front.text())], [200, true])
+  assert.equal(await (await fetch('http://127.0.0.1:' + previewPort + '/uusi-peli/README.md')).text(), readFileSync(join(home, 'uudet', 'uusi-peli', 'README.md'), 'utf8'))
+  assert.equal((await fetch('http://127.0.0.1:' + previewPort + '/api', { method: 'POST' })).status, 405)
   // Back to the first project: everything below works in it as before.
   await q('#projects').selectOption({ label: 'Pulse' })
   await q('#tree .file').first().waitFor()
@@ -302,6 +309,8 @@ try {
   await q('#body input[data-edit="a"]').blur()
   await page.waitForFunction(() => document.querySelector('#body input[data-edit="a"]')?.value.includes('käyttäjä valitsee') && document.activeElement?.dataset.edit !== 'a')
   // The project changes after the proposal was drawn: the confirmation is refused and nothing is written.
+  // The edit above draws the proposal again. The project may change only after that drawing is done.
+  await page.waitForLoadState('networkidle')
   const before = readFileSync(regFile, 'utf8')
   appendFileSync(join(other, 'style.css'), '\n/* muutos dialogin aikana */\n')
   await button('Hyväksy valitut (2)')
@@ -528,7 +537,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

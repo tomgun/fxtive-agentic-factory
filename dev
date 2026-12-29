@@ -20,6 +20,7 @@ help_text = """Fxtive · työkalun kehittäminen
 ./dev init              Luo puhtaasta lähdepaketista oma paikallinen Git-repo
 ./dev setup             Asenna lukitut testiriippuvuudet ja Playwrightin Chromium
 ./dev quick             Nopeat paikalliset tarkistukset, ei mallikutsuja
+                        Ajaa myös selainkokeen, jos selaimen tiedostot ovat muuttuneet (tai --browser)
 ./dev build             Käännä .fxtive-dev/fxtive
 ./dev demo              Käynnistä Pulse selaimessa (käsin-tila)
 ./dev check             Julkaisutarkistus ja mutaatiot ilman selainta
@@ -280,6 +281,19 @@ def main(action, args):
             print('Tyyppitarkistus ohitettu: testiriippuvuudet puuttuvat · ./dev setup')
         run('go', 'test', '-run', 'TestPackageEdges|TestCheckerBoundary|TestCumulativeBound', './...')
         run(sys.executable, '-m', 'unittest', 'discover', '-s', 'quality')
+        # The browser is used the way a person uses it when what it shows has changed and is not
+        # committed yet, or when asked with --browser. No model is called: a script answers in its place.
+        changed = local_git() and output('git', 'status', '--porcelain', '--', 'factory/web', 'capture/factory.mjs').strip()
+        if '--browser' in args or changed:
+            if not (root / 'capture/node_modules/playwright').is_dir():
+                if '--browser' in args:
+                    raise SystemExit('Selainkoe tarvitsee testiriippuvuudet · ./dev setup')
+                print('Selainkoe OHITETTU, vaikka selaimen tiedostot muuttuivat: testiriippuvuudet puuttuvat · ./dev setup')
+            else:
+                print('Selaimen tiedostot muuttuivat: käännetään ja ajetaan selainkoe (noin minuutti)' if changed else 'Käännetään ja ajetaan selainkoe', flush=True)
+                build.mkdir(exist_ok=True)
+                run('go', 'build', '-trimpath', '-o', build / 'fxtive', '.')
+                run('node', 'capture/factory.mjs', build / 'fxtive')
     elif action in ('build', 'demo'):
         build.mkdir(exist_ok=True)
         exe = build / 'fxtive'

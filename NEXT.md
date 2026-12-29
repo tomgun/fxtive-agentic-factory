@@ -1,6 +1,6 @@
 # Fxtive Agentic Factory · jatko 0.12.0
 
-**Aktiivinen suunta on agenttitekijä eristyksessä (ROADMAP E4, DECISIONS D12). Koko ketju on toteutettu ja testattu väärennetyllä Isolagentilla; ensimmäinen oikea agenttiajo odottaa Isolagentin asennusta. 27.–28.12.2026 valmistui vaatimustenhallinta jatkokehityksineen (ROADMAP B1, DECISIONS D13–D17, [VAATIMUSTENHALLINTA.md](VAATIMUSTENHALLINTA.md)), joka odottaa operaattorin kokeilua ja hyväksyntää.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) sen viitteet. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
+**Aktiivinen suunta on agenttitekijä eristyksessä (ROADMAP E4, DECISIONS D12). Isolagent 1.15.0 on asennettu ja käytössä: koko ketju on ajettu oikealla Isolagentilla ja oikeilla malleilla 28.12.2026 kahdessa kokeiluprojektissa (8 agenttiajoa virtuaalikoneessa, katso alla). Automaattiset testit käyttävät yhä väärennettyä Isolagentia. 27.–28.12.2026 valmistui vaatimustenhallinta jatkokehityksineen (ROADMAP B1, DECISIONS D13–D17, [VAATIMUSTENHALLINTA.md](VAATIMUSTENHALLINTA.md)), joka odottaa operaattorin kokeilua ja hyväksyntää.** Lue [työjonosta](ROADMAP.md) vain kyseinen kohta ja [päätösperusteluista](DECISIONS.md) sen viitteet. Muissa tehtävissä seuraa niiden omia viitteitä. Työjono erottaa jo toimivat osat, suunnitellun työn ja avoimet valinnat. [Tekninen kartta](ARCHITECTURE.md) auttaa löytämään muutettavat moduulit.
 
 > **Tili ensin.** Ylläpitoistunto ajetaan Kipinä Softwaren Team-tilauksella: `CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable`. Agentti: tarkista istunnon alussa `echo "$CLAUDE_CONFIG_DIR"`. Jos arvo ei pääty `.claude-kipinateam`, kerro se operaattorille heti ja odota ennen muuta työtä.
 
@@ -55,7 +55,7 @@ Riskit ja rajat (jatkokehitys):
 - Python-testin prosessia ei rajata, sen riippuvuuksia ei analysoida, Python-versio ei kuulu ajoympäristön tunnisteeseen eikä työkopio voi tuoda uusia Python-testejä.
 - Tyyppitarkistus ei ole tiukka: se kattaa nimetyt rakenteet.
 - Samalla käyttäjätunnuksella toimiva ohjelma voi yhä kirjoittaa kansioon `~/.fxtive/trust`, ja testiprosessi voi väärentää raporttinsa. Riippumaton varmennus (B5) puuttuu.
-- `/delegate` vaatii yhä Isolagentin. Kokeilu ajaa tekijän väärennettynä. Ilman Isolagentia tekijän työ tuodaan komennoilla `/workcopy` ja `/candidate`.
+- `/delegate` vaatii yhä Isolagentin (asennettu operaattorin koneelle 28.12.2026). Toistettava kokeilu `journey.mjs` ajaa tekijän väärennettynä. Ilman Isolagentia tekijän työ tuodaan komennoilla `/workcopy` ja `/candidate`.
 - Selaimessa ei ole lomakkeita linkitykselle, kattavuuden vahvistukselle, tunnetulle puutteelle eikä tilan siirrolle.
 - Ennen 28.12. tallennettu testinäyttö on vanhassa muodossa ja näkyy ajamattomana: aja `/verify` kerran.
 
@@ -139,7 +139,7 @@ Operaattorin lupa: jatka suunniteltuja töitä itsenäisesti ja käytä Codexia 
 - **Yksi jatko rajan nollauduttua (FX-WORK-02):** operaattorin pyytämä, tarkoituksellinen poikkeus sääntöön "ei automaattisia uusintoja". Vain aloituksessa annetulla luvalla (`resume: true`), vain jos palvelun viimeisin oma ilmoitus näyttää 5 h ikkunan vähintään 80-prosenttisesti käytetyksi ja antaa tulevan nollausajan ja viikko on alle 90 %. Odotus kirjataan keskusteluun kellonaikoineen, ehdot tarkistetaan uudelleen, jatko on uusi kiintiöön laskettava kutsu samassa työkopiossa, enintään kerran.
 - **Selain:** hyväksyttyjen kriteerien muistiinpanossa ja aloitusnäkymässä on Toteuta agentilla. Dialogi näyttää tehtävän, katot ja kulutusvaroituksen; jatkolupa on valitsematon valintaruutu.
 - **Codexin katselmoinnista korjattu:** lupa luetaan kerran aloituksessa, mittarin virhe ei voi hukata tulosta, palautettu rajavirhe kirjataan rajaksi, pelkkä virheteksti ei riitä jatkon perusteeksi, täynnä pysyvä ikkuna peruu jatkon. Ei muutettu: aikarajaan päättyneen työn osittainen tulos tuodaan yhä ehdotukseksi (vanha, tarkoituksellinen käytös).
-- **Rajoitteet:** agenttityö virtuaalikoneessa ei itse tuota palvelun rajailmoitusta, joten jatko toimii vain, jos samalla tilauksella on tehty tavallinen Claude-kutsu, jonka ilmoitus on tallessa. Selaimen Toteuta-polulla ei ole selainkoetta (vaatii virtuaalikoneen); moottorin puoli on yksikkötesteissä. Palvelimen sammuessa virtuaalikoneen työ voi jäädä käyntiin omaan aikarajaansa asti. Ensimmäinen oikea agenttiajo on yhä tekemättä.
+- **Rajoitteet:** agenttityö virtuaalikoneessa ei itse tuota palvelun rajailmoitusta, joten jatko toimii vain, jos samalla tilauksella on tehty tavallinen Claude-kutsu, jonka ilmoitus on tallessa. Selaimen Toteuta-polulla ei ole selainkoetta (vaatii virtuaalikoneen); moottorin puoli on yksikkötesteissä. Palvelimen sammuessa virtuaalikoneen työ voi jäädä käyntiin omaan aikarajaansa asti. Ensimmäinen oikea agenttiajo tehtiin myöhemmin samana päivänä (katso "ensimmäinen oikea koko ketju").
 
 ## Valmistunut 28.12.2026 · viimeksi tallennettu muutos ja pääte asetustiedostosta (Fable, macOS arm64)
 
@@ -275,13 +275,13 @@ CLAUDE_CONFIG_DIR="$HOME/.claude-kipinateam" ./dev fable
 
 ## Seuraava tehtävä
 
-**Operaattorin linjaukset:** vain Claude Kipinä Softwaren Team-tilauksella tilaukseen kuuluvan käytön rajoissa, ei API-avainta. Agenttia ei ajeta isäntäkoneella, vain Isolagentissa, joka asennetaan myöhemmin. D12:n neljä linjausta (testimuutossääntö, aikaraja ja vuorokatto, rajattu verkko, testien ajo vieraassa) on hyväksytty 24.12.2026.
+**Operaattorin linjaukset:** vain Claude Kipinä Softwaren Team-tilauksella tilaukseen kuuluvan käytön rajoissa, ei API-avainta. Agenttia ei ajeta isäntäkoneella, vain Isolagentissa (asennettu ja käytössä 28.12.2026 alkaen). D12:n neljä linjausta (testimuutossääntö, aikaraja ja vuorokatto, rajattu verkko, testien ajo vieraassa) on hyväksytty 24.12.2026.
 
-1. Isolagent 1.15.0 on asennettu 28.12.2026, Fxtiven profiili on luotu (`~/.eng/v030/vm`) ja kuva `claude-eng-claude` rakennettu; kirjautuminen virtuaalikoneessa ja ensimmäinen oikea ajo ovat tekemättä. Seuraavaksi: `fxtive vm-init`, `fxtive vm-build claude`, `fxtive login claude`, sitten yksi pieni `/delegate`-tehtävä pelissä operaattorin luvalla. Tarkista oikeassa VM:ssä Claude Coden liput (`--max-turns`, `--tools`, `--dangerously-skip-permissions`), vuororajan täyttymisen paluukoodi, verkon rajaus ja se, ettei vieras näe muuta kuin kopion. Korjaa rajat ja kehote tuloksen perusteella.
+1. Isolagent 1.15.0 on asennettu ja käytössä (profiili `~/.eng/v030/vm`, kuva `claude-eng-claude`, kirjautuminen tehty): 28.12.2026 ajettiin oikeat agenttiajot virtuaalikoneessa kahdessa kokeiluprojektissa. Erikseen todentamatta oikeassa VM:ssä: vuororajan täyttymisen paluukoodi, verkon rajaus ja se, ettei vieras näe muuta kuin kopion. Operaattorin oma `toteuta`-ajo päätteestä tai selaimesta on kirjaamatta. Codex-työtila puuttuu.
 2. Ilman Isolagentia tehtävissä: **operaattorin kokeilu vaatimustenhallinnalle pelissä** (`~/code/retkipeli`) VAATIMUSTENHALLINTA.md:n kokeiluohjeen mukaan. Kirjaa kitka. **Operaattorin päätettävät:** (a) hyväksytäänkö D13–D17 sellaisinaan, (b) siirtopaketin allekirjoitus: pysytäänkö tarkistussummassa vai otetaanko SSH-allekirjoitus tai Ed25519 (D16), (c) saako testitiedoston lukijaksi ottaa oikean JavaScript-jäsentimen, joka olisi ensimmäinen ajonaikainen npm-riippuvuus (D14, D15).
 3. Ulkopuolinen katselmointi tehdään julkaistusta commitista 409ec1b. Atlas-projektille uutta: `contract/README.md` (2.1, sisältötunniste, ehdotusmuoto).
 4. Kokeilussa mitattava: kuinka moni oikean projektin testitiedostoista saa suljetun riippuvuusjoukon (`/req adopt` listaa avoimet). Jos harva, valikoiva ajo ei hyödytä ja jäsentimen käyttö kannattaa arvioida uudelleen (D18). Seuraava pieni tekninen tehtävä sen jälkeen: koottu katselmointi selaimeen, automaattinen rikkomiskoe (raja-arvot ja vertailuoperaattorit linkitetyssä komponentissa) tai selaimen lomakkeet, sen mukaan kumpi kitka osoittautuu suuremmaksi.
-5. Myöhemmin: Codex CLI:n asennus ja kirjautuminen (operaattorin tehtävä), Codex-pyyntö ja mallinvaihto.
+5. Myöhemmin: mallinvaihto kesken työn ja Codex-pyyntö Fxtiven keskustelussa (Codex CLI 0.180.0 on asennettu ja kirjautunut, sitä on käytetty katselmointiin).
 
 ## Myöhempi järjestys
 

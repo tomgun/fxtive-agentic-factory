@@ -5,8 +5,10 @@ import { start, press, frame, keys, rows } from './tui.mjs'
 const atRest = (label) => /^\[[^\]]*\] > $/.test(label)
 // A question that only yes or no answers. It is answered with one key.
 const yesNo = (label) => /(?:^|\s)kyllä > $/.test(label) && !label.includes('=')
-export function screen({ input = process.stdin, output = process.stdout } = {}) {
-  let s = start(),
+export function screen({ input = process.stdin, output = process.stdout, env = process.env } = {}) {
+  // NO_COLOR is the common way to ask for no colours. The mouse can be left to the terminal's own text selection.
+  const mouse = env.FXTIVE_MOUSE !== '0'
+  let s = { ...start(), color: !env.NO_COLOR },
     waiting,
     hooks = {},
     closed = false,
@@ -36,13 +38,14 @@ export function screen({ input = process.stdin, output = process.stdout } = {}) 
       paint()
     } catch {}
   }
-  const deliver = (text) => {
+  const deliver = (text, shown = text) => {
     if (!waiting) return queue.push(text)
     const { resolve, label } = waiting
     waiting = undefined
     since = Date.now()
-    // What was typed stays in the conversation as the person's own line. An empty Enter leaves no trace.
-    if (text) s = { ...s, log: [...s.log, label + text].slice(-2000) }
+    // An answer and a command stay in the conversation as the person's own line. An empty Enter leaves no trace,
+    // and a message is drawn as a message by the command loop.
+    if (shown && !(atRest(label) && !text.startsWith('/'))) s = { ...s, log: [...s.log, label + shown].slice(-2000) }
     resolve(text)
   }
   const act = (effect) => {
@@ -51,7 +54,7 @@ export function screen({ input = process.stdin, output = process.stdout } = {}) 
       const pending = waiting
       waiting = undefined
       pending?.resolve(null)
-    } else if (effect.do === 'submit') deliver(effect.text)
+    } else if (effect.do === 'submit') deliver(effect.text, effect.shown)
     else if (effect.do === 'open' || effect.do === 'command' || effect.do === 'attach') {
       // A choice from the lists is taken only between commands, never as an answer to a question in wait.
       if (waiting && atRest(waiting.label)) {
@@ -85,7 +88,7 @@ export function screen({ input = process.stdin, output = process.stdout } = {}) 
   input.on('data', onData)
   output.on('resize', onResize)
   // The other screen buffer: what was in the terminal before comes back when this ends.
-  output.write('\x1b[?1049h\x1b[?25l\x1b[2J')
+  output.write('\x1b[?1049h\x1b[?25l\x1b[2J' + (mouse ? '\x1b[?1000h\x1b[?1006h' : ''))
   paint()
   return {
     attach(given) {
@@ -106,6 +109,14 @@ export function screen({ input = process.stdin, output = process.stdout } = {}) 
       s = { ...s, log: [], back: 0, view: null }
       paint()
     },
+    // A question with named answers. The answer comes back as the text the command loop expects.
+    choose(title, options) {
+      if (closed) return Promise.resolve(null)
+      s = { ...s, menu: { title, options, at: 0 }, busy: null, confirm: false, back: 0 }
+      const asked = new Promise((resolve) => (waiting = { resolve, label: title + ' → ' }))
+      paint()
+      return asked
+    },
     ask(label) {
       s = { ...s, prompt: label, busy: null, confirm: yesNo(label) }
       if (closed) return Promise.resolve(null)
@@ -123,7 +134,7 @@ export function screen({ input = process.stdin, output = process.stdout } = {}) 
       output.off('resize', onResize)
       input.setRawMode?.(false)
       input.pause()
-      output.write('\x1b[?25h\x1b[?1049l')
+      output.write((mouse ? '\x1b[?1006l\x1b[?1000l' : '') + '\x1b[?25h\x1b[?1049l')
     },
   }
 }

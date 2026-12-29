@@ -96,7 +96,7 @@ test('the full screen gives typed lines to the question in wait, changes the con
   const output = Object.assign(new EventEmitter(), { columns: 80, rows: 12, text: '', write: (x) => (output.text += x) })
   const ui = screen({ input, output })
   assert.equal(input.raw, true)
-  assert.match(output.text, /^\x1b\[\?1049h/)
+  assert.match(output.text, /^\x1b\[\?1049h\x1b\[\?25l\x1b\[2J\x1b\[\?1000h\x1b\[\?1006h/)
   const seen = () => plain(output.text.slice(output.text.lastIndexOf('\x1b[H')))
   let quit = 0
   ui.attach({ quit: () => quit++, read: async (name) => 'sisältö\n' + name, refresh: async () => ({ chats: [{ id: 4, title: 'Tehtävä' }], files: ['a.mjs'], bar: 'peli · fable · claude: 5 h 34 % käytetty', open: undefined }) })
@@ -108,7 +108,27 @@ test('the full screen gives typed lines to the question in wait, changes the con
   assert.match(seen(), /Tehtävä/)
   input.emit('data', 'moi\r')
   assert.equal(await asked, 'moi')
-  assert.match(seen(), /\[fable\] > moi/)
+  // A message is drawn by the command loop as a message, so the screen does not repeat it. A command stays as typed.
+  assert.doesNotMatch(seen(), /\[fable\] > moi/)
+  ui.message({ kind: 'user', who: 'Sinä', text: 'moi' })
+  assert.match(seen(), /● Sinä/)
+  asked = ui.ask('[fable] > ')
+  input.emit('data', '/log\r')
+  assert.equal(await asked, '/log')
+  assert.match(seen(), /\[fable\] > \/log/)
+  // A question with named answers is a menu: a number or Enter takes one, and the answer is the text the loop expects.
+  asked = ui.choose('Mitä kirjataan?', [{ label: 'Hyväksy merkityt (2)', value: 'kyllä' }, { label: 'Jätä pois: b', value: 'a' }, { label: 'Muokkaa…', value: 'muokkaa ', fill: true }, { label: 'Peru', value: '' }])
+  assert.match(seen(), / 1  Hyväksy merkityt \(2\)[\s\S]* 4  Peru[\s\S]*Mitä kirjataan\?/)
+  input.emit('data', 'x\x1b[B\r')
+  assert.equal(await asked, 'a')
+  assert.match(seen(), /Mitä kirjataan\? → Jätä pois: b/)
+  asked = ui.choose('Mitä kirjataan?', [{ label: 'Hyväksy', value: 'kyllä' }, { label: 'Muokkaa…', value: 'muokkaa ', fill: true }])
+  input.emit('data', '2')
+  input.emit('data', 'a Uusi teksti\r')
+  assert.equal(await asked, 'muokkaa a Uusi teksti')
+  asked = ui.choose('Mitä kirjataan?', [{ label: 'Hyväksy', value: 'kyllä' }])
+  input.emit('data', '\x1b')
+  assert.equal(await asked, '')
   // A line typed while a command runs waits for the next question.
   input.emit('data', 'kyllä\r')
   assert.equal(await ui.ask('Tallenna kirjoittamalla kyllä > '), 'kyllä')
@@ -156,7 +176,7 @@ test('the full screen gives typed lines to the question in wait, changes the con
   assert.equal(quit, 1)
   ui.close()
   assert.equal(input.raw, false)
-  assert.match(output.text, /\x1b\[\?25h\x1b\[\?1049l$/)
+  assert.match(output.text, /\x1b\[\?1006l\x1b\[\?1000l\x1b\[\?25h\x1b\[\?1049l$/)
   assert.equal(await ui.ask('[fable] > '), null)
 })
 test('the message field moves its cursor, edits in place and brings earlier lines back', () => {
@@ -218,4 +238,29 @@ test('wide characters and emoji take two columns, joining marks none, and the sc
   assert.deepEqual(wrap('日本語のテキスト', 6), ['日本語', 'のテキ', 'スト'])
   const s = { ...start(), bar: '日本語 🙂', input: '漢字🙂'.repeat(30), cur: 90, chats: [{ id: 1, title: '会議のメモ 🙂 '.repeat(8) }], log: ['混在 text 🙂 '.repeat(30), { kind: 'user', text: '**太字** と `コード` '.repeat(12) }] }
   for (const cols of [100, 61, 33]) for (const focus of ['input', 'side']) for (const row of frame({ ...s, focus }, cols, 14)) assert.equal(width(plain(row)), cols, plain(row))
+})
+test('the mouse scrolls with its wheel and chooses a pane, a list and a row, and it can be left to the terminal', () => {
+  assert.deepEqual(keys('\x1b[<0;5;7M\x1b[<0;5;7m\x1b[<64;40;3M\x1b[<65;40;3Mx\x1b[<2;1;1M'), [{ mouse: 'press', x: 5, y: 7 }, { mouse: 'up', x: 40, y: 3 }, { mouse: 'down', x: 40, y: 3 }, { text: 'x' }])
+  let s = { ...start(), chats: [{ id: 1, title: 'Eka' }, { id: 2, title: 'Toka' }, { id: 3, title: 'Kolmas' }], log: Array.from({ length: 30 }, (_, i) => 'rivi ' + i) }
+  const click = (state, x, y) => press(state, { mouse: 'press', x, y }, 80, 12)
+  assert.equal(press(s, { mouse: 'up', x: 50, y: 5 }, 80, 12)[0].back, 3)
+  assert.equal(press({ ...s, back: 3 }, { mouse: 'down', x: 50, y: 5 }, 80, 12)[0].back, 0)
+  let effect
+  ;[s] = click(s, 3, 5)
+  assert.deepEqual([s.focus, s.at], ['side', 1])
+  ;[s, effect] = click(s, 3, 5)
+  assert.deepEqual(effect, { do: 'open', id: 2 })
+  assert.deepEqual([click(s, 3, 2)[0].tab, click(s, 50, 5)[0].focus, click(s, 10, 11)[0].focus, click(s, 3, 9)[0].at], ['files', 'main', 'input', 1])
+  // A question in wait is not answered by a stray press.
+  assert.deepEqual(click({ ...s, confirm: true }, 3, 4), [{ ...s, confirm: true }])
+  const stream = () => Object.assign(new EventEmitter(), { columns: 80, rows: 12, text: '', write(x) { this.text += x }, setRawMode() {}, resume() {}, pause() {} })
+  const output = stream()
+  const ui = screen({ input: stream(), output, env: { FXTIVE_MOUSE: '0', NO_COLOR: '1' } })
+  ui.message({ kind: 'assistant', who: 'fable', text: '**tärkeä** ja `koodi`' })
+  ui.close()
+  assert.doesNotMatch(output.text, /\?1000|\?1006/)
+  // Without colours only weight and reverse are left, so the cursor and the writer still stand out.
+  assert.doesNotMatch(output.text, /\x1b\[[0-9;]*(?:3[0-7]|4[0-7]|9[0-7])m/)
+  assert.match(output.text, /\x1b\[1m● fable/)
+  assert.match(output.text, /\x1b\[7m \x1b\[0m/)
 })

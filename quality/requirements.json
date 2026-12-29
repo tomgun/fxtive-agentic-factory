@@ -3448,7 +3448,7 @@
     },
     {
       "id": "FX-TUI-01",
-      "must": "Kun fxtive chat käynnistetään päätteessä, se avautuu koko ruudun näkymänä; --plain pitää rivinäkymän, ja putki tai skripti saa aina rivit. Näkymä on sama istunto ja sama komentosilmukka kuin rivipääte eikä tuo uusia oikeuksia: yläpalkissa projekti, malli ja palvelujen uusin tieto rajoista, vasemmalla vaihdettava lista (keskustelut, kansio kerrallaan selattavat tiedostot, toiminnot selkokielisinä riveinä), oikealla keskustelu tai luettavaksi avattu tiedosto rivinumeroin, alla viestikenttä ja näppäinohje. Kirjoitus menee aina viestikenttään, jossa kohdistin liikkuu, tekstiä voi muokata keskeltä ja aiemmat rivit palaavat nuolilla. Enter lähettää rivin kysymykseen, joka odottaa; komennon aikana kirjoitettu rivi odottaa seuraavaa kysymystä, ja käynnissä oleva komento näkyy liikkuvana merkkinä ja kuluneena aikana. Kyllä tai ei -kysymykseen vastataan yhdellä näppäimellä, eikä Enter tai lista voi vastata siihen vahingossa. Keskustelun vaihto, toiminto ja tiedoston liittäminen listasta otetaan vastaan vain komentojen välissä. Viesti näytetään kirjoittajan ja numeron kanssa muotoiltuna: otsikot, luettelot, lihavointi, koodi ja lainaukset luetaan yhdellä jäsentimellä, jota myös selain käyttää, eikä merkintätapa tai koneluettava ehdotuksen häntä näy. Muutoksen poistettu ja lisätty rivi sekä virhe erottuvat värillä. Uusi tuloste sulkee avatun tiedoston. Ruutu on aina täsmälleen päätteen kokoinen myös leveillä merkeillä ja emojeilla, kapea pääte näyttää yhden ruudun kerrallaan, vieritys ei mene sisällön ohi, eikä mallin tai tiedoston ohjausmerkki pääse päätteelle. Lopetus palauttaa päätteen ennalleen. Näkymän tila ja piirto ovat puhtaita funktioita ilman riippuvuuksia.",
+      "must": "Kun fxtive chat käynnistetään päätteessä, se avautuu koko ruudun näkymänä; --plain pitää rivinäkymän, ja putki tai skripti saa aina rivit. Näkymä on sama istunto ja sama komentosilmukka kuin rivipääte eikä tuo uusia oikeuksia: yläpalkissa projekti, malli ja palvelujen uusin tieto rajoista, vasemmalla vaihdettava lista (keskustelut, kansio kerrallaan selattavat tiedostot, toiminnot selkokielisinä riveinä), oikealla keskustelu tai luettavaksi avattu tiedosto rivinumeroin, alla viestikenttä ja näppäinohje. Kirjoitus menee aina viestikenttään, jossa kohdistin liikkuu, tekstiä voi muokata keskeltä ja aiemmat rivit palaavat nuolilla. Enter lähettää rivin kysymykseen, joka odottaa; komennon aikana kirjoitettu rivi odottaa seuraavaa kysymystä, ja käynnissä oleva komento näkyy liikkuvana merkkinä ja kuluneena aikana. Kyllä tai ei -kysymykseen vastataan yhdellä näppäimellä, eikä Enter, lista tai hiiren painallus voi vastata siihen vahingossa. Kysymys, jolla on nimetyt vastaukset (vaatimusehdotuksen kohdat), on valikko: nuoli tai numero valitsee, Enter ottaa, Esc peruu, ja lisätekstiä vaativa vastaus jatkuu viestikentässä. Oma viesti piirretään viestinä heti, kun se on annettu, eikä ruutu toista sitä kirjoitettuna rivinä; käsin-tilassa mallille vietävä syöte menee tiedostoon eikä keskustelun päälle. Hiiren rulla vierittää, painallus valitsee ruudun, listan ja rivin ja toinen painallus avaa rivin; FXTIVE_MOUSE=0 jättää hiiren päätteen omalle tekstinvalinnalle ja NO_COLOR poistaa värit niin, että lihavointi ja kohdistin jäävät. Keskustelun vaihto, toiminto ja tiedoston liittäminen listasta otetaan vastaan vain komentojen välissä. Viesti näytetään kirjoittajan ja numeron kanssa muotoiltuna: otsikot, luettelot, lihavointi, koodi ja lainaukset luetaan yhdellä jäsentimellä, jota myös selain käyttää, eikä merkintätapa tai koneluettava ehdotuksen häntä näy. Muutoksen poistettu ja lisätty rivi sekä virhe erottuvat värillä. Uusi tuloste sulkee avatun tiedoston. Ruutu on aina täsmälleen päätteen kokoinen myös leveillä merkeillä ja emojeilla, kapea pääte näyttää yhden ruudun kerrallaan, vieritys ei mene sisällön ohi, eikä mallin tai tiedoston ohjausmerkki pääse päätteelle. Lopetus palauttaa päätteen ennalleen. Näkymän tila ja piirto ovat puhtaita funktioita ilman riippuvuuksia.",
       "files": [
         "factory/tui.mjs",
         "factory/screen.mjs",
@@ -3469,7 +3469,8 @@
         "factory/tests/tui.mjs#a yes-or-no question takes exactly one key, and the menu of actions runs a command or starts one in the message field",
         "factory/tests/tui.mjs#a message keeps its shape: headings, lists, bold, code and quotes are read once for the terminal and the browser",
         "factory/tests/tui.mjs#wide characters and emoji take two columns, joining marks none, and the screen keeps its width with them",
-        "factory/tests/terminal.mjs#the terminal start view shows what each service last told of its limits, from the record it shares with the browser"
+        "factory/tests/terminal.mjs#the terminal start view shows what each service last told of its limits, from the record it shares with the browser",
+        "factory/tests/tui.mjs#the mouse scrolls with its wheel and chooses a pane, a list and a row, and it can be left to the terminal"
       ],
       "mutations": [
         {
@@ -3503,8 +3504,8 @@
         {
           "id": "M-TUIRESTORE",
           "file": "factory/screen.mjs",
-          "before": "output.write('\\x1b[?25h\\x1b[?1049l')",
-          "after": "output.write('')",
+          "before": "+ '\\x1b[?25h\\x1b[?1049l')",
+          "after": "+ '')",
           "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
         },
         {
@@ -3611,6 +3612,48 @@
           "before": "const full = tty && !process.argv.includes('--plain')",
           "after": "const full = !process.argv.includes('--plain')",
           "test": "factory/tests/terminal.mjs#the terminal start view shows what each service last told of its limits, from the record it shares with the browser"
+        },
+        {
+          "id": "M-TUIMENUPICK",
+          "file": "factory/tui.mjs",
+          "before": "{ do: 'submit', text: o.value, shown: o.label }",
+          "after": "{ do: 'submit', text: o.label, shown: o.label }",
+          "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+        },
+        {
+          "id": "M-TUIECHO",
+          "file": "factory/screen.mjs",
+          "before": "if (shown && !(atRest(label) && !text.startsWith('/')))",
+          "after": "if (shown)",
+          "test": "factory/tests/tui.mjs#the full screen gives typed lines to the question in wait, changes the conversation only between commands, and gives the terminal back"
+        },
+        {
+          "id": "M-TUIMOUSEROW",
+          "file": "factory/tui.mjs",
+          "before": "return at === s.at && s.focus === 'side' ? press(s, 'enter', cols, rows_)",
+          "after": "return false ? press(s, 'enter', cols, rows_)",
+          "test": "factory/tests/tui.mjs#the mouse scrolls with its wheel and chooses a pane, a list and a row, and it can be left to the terminal"
+        },
+        {
+          "id": "M-TUIMOUSEGUARD",
+          "file": "factory/tui.mjs",
+          "before": "if (s.menu || s.confirm) return [s]",
+          "after": "if (false) return [s]",
+          "test": "factory/tests/tui.mjs#the mouse scrolls with its wheel and chooses a pane, a list and a row, and it can be left to the terminal"
+        },
+        {
+          "id": "M-TUINOCOLOR",
+          "file": "factory/screen.mjs",
+          "before": "color: !env.NO_COLOR",
+          "after": "color: true",
+          "test": "factory/tests/tui.mjs#the mouse scrolls with its wheel and chooses a pane, a list and a row, and it can be left to the terminal"
+        },
+        {
+          "id": "M-TUINOMOUSE",
+          "file": "factory/screen.mjs",
+          "before": "const mouse = env.FXTIVE_MOUSE !== '0'",
+          "after": "const mouse = true",
+          "test": "factory/tests/tui.mjs#the mouse scrolls with its wheel and chooses a pane, a list and a row, and it can be left to the terminal"
         }
       ]
     }

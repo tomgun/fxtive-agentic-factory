@@ -168,6 +168,8 @@ async function main() {
   const send = async (text, mode, repair, more = {}) => {
     ensure(text.trim(), 'Anna tehtävä.')
     await ensureChat()
+    // The full screen draws the person's own message as a message, as soon as it is given.
+    if (repair == null) io.message?.({ kind: mode === 'note' ? 'note' : 'user', who: mode === 'note' ? undefined : 'Sinä', text: safe(text) })
     const data = { text, model, mode, files: repair == null && mode !== 'search' ? files : [], history, budget, repair, ...more }
     // Without files of the user's own the same local search as in the browser picks what the model reads.
     if (repair == null && ['auto', 'talk', 'req'].includes(mode) && !files.length) {
@@ -178,7 +180,12 @@ async function main() {
       const x = await api('preview', data)
       lastPrompt = x.prompt
       // The whole input is for the person who carries it by hand. Otherwise a summary, and /input shows the rest.
-      if (model === 'manual') say(x.prompt)
+      if (model === 'manual' && io.message) {
+        // On the full screen the input goes to a file to copy from, not over the conversation.
+        const file = path.join(dir, 'manual-input.txt')
+        fs.writeFileSync(file, x.prompt, { mode: 0o600 })
+        say('Käsin-tila: mallille vietävä syöte on tiedostossa ' + file + '. Kopioi se mallille ja liitä vastaus tähän. /input näyttää syötteen.')
+      } else if (model === 'manual') say(x.prompt)
       else
         say(
           'Mallille',
@@ -476,7 +483,19 @@ async function main() {
               if (!edit) return say('Hyväksyntä vaatii valinnan --edit.')
               // With a worker available the same decision can also hand the accepted change over for implementation.
               const worker = models.includes('vm-fable') && source.auto === undefined
-              const answer = (await ask('kyllä = hyväksy ✔-merkityt' + (worker ? ' · toteuta = hyväksy ja anna tekijälle' : '') + ' · kaikki · avaimet (esim. a c) · muokkaa AVAIN TEKSTI · tyhjä peruu > ')).trim()
+              // On the full screen the same answers are a menu: each point can be taken or left with one key.
+              const usable = x.items.filter((i) => !i.problems.length).map((i) => i.key)
+              const without = (key) => x.selected.filter((k) => k !== key)
+              const answer = io.choose
+                ? ((await io.choose('Vaatimusehdotus: mitä kirjataan?', [
+                    { label: 'Hyväksy merkityt (' + x.selected.length + ')', value: 'kyllä' },
+                    ...(worker ? [{ label: 'Hyväksy merkityt ja anna toteutus agentille', value: 'toteuta' }] : []),
+                    ...(x.selected.length < usable.length ? [{ label: 'Merkitse kaikki', value: 'kaikki' }] : []),
+                    ...usable.filter((key) => !x.selected.includes(key) || without(key).length).map((key) => ({ label: (x.selected.includes(key) ? 'Jätä pois: ' : 'Ota mukaan: ') + key + ' · ' + String(x.items.find((i) => i.key === key).text || '').slice(0, 90), value: (x.selected.includes(key) ? without(key) : [...x.selected, key]).join(' ') })),
+                    { label: 'Muokkaa kohdan sanamuotoa… (kirjoita kohdan kirjain ja uusi teksti)', value: 'muokkaa ', fill: true },
+                    { label: 'Peru, mitään ei kirjata', value: '' },
+                  ])) ?? '')
+                : (await ask('kyllä = hyväksy ✔-merkityt' + (worker ? ' · toteuta = hyväksy ja anna tekijälle' : '') + ' · kaikki · avaimet (esim. a c) · muokkaa AVAIN TEKSTI · tyhjä peruu > ')).trim()
               if (!answer) return say('Peruttu. Mitään ei kirjattu.')
               if (answer === 'kyllä' || (worker && answer === 'toteuta')) {
                 if (answer === 'toteuta') await ensureChat()

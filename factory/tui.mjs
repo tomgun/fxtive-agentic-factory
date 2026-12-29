@@ -174,11 +174,16 @@ export function keys(raw) {
     text = ''
   }
   while (i < raw.length) {
-    const seq = /^\x1b(?:\[[0-9;]*[A-Za-z~]|O[A-Za-z])/.exec(raw.slice(i))?.[0]
+    const seq = /^\x1b(?:\[<\d+;\d+;\d+[Mm]|\[[0-9;]*[A-Za-z~]|O[A-Za-z])/.exec(raw.slice(i))?.[0]
+    // A mouse report: the button, then the column and the row counted from one. Only a press and the wheel matter.
+    const mouse = seq && /^\x1b\[<(\d+);(\d+);(\d+)(M|m)$/.exec(seq)
     const ch = String.fromCodePoint(raw.codePointAt(i))
     if (seq) {
       flush()
-      if (named[seq]) out.push(named[seq])
+      if (mouse) {
+        const b = Number(mouse[1])
+        if (mouse[4] === 'M' && (b === 0 || b === 64 || b === 65)) out.push({ mouse: b === 0 ? 'press' : b === 64 ? 'up' : 'down', x: Number(mouse[2]), y: Number(mouse[3]) })
+      } else if (named[seq]) out.push(named[seq])
       i += seq.length
     } else if (ch === '\x1b') {
       flush()
@@ -229,6 +234,8 @@ export const start = () => ({
   pick: null,
   prompt: '> ',
   confirm: false,
+  menu: null,
+  color: true,
   view: null,
   bar: '',
   limits: '',
@@ -262,7 +269,7 @@ const layout = (s, cols, rows_) => {
   cols = Math.max(20, cols)
   rows_ = Math.max(6, rows_)
   const wide = cols >= 60
-  const left = wide ? Math.min(40, Math.max(24, Math.floor(cols * 0.3))) : s.focus === 'side' ? cols : 0
+  const left = wide ? Math.min(40, Math.max(24, Math.floor(cols * 0.3))) : s.focus === 'side' && !s.menu ? cols : 0
   const right = wide ? cols - left - 1 : cols - left
   return { cols, rows: rows_, wide, left, right, body: rows_ - 3 }
 }
@@ -291,6 +298,36 @@ export function press(s, key, cols = 80, rows_ = 24) {
   if (key === 'ctrl-c') return [s, { do: 'quit' }]
   if (key === 'pgup') return [scroll(height)]
   if (key === 'pgdn') return [scroll(-height)]
+  // The wheel scrolls what is read. A press chooses the pane, and in the lists the row: a second press on it opens it.
+  if (key?.mouse) {
+    if (key.mouse !== 'press') return [scroll(key.mouse === 'up' ? 3 : -3)]
+    if (s.menu || s.confirm) return [s]
+    if (key.y >= g.rows - 1) return [{ ...s, focus: 'input' }]
+    if (key.y < 2 || key.y > g.body + 1) return [s]
+    if (!g.left || key.x > g.left) return [{ ...s, focus: 'main' }]
+    if (key.y === 2) return [{ ...s, focus: 'side', tab: tabs[(tabs.indexOf(s.tab) + 1) % 3], at: 0 }]
+    const list = rows(s),
+      room = g.body - 2
+    const at = Math.min(Math.max(0, s.at - Math.floor(room / 2)), Math.max(0, list.length - room)) + key.y - 4
+    if (key.y < 4 || !list[at]) return [{ ...s, focus: 'side' }]
+    return at === s.at && s.focus === 'side' ? press(s, 'enter', cols, rows_) : [{ ...s, focus: 'side', at }]
+  }
+  // A question with named answers is a menu: the arrows or a number choose, Enter takes, Esc leaves it.
+  if (s.menu) {
+    const options = s.menu.options
+    const pick = (i) => {
+      const o = options[i]
+      // An answer that needs more words continues in the message field, under the same question.
+      if (o.fill) return [{ ...typed(s, Array.from(o.value), Array.from(o.value).length), menu: null, focus: 'input', prompt: s.menu.title + ' > ' }]
+      return [{ ...s, menu: null }, { do: 'submit', text: o.value, shown: o.label }]
+    }
+    if (key === 'up') return [{ ...s, menu: { ...s.menu, at: Math.max(0, s.menu.at - 1) } }]
+    if (key === 'down') return [{ ...s, menu: { ...s.menu, at: Math.min(options.length - 1, s.menu.at + 1) } }]
+    if (key === 'enter') return pick(s.menu.at)
+    if (key === 'esc') return [{ ...s, menu: null }, { do: 'submit', text: '', shown: 'Peruttu' }]
+    if (typeof key === 'object' && /^[1-9]$/.test(key.text) && Number(key.text) <= options.length) return pick(Number(key.text) - 1)
+    return [s]
+  }
   // A yes-or-no question takes one key. Nothing else can answer it by accident, Enter included.
   if (s.confirm) {
     const ch = typeof key === 'object' ? key.text[0].toLowerCase() : key === 'esc' ? 'e' : ''
@@ -358,9 +395,16 @@ const hints = {
   files: '↑↓: liiku · Enter: avaa · Välilyönti: liitä viestiin · Askelpalautin: ylempi kansio · ←→: vaihda listaa',
   main: '↑↓ PgUp/PgDn: vieritä · Esc: sulje tiedosto · Tab: seuraava ruutu · Ctrl-C: lopeta',
   confirm: 'K: kyllä · E tai Esc: ei · PgUp/PgDn: vieritä ja lue ennen kuin vastaat',
+  menu: '↑↓: valitse · Enter tai numero: ota · Esc: peru · PgUp/PgDn: vieritä ja lue ennen kuin vastaat',
 }
+// Without colour only weight, underline and reverse are left, so the cursor and the selection stay visible.
+const colourless = (text) => text.replace(/\x1b\[([0-9;]*)m/g, (_, codes) => '\x1b[' + codes.split(';').filter((c) => ['0', '1', '2', '3', '4', '7'].includes(c)).join(';') + 'm')
 /** The whole screen: exactly `rows` lines, each exactly `cols` columns wide when its highlighting is removed. */
 export function frame(s, cols = 80, rows_ = 24) {
+  const out = draw(s, cols, rows_)
+  return s.color === false ? out.map(colourless) : out
+}
+function draw(s, cols, rows_) {
   const g = layout(s, cols, rows_)
   // The top bar: where we are on the left, the latest limits on the right when there is room.
   const where = ' Fxtive' + (s.bar ? ' · ' + clean(s.bar) : ''),
@@ -391,7 +435,24 @@ export function frame(s, cols = 80, rows_ = 24) {
     const digits = String(all.length).length
     for (let i = top; i < top + height; i++) main.push(i >= all.length ? fit('', g.right) : s.view ? line([['d', String(i + 1).padStart(digits) + ' '], ['', all[i]]], g.right) : line(typeof all[i] === 'string' ? [['', ' '], ['', all[i]]] : [['', ' '], ...all[i]], g.right))
   }
+  if (s.menu && g.right) {
+    // The answers lie over the end of the conversation, with as many in sight as fit around the chosen one.
+    const options = s.menu.options,
+      room = Math.max(1, Math.min(options.length, g.body - 3))
+    const first = Math.min(Math.max(0, s.menu.at - Math.floor(room / 2)), options.length - room)
+    const box = [paint('d', fit(' ' + '─'.repeat(Math.max(0, g.right - 2)), g.right))]
+    for (let i = first; i < first + room; i++) {
+      const text = fit(' ' + (i < 9 ? i + 1 : ' ') + '  ' + clean(options[i].label), g.right)
+      box.push(i === s.menu.at ? reverse(text) : text)
+    }
+    main.splice(main.length - box.length, box.length, ...box)
+  }
   for (let i = 0; i < g.body; i++) out.push((side[i] || '') + (g.wide ? paint('d', '│') : '') + (main[i] || ''))
+  if (s.menu && !s.busy) {
+    out.push(paint('note', fit(clean(s.menu.title), g.cols)))
+    out.push(paint('d', fit(hints.menu, g.cols)))
+    return out
+  }
   if (s.confirm && !s.busy) {
     // The question in the person's words, and the two keys that answer it.
     out.push(paint('note', fit(clean(s.prompt).replace(/\s*(?:kirjoittamalla )?kyllä > $/, '').replace(/\?$/, '') + '?   [K] Kyllä   [E] Ei', g.cols)))
@@ -409,10 +470,9 @@ export function frame(s, cols = 80, rows_ = 24) {
   while (width(chars.slice(from, at + 1).join('')) > g.cols - (from ? 1 : 0)) from++
   const [k] = take(chars.slice(from), g.cols - (from ? 1 : 0))
   const shown = chars.slice(from, from + k)
-  const draw = (a) => a.join('')
-  const before = draw(shown.slice(0, at - from)),
+  const before = shown.slice(0, at - from).join(''),
     under = shown[at - from] ?? ' ',
-    after = draw(shown.slice(at - from + 1))
+    after = shown.slice(at - from + 1).join('')
   const used = (from ? 1 : 0) + width(before) + width(under) + width(after)
   out.push((from ? '…' : '') + paint(working ? 'note' : 'key', before) + (s.focus === 'input' ? reverse(under) : under) + after + ' '.repeat(Math.max(0, g.cols - used)))
   out.push(s.note ? paint('note', fit(clean(s.note), g.cols)) : paint('d', fit(s.focus === 'side' && s.tab === 'files' ? hints.files : hints[s.focus], g.cols)))

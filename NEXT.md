@@ -300,7 +300,7 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 4. Design-istunto virtuaalikoneessa vaatii yhden interaktiivisen kokeen (D22, D23).
 5. PÄÄTETTY 29.12.2026: käyttöliittymän muutoksista kuvat katselmointiin (haara tai PR), ja operaattori kokeilee ehdotettua muutosta itse ennen hyväksyntää: selainsovellus localhostissa tai asennettuna VPS:lle tai pilveen, muu ohjelma (mobiilisimulaattori, VST-isäntä) projektikohtaisella käynnistyskomennolla omalla koneella. Staattinen esikatselu tallennetusta tilasta on tehty (FX-PREVIEW-01), muu toteuttamatta.
 6. PÄÄTETTY 29.12.2026: Playwright ajetaan virtuaalikoneessa ja kuvat tuodaan työkopiosta tiedostoina. Toteuttamatta.
-7. Git-työtapa projektikohtaisesti: nopea (suoraan päähaaraan) vai katselmoitu (haara tai PR), ja kumpi on oletus.
+7. PÄÄTETTY 29.12.2026: oletus on katselmoitu työtapa (haara tai PR). Projektin voi aloittaa kokeilevassa tilassa, jolloin tallennus menee suoraan päähaaraan, ellei toisin valita. Valinta tehdään projektia luotaessa ja on vaihdettavissa; se ja GitHub-push-lupa ovat projektikohtaisia asetuksia projektin ulkopuolella. Toteuttamatta: Fxtivessä ei vielä ole projektikohtaista tilaa.
 8. Itsenäisen etenemisen katto: montako tehtävää ja kutsua agentti saa tehdä peräkkäin ilman vahvistusta.
 9. Vaatimustenhallinnan D13–D17 hyväksyntä ja siirtopaketin allekirjoitus (D16), auki 28.12. alkaen.
 

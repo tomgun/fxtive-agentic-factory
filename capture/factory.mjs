@@ -109,8 +109,20 @@ try {
   assert.deepEqual([front.status, /href="\/uusi-peli\/"/.test(await front.text())], [200, true])
   assert.equal(await (await fetch('http://127.0.0.1:' + previewPort + '/uusi-peli/README.md')).text(), readFileSync(join(home, 'uudet', 'uusi-peli', 'README.md'), 'utf8'))
   assert.equal((await fetch('http://127.0.0.1:' + previewPort + '/api', { method: 'POST' })).status, 405)
-  // Back to the first project: everything below works in it as before.
-  await q('#projects').selectOption({ label: 'Pulse' })
+  // Removing it asks for its name, keeps the files under a new folder name and returns to the first project.
+  await q('#dropproject').click()
+  await page.getByText('Tiedostot säilyvät: kansio nimetään uudelleen nimelle uusi-peli-DELETED.').waitFor()
+  await q('input[aria-label="Poistettavan projektin nimi"]').pressSequentially('väärä')
+  await q('#buttons').getByRole('button', { name: 'Poista projekti', exact: true }).click()
+  await page.getByText('Kirjoita projektin nimi täsmälleen').first().waitFor()
+  assert.ok(existsSync(join(home, 'uudet', 'uusi-peli')))
+  await q('input[aria-label="Poistettavan projektin nimi"]').fill('')
+  await q('input[aria-label="Poistettavan projektin nimi"]').pressSequentially('uusi-peli')
+  await q('#buttons').getByRole('button', { name: 'Poista projekti', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('#projects').selectedOptions[0]?.textContent === 'Pulse' && document.querySelectorAll('#projects option').length === 2)
+  assert.deepEqual([existsSync(join(home, 'uudet', 'uusi-peli')), existsSync(join(home, 'uudet', 'uusi-peli-DELETED', 'README.md'))], [false, true])
+  assert.ok(!JSON.parse(readFileSync(join(home, '.fxtive', 'config.json'), 'utf8')).projects.some((d) => d.endsWith('uusi-peli')))
+  assert.equal((await fetch('http://127.0.0.1:' + previewPort + '/uusi-peli/README.md')).status, 404)
   await q('#tree .file').first().waitFor()
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'Fxtive.png') })
   // One field by default: no way of working to choose. The rest of this run uses the advanced ways.
@@ -537,7 +549,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

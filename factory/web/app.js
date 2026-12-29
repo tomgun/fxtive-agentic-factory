@@ -896,6 +896,34 @@ async function projectChange() {
   show(null)
 }
 $('projects').onchange = projectChange
+// Removing a project shows first what goes, and asks for the project's name before anything happens.
+$('dropproject').onclick = async () => {
+  const seen = await api('remove')
+  const field = el('input')
+  field.maxLength = 100
+  field.setAttribute('aria-label', 'Poistettavan projektin nimi')
+  dialog(
+    'Poista projekti ' + seen.name,
+    el('p', 'Poistetaan pysyvästi: ' + seen.chats + (seen.chats === 1 ? ' keskustelu' : ' keskustelua') + ', projektin suunnitelma ja vaatimusten hyväksytty tila. Näitä ei saa takaisin.'),
+    el('p', 'Tiedostot säilyvät: kansio nimetään uudelleen nimelle ' + seen.to + '.'),
+    el('small', 'Vahvista kirjoittamalla projektin nimi: ' + seen.name),
+    field,
+  )
+  action(
+    'Poista projekti',
+    async () => {
+      const done = await api('remove', { confirm: seen.token, name: field.value.trim() })
+      conf.projects = conf.projects.filter((x) => x.id !== p.id)
+      $('projects').remove($('projects').selectedIndex)
+      $('projects').value = conf.projects[0].id
+      close()
+      await projectChange()
+      if (done.warnings.length) dialog('Projekti poistettu', ...done.warnings.map((w) => el('p', w)))
+    },
+    true,
+  )
+  field.focus()
+}
 // A new project is made by name into the one folder the settings allow, and opened at once.
 $('newproject').onclick = () => {
   const field = el('input')
@@ -2173,6 +2201,7 @@ async function init() {
   $('plan').hidden = !conf.operations.includes('plan')
   $('newproject').hidden = !conf.operations.includes('create')
   $('tryout').hidden = !conf.preview
+  $('dropproject').hidden = !conf.operations.includes('remove')
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.
   for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))

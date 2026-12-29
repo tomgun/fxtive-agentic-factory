@@ -50,6 +50,8 @@ export function store(file) {
     save,
     amend,
     close: () => db.close(),
+    // Every conversation of one project, gone for good. Returns how many there were.
+    drop: (p) => Number(db.prepare('DELETE FROM chats WHERE project=?').run(p.id).changes),
     list(p) {
       return db
         .prepare(

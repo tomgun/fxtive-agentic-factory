@@ -11,8 +11,8 @@ import { store } from './store.mjs'
 import { trustStore, usageMeter, planStore } from './ledger.mjs'
 import { emptyPlan, valid } from './plan.mjs'
 import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
-import { readSettings, addProject } from './settings.mjs'
-import { createIn } from './scaffold.mjs'
+import { readSettings, addProject, removeProject } from './settings.mjs'
+import { createIn, retireDir } from './scaffold.mjs'
 import { answer, hostOk } from './preview.mjs'
 import { wanted, plan } from './tailnet.mjs'
 import { commit, review, drop } from './vcs.mjs'
@@ -114,18 +114,33 @@ ensure(!newRoot || fs.lstatSync(newRoot, { throwIfNoEntry: false })?.isDirectory
 const create = (name) => {
   const made = createIn(newRoot, name)
   try {
-    const next = addProject(fs.readFileSync(file, 'utf8'), made.dir, homedir())
-    readSettings(next, { home: homedir(), has: onPath })
-    const temp = file + '.' + randomBytes(6).toString('hex')
-    fs.writeFileSync(temp, next, { mode: 0o600, flag: 'wx' })
-    fs.renameSync(temp, file)
+    rewrite((text) => addProject(text, made.dir, homedir()))
   } catch (e) {
     made.note = 'Projekti on käytössä nyt, mutta sen kirjaus asetuksiin epäonnistui (' + e.message + '). Lisää kansio itse: fxtive configure'
   }
   return made
 }
+// The settings file is replaced whole or not at all.
+const rewrite = (change) => {
+  const next = change(fs.readFileSync(file, 'utf8'))
+  readSettings(next, { home: homedir(), has: onPath })
+  const temp = file + '.' + randomBytes(6).toString('hex')
+  fs.writeFileSync(temp, next, { mode: 0o600, flag: 'wx' })
+  fs.renameSync(temp, file)
+}
+// A removed project keeps its files under a new folder name and leaves the settings.
+const retire = (p) => {
+  const out = { dir: retireDir(p.root) }
+  try {
+    if (settings) rewrite((text) => removeProject(text, p.root, homedir()))
+  } catch (e) {
+    out.note = 'Projekti poistui näkymästä, mutta asetuksista sitä ei saatu pois (' + e.message + '). Poista rivi itse: fxtive configure'
+  }
+  return out
+}
 const engine = createEngine({
   projects,
+  retire,
   preview: settings?.preview,
   assets: settings?.assets,
   create: newRoot ? create : undefined,

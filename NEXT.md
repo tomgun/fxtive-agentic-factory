@@ -305,6 +305,12 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 - **Operaattorin asetuksiin lisätty:** `preview` (portti 4174, etäosoite portissa 8443), `root: ~/code/fxtive-projects` (kansio luotu) ja `tailscale: true`. Varmuuskopio `~/.fxtive/config.json.ennen-esikatselua`.
 - **Rajat:** palvelimen puolen ajoa (komennon suoritus ja asetuksen portti) ei kata yksikkötesti eikä mutaatio; vain suunnitelma ja asetuksen lukija on testattu. Välityksiä ei poisteta, kun palvelin sammuu tai asetus poistetaan: ne jäävät Tailscaleen, kunnes ne poistaa itse (`tailscale serve --https=PORTTI off`).
 
+## Valmistunut 29.12.2026 · projektin poisto (Fable, macOS arm64) · FX-SETUP-05
+
+- **Tehty operaattorin pyynnöstä:** moottorin komento `remove` ja selaimen painike Poista projekti. Ensin katsaus (keskustelujen määrä, uusi kansionimi), sitten vahvistus katsauksen vahvisteella ja projektin nimellä. Kansio nimetään ensin uudelleen (`NIMI-DELETED`, varattuna `-DELETED-2` jne.); vasta sen onnistuttua poistetaan keskustelut (`store.drop`), suunnitelma ja luotettu tila, ja projekti lähtee käynnissä olevasta listasta ja asetuksista.
+- **Rajat:** keskustelujen poisto on pysyvä eikä siitä tehdä vientiä ensin. Projektin työkopiot ja Git-työpuut muualla levyllä jäävät paikalleen. Jos asetuksista poisto epäonnistuu, siitä kerrotaan. Päätteessä komentoa ei ole. Uudelleen nimetty kansio ei palaudu projektiksi itsestään: se lisätään asetuksiin käsin, ja keskustelut ovat silloin poissa.
+- **Operaattorin huomio 29.12.2026:** eri projektien kehityspalvelimet ovat eri porteissa. Staattinen esikatselu käyttää yhtä porttia ja projektikohtaista polkua; kehityspalvelimille (C11 kohdetyyppi 2) tulee projektikohtainen portti ja välitys. Toteuttamatta.
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

@@ -156,6 +156,17 @@ export function addProject(text, dir, home) {
   return JSON.stringify({ ...o, projects: [...list, dir.startsWith(home + '/') ? '~' + dir.slice(home.length) : dir] }, null, 2) + '\n'
 }
 
+// The settings text without one project folder, everything else as it was. Pure.
+export function removeProject(text, dir, home) {
+  const o = JSON.parse(text)
+  const expand = (d) => (d === '~' || d.startsWith('~/') ? home + d.slice(1) : d)
+  const list = Array.isArray(o.projects) ? o.projects : []
+  const rest = list.filter((d) => expand(d).replace(/\/+$/, '') !== dir)
+  if (rest.length === list.length) fail('projekti ei ole asetuksissa: ' + dir)
+  if (!rest.length) fail('asetusten viimeinen projekti jää paikalleen')
+  return JSON.stringify({ ...o, projects: rest }, null, 2) + '\n'
+}
+
 // The settings a person gave by answering questions, merged over what the file already holds.
 // Only a plain yes turns a permission on, and what was not asked (port, roles, limits) is kept.
 export function buildSettings(prev = {}, a) {

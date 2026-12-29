@@ -147,6 +147,8 @@ export function createEngine({
   root,
   // Where the project files can be tried in a browser: { port, origin? }. Only passed on to the interfaces.
   preview,
+  // Takes the folder of a removed project out of the way and returns where it went: { dir, note? }.
+  retire,
   // How large an asset file and all the assets of one import may be, in bytes. Default: assetLimits.
   assets,
 }) {
@@ -163,6 +165,7 @@ export function createEngine({
     ...(plans ? ['plan'] : []),
     ...(db && edit && work ? ['delegate'] : []),
     ...(db && edit && create ? ['create'] : []),
+    ...(db && edit && retire ? ['remove'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -369,6 +372,23 @@ export function createEngine({
     ensure(db || !a.id, 'Historia ei ole käytössä.')
     const p = projects.find((x) => x.id === a.project)
     ensure(p)
+    if (a.op === 'remove') {
+      // Looked at first, then confirmed with the token of that look and the project's name typed out.
+      // The folder is taken out of the way before anything is forgotten: if that fails, nothing is removed.
+      ensure(projects.length > 1, 'Viimeistä projektia ei voi poistaa.')
+      const chats = db.list(p)
+      ensure(!chats.some((c) => running.has(c.id)), 'Projektissa on työ kesken. Pysäytä se ensin.')
+      const token = sum(['remove', p.id, chats.map((c) => [c.id, c.rev])])
+      if (a.confirm === undefined) return { name: p.name, root: p.root, chats: chats.length, to: p.name + '-DELETED', token }
+      ensure(a.confirm === token, 'Projekti muuttui. Katso tilanne uudelleen.')
+      ensure(a.name === p.name, 'Kirjoita projektin nimi täsmälleen: ' + p.name)
+      const moved = retire(p)
+      const gone = db.drop(p)
+      plans?.drop?.(p)
+      trust?.drop?.(p)
+      projects.splice(projects.indexOf(p), 1)
+      return { removed: p.name, dir: moved.dir, chats: gone, warnings: moved.note ? [moved.note] : [] }
+    }
     if (a.op === 'profile') return profile(p)
     if (a.op === 'context')
       return suggest(p, a.id ? db.get(p, a.id) : { id: '', body: [], rev: 0 }, {

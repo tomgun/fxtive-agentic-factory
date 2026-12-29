@@ -5,8 +5,8 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { create, createIn } from '../scaffold.mjs'
-import { addProject, readSettings } from '../settings.mjs'
+import { create, createIn, retireDir } from '../scaffold.mjs'
+import { addProject, removeProject, readSettings } from '../settings.mjs'
 import { store } from '../store.mjs'
 import { project } from '../project.mjs'
 import { profile } from '../verify.mjs'
@@ -102,4 +102,83 @@ test('a new project from an interface goes only into the named root under a plai
   while (projects.length < 12) projects.push({ id: 'x' + projects.length, name: 'x', root: '/x' })
   await assert.rejects(run('create', { name: 'kolmastoista' }), /enintään 12/)
   assert.equal(fs.existsSync(path.join(root, 'kolmastoista')), false)
+})
+
+test('a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched', async (t) => {
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-remove-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const make = (name) => {
+    const dir = path.join(home, name)
+    fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(dir, 'README.md'), '# ' + name + '\n')
+    return project(dir)
+  }
+  const first = make('eka'),
+    second = make('toka')
+  // The folder gets the next free name beside it and keeps every file.
+  fs.mkdirSync(path.join(home, 'vanha-DELETED'))
+  const old = make('vanha')
+  assert.equal(retireDir(old.root), old.root + '-DELETED-2')
+  assert.deepEqual([fs.existsSync(old.root), fs.readFileSync(old.root + '-DELETED-2/README.md', 'utf8')], [false, '# vanha\n'])
+  assert.throws(() => retireDir(path.join(home, 'puuttuu')), /Kansiota ei ole/)
+  // The settings lose exactly that project. The last one is never removed from them.
+  const text = JSON.stringify({ projects: ['~/eka', second.root], root: '~/uudet' })
+  assert.deepEqual(JSON.parse(removeProject(text, path.join('/h', 'eka'), '/h')), { projects: [second.root], root: '~/uudet' })
+  assert.throws(() => removeProject(text, '/muu', '/h'), /ei ole asetuksissa/)
+  assert.throws(() => removeProject(JSON.stringify({ projects: ['~/eka'] }), '/h/eka', '/h'), /viimeinen/)
+  const db = store(':memory:')
+  const dropped = { plan: [], trust: [] }
+  const projects = [first, second]
+  const retired = []
+  const options = {
+    projects,
+    db,
+    edit: true,
+    plans: { load: (p) => ({ schema: 1, project: p.id, rev: 3, seq: 0, shared: { areas: [], features: [], ideas: [], offers: {} }, personal: { next: [], skipped: [], view: {} } }), apply: () => assert.fail(), drop: (p) => dropped.plan.push(p.id) },
+    trust: { load: () => ({ schema: 1, rev: 0, baseline: null, approvals: [], manual: [], probes: [], covers: [], run: null }), save() {}, update() {}, drop: (p) => dropped.trust.push(p.id) },
+    retire: (p) => (retired.push(p.name), { dir: retireDir(p.root) }),
+  }
+  const engine = createEngine(options)
+  const closed = createEngine({ ...options, edit: false })
+  t.after(async () => {
+    await engine.close()
+    await closed.close()
+    db.close()
+  })
+  const run = (op, args = {}) => engine.execute({ v: 1, op, ...args })
+  const mine = await run('new', { project: second.id })
+  await run('new', { project: second.id })
+  const kept = await run('new', { project: first.id })
+  assert.equal((await closed.execute({ v: 1, op: 'init' })).operations.includes('remove'), false)
+  await assert.rejects(closed.execute({ v: 1, op: 'remove', project: second.id }), /Tuntematon tai estetty/)
+  // First what would go, with nothing changed. Then only with the token of that look and the name typed out.
+  const seen = await run('remove', { project: second.id })
+  assert.deepEqual([seen.name, seen.chats, seen.to, typeof seen.token], ['toka', 2, 'toka-DELETED', 'string'])
+  assert.deepEqual([retired, fs.existsSync(second.root)], [[], true])
+  await assert.rejects(run('remove', { project: second.id, confirm: seen.token, name: 'Toka' }), /Kirjoita projektin nimi/)
+  await assert.rejects(run('remove', { project: second.id, confirm: 'muu', name: 'toka' }), /muuttui/)
+  await run('new', { project: second.id })
+  await assert.rejects(run('remove', { project: second.id, confirm: seen.token, name: 'toka' }), /muuttui/)
+  assert.deepEqual([retired, projects.length, db.list(second).length], [[], 2, 3])
+  const again = await run('remove', { project: second.id })
+  const done = await run('remove', { project: second.id, confirm: again.token, name: 'toka' })
+  assert.deepEqual([done.removed, done.chats, path.basename(done.dir)], ['toka', 3, 'toka-DELETED'])
+  assert.deepEqual([fs.existsSync(second.root), fs.readFileSync(second.root + '-DELETED/README.md', 'utf8')], [false, '# toka\n'])
+  assert.deepEqual([db.list(second).length, dropped, projects.map((p) => p.name), (await run('init')).projects.map((p) => p.name)], [0, { plan: [second.id], trust: [second.id] }, ['eka'], ['eka']])
+  await assert.rejects(run('get', { project: second.id, id: mine.id }))
+  // The other project is whole, and the last one cannot be removed.
+  assert.deepEqual([db.list(first).map((c) => c.id), fs.existsSync(first.root)], [[kept.id], true])
+  await assert.rejects(run('remove', { project: first.id }), /Viimeistä projektia ei voi poistaa/)
+  // If the folder cannot be renamed, nothing is removed.
+  const third = make('kolmas')
+  projects.push(third)
+  await run('new', { project: third.id })
+  options.retire = () => {
+    throw Error('ei onnistu')
+  }
+  const failing = createEngine(options)
+  t.after(() => failing.close())
+  const look = await failing.execute({ v: 1, op: 'remove', project: third.id })
+  await assert.rejects(failing.execute({ v: 1, op: 'remove', project: third.id, confirm: look.token, name: 'kolmas' }), /ei onnistu/)
+  assert.deepEqual([db.list(third).length, projects.map((p) => p.name), dropped.plan.length], [1, ['eka', 'kolmas'], 1])
 })

@@ -1369,6 +1369,73 @@
       ]
     },
     {
+      "id": "FX-SETUP-05",
+      "must": "Projektin voi poistaa käyttöliittymästä kirjoitusluvalla: ensin näytetään, mitä poistuu, ja poisto tehdään vain tuon katsauksen vahvisteella ja projektin nimen kirjoittamalla. Projektin keskustelut, suunnitelma ja vaatimusten hyväksytty tila poistetaan, projekti poistuu käynnissä olevan palvelimen listasta ja asetuksista, ja kansio säilyy tiedostoineen uudella nimellä NIMI-DELETED. Jos kansiota ei saada nimettyä uudelleen, mitään ei poisteta. Viimeistä projektia tai projektia, jossa on työ kesken, ei poisteta.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/store.mjs",
+        "factory/ledger.mjs",
+        "factory/settings.mjs",
+        "factory/scaffold.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/scaffold.mjs#a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched"
+      ],
+      "mutations": [
+        {
+          "id": "M-REMOVENAME",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.name === p.name, 'Kirjoita projektin nimi täsmälleen: ' + p.name)",
+          "after": "",
+          "test": "factory/tests/scaffold.mjs#a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched"
+        },
+        {
+          "id": "M-REMOVETOKEN",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.confirm === token, 'Projekti muuttui. Katso tilanne uudelleen.')",
+          "after": "",
+          "test": "factory/tests/scaffold.mjs#a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched"
+        },
+        {
+          "id": "M-REMOVELAST",
+          "file": "factory/commands.mjs",
+          "before": "ensure(projects.length > 1, 'Viimeistä projektia ei voi poistaa.')",
+          "after": "",
+          "test": "factory/tests/scaffold.mjs#a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched"
+        },
+        {
+          "id": "M-REMOVEORDER",
+          "file": "factory/commands.mjs",
+          "before": "      const moved = retire(p)\n      const gone = db.drop(p)",
+          "after": "      const gone = db.drop(p)\n      const moved = retire(p)",
+          "test": "factory/tests/scaffold.mjs#a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched"
+        },
+        {
+          "id": "M-REMOVEPERM",
+          "file": "factory/commands.mjs",
+          "before": "...(db && edit && retire ? ['remove'] : [])",
+          "after": "...(db && retire ? ['remove'] : [])",
+          "test": "factory/tests/scaffold.mjs#a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched"
+        },
+        {
+          "id": "M-RETIREFREE",
+          "file": "factory/scaffold.mjs",
+          "before": "for (let i = 2; fs.lstatSync(to, { throwIfNoEntry: false }); i++) to = root + '-DELETED-' + i",
+          "after": "",
+          "test": "factory/tests/scaffold.mjs#a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched"
+        },
+        {
+          "id": "M-SETTINGSLAST",
+          "file": "factory/settings.mjs",
+          "before": "if (!rest.length) fail('asetusten viimeinen projekti jää paikalleen')",
+          "after": "",
+          "test": "factory/tests/scaffold.mjs#a project is removed only after its name is given: its conversations, plan and accepted state go, the folder is kept under a new name and nothing else is touched"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

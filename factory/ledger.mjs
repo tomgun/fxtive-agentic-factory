@@ -182,6 +182,7 @@ export function planStore(dir, { emptyPlan, valid }) {
   }
   return {
     load,
+    drop: (p) => fs.rmSync(file(p), { force: true }),
     apply(p, rev, change) {
       return lockedFile(dir, file(p), 'Projektin suunnitelma on varattu toiselle prosessille. Yritä uudelleen.', (still) => {
         const now = load(p)
@@ -233,6 +234,8 @@ export function trustStore(dir) {
   const locked = (p, work) => lockedFile(dir, file(p), 'Luotettu tila on varattu toiselle prosessille. Yritä uudelleen.', work)
   return {
     load,
+    // The accepted state of a removed project. The folder is renamed, so nothing could find it again.
+    drop: (p) => locked(p, () => fs.rmSync(file(p), { force: true })),
     save(p, t) {
       locked(p, (still) => {
         ensure(load(p).rev === (t.rev || 0), 'Luotettu tila muuttui toisessa ikkunassa. Katso tilanne uudelleen ja toista toiminto.')

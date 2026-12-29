@@ -40,6 +40,14 @@ export function createIn(root, name) {
   const made = create(dir)
   return { ...made, repo: start(made.dir, made.files, 'Uusi projekti ' + name) }
 }
+// A removed project keeps its files: the folder is renamed beside itself and nothing is deleted.
+export function retireDir(root) {
+  if (!fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) throw Error('Kansiota ei ole: ' + root)
+  let to = root + '-DELETED'
+  for (let i = 2; fs.lstatSync(to, { throwIfNoEntry: false }); i++) to = root + '-DELETED-' + i
+  fs.renameSync(root, to)
+  return to
+}
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const made = create(process.argv[2])

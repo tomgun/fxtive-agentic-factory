@@ -1338,6 +1338,13 @@
           "before": "if (name === 'index.html' && !known.files.includes(name))",
           "after": "if (false)",
           "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
+        },
+        {
+          "id": "M-PREVMINE",
+          "file": "factory/preview.mjs",
+          "before": "c.copy && c.name.startsWith(p.name + '-')",
+          "after": "c.copy",
+          "test": "factory/tests/preview.mjs#the preview serves the files of a project as they are on disk, by name, and nothing else"
         }
       ]
     },

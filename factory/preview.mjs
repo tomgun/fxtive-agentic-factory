@@ -76,9 +76,10 @@ function find(projects, url) {
   const kind = textName.test(name) ? textName : assetName.test(name) ? assetName : undefined
   if (!kind) return none
   const known = list(p)
-  // No front page: say so and list what there is, rather than show nothing.
+  // No front page: say so, point at this project's own unsaved work and list what there is.
+  const mine = p.copy ? [] : projects.filter((c) => c.copy && c.name.startsWith(p.name + '-'))
   if (name === 'index.html' && !known.files.includes(name))
-    return { status: 200, type: types.html, body: head(p.name) + '<h1>' + esc(p.name) + '</h1><p>Tässä kansiossa ei ole etusivua (index.html)' + (p.copy ? '.' : ', tai muutoksia ei ole vielä tallennettu. Hyväksymätön työ näkyy esikatselun etusivulla agentin työkopiona.') + '</p><p><a href="/">Esikatselun etusivu</a></p><ul>' + [...known.files, ...known.assets].sort().slice(0, 500).map((f) => '<li><a href="/' + encodeURIComponent(p.name) + '/' + f.split('/').map(encodeURIComponent).join('/') + '">' + esc(f) + '</a></li>').join('') + '</ul>' }
+    return { status: 200, type: types.html, body: head(p.name) + '<h1>' + esc(p.name) + '</h1><p>Tässä kansiossa ei ole etusivua (index.html)' + (p.copy ? '.' : ', tai muutoksia ei ole vielä tallennettu.') + '</p>' + (mine.length ? '<h2>Avaa agentin tallentamaton työ</h2><ul>' + mine.map((c) => '<li><a href="/' + encodeURIComponent(c.name) + '/">' + esc(c.name) + '</a></li>').join('') + '</ul>' : '') + '<p><a href="/">Esikatselun etusivu</a></p><h2>Tallennetut tiedostot</h2><ul>' + [...known.files, ...known.assets].sort().slice(0, 500).map((f) => '<li><a href="/' + encodeURIComponent(p.name) + '/' + f.split('/').map(encodeURIComponent).join('/') + '">' + esc(f) + '</a></li>').join('') + '</ul>' }
   if (!(kind === textName ? known.files : known.assets).includes(name)) return none
   try {
     return { status: 200, type: types[name.split('.').pop().toLowerCase()] || 'text/plain; charset=utf-8', body: readAsset(p, name, kind).bytes }

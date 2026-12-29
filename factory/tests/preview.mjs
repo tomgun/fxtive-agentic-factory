@@ -70,6 +70,15 @@ test('the preview serves the files of a project as they are on disk, by name, an
   assert.equal(String(answer(all, 'GET', '/peli-tyo-abc/').body), '<h1>ehdotus</h1>')
   assert.match(answer(all, 'GET', '/').body, /Tallennettu tila.*href="\/peli\/".*Agentin työkopiot, ei vielä tallennettu.*href="\/peli-tyo-abc\/"/s)
   assert.doesNotMatch(answer(projects, 'GET', '/').body, /työkopiot/)
+  // A project with nothing to show yet points straight at its own unsaved work, not at another project's.
+  fs.rmSync(path.join(dir, 'index.html'))
+  fs.mkdirSync(path.join(home, 'toinen-tyo-x'))
+  fs.writeFileSync(path.join(home, 'toinen-tyo-x.fxtive-base.json'), '{}')
+  const both = [...projects, ...copies(projects)]
+  const nothing = answer(both, 'GET', '/peli/').body
+  assert.match(nothing, /Avaa agentin tallentamaton työ.*href="\/peli-tyo-abc\/"/s)
+  assert.doesNotMatch(nothing, /toinen-tyo-x/)
+  assert.doesNotMatch(answer(projects, 'GET', '/peli/').body, /Avaa agentin/)
   // Only the address the person was given reaches it: another site cannot read the project through a renamed address.
   assert.deepEqual(
     ['127.0.0.1:4174', 'localhost:4174', 'kone.verkko.ts.net:8443', 'paha.example:4174', '127.0.0.1:9999', undefined, 'kone.verkko.ts.net'].map((h) => hostOk(h, 4174, 'https://kone.verkko.ts.net:8443')),

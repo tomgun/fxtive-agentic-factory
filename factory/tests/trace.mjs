@@ -638,6 +638,40 @@ test('an automatic break that no selected test notices is listed with its line',
   assert.ok(swept.lines.includes('  rivi 1 · 100 → 101 · export const limit = 101'))
 })
 
+test('a break run without a named file takes the source files that have no current run, oldest first, and the command line reports the state for a scheduled job', async (t) => {
+  const { run, confirm, put, home, dir } = setup(t, { ...both, files: { ...quiet, 'src/spare.mjs': 'export const spare = 7\n' } })
+  await confirm()
+  await run('verify')
+  const due = 'Rikkomiskoe on ajamatta tai vanhentunut 1 toteutustiedostolta.'
+  // Before the first run nothing is asked for.
+  assert.equal((await run('home')).facts.some((f) => f.startsWith('Rikkomiskoe')), false)
+  const first = await run('probe', { auto: true, next: 1 })
+  assert.deepEqual([first.sweeps.map((x) => [x.file, x.killed, x.total]), first.pending, first.unnoticed], [[['src/limits.mjs', 1, 1]], 1, 0])
+  assert.ok((await run('home')).facts.includes(due))
+  // The file with nothing to break is never a target, and a file that no test imports is still broken.
+  const rest = await run('probe', { auto: true, next: 5 })
+  assert.deepEqual([rest.sweeps.map((x) => [x.file, x.killed, x.total]), rest.pending, rest.unnoticed], [[['src/spare.mjs', 0, 1]], 0, 1])
+  assert.ok(rest.lines.includes('  rivi 1 · 7 → 8 · export const spare = 8'))
+  assert.equal((await run('home')).facts.includes(due), false)
+  const none = await run('probe', { auto: true, next: 5 })
+  assert.deepEqual([none.sweeps, none.pending, none.unnoticed, none.lines], [[], 0, 1, ['Jokaisella rikottavalla toteutustiedostolla on rikkomiskoe nykyisestä sisällöstä.']])
+  // A changed file is due again, and its old result no longer counts.
+  put('src/spare.mjs', 'export const spare = 3\n')
+  assert.ok((await run('home')).facts.includes(due))
+  const cli = (...args) => spawnSync(process.execPath, [path.join(here, '../verify-cli.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, HOME: home } })
+  const out = cli('sweep', '--node-tests', dir)
+  assert.equal(out.status, 3, out.stderr)
+  assert.match(out.stdout, /Rikkomiskoe src\/spare\.mjs: testit huomasivat 0\/1 rikkomusta\.\n[^]*rivi 1 · 3 → 4[^]*Yhteensä 1 rikkomus jäi huomaamatta, 0 tiedostoa odottaa\./)
+  // The exit code is the state, not the news of this run.
+  assert.equal(cli('sweep', '--node-tests', dir).status, 3)
+  put('src/spare.mjs', '// ei rikottavaa\n')
+  const calm = cli('sweep', '--node-tests', '--json', dir)
+  assert.deepEqual([calm.status, JSON.parse(calm.stdout).unnoticed, JSON.parse(calm.stdout).pending], [0, 0, 0])
+  assert.equal(cli('sweep', dir).status, 1)
+  await assert.rejects(run('probe', { auto: true, next: 11 }), /1–10/)
+  await assert.rejects(run('probe', { auto: true }), /1–10/)
+})
+
 test('a locked file is read-only in a work copy, refused on import and blocked in the final difference', async (t) => {
   const { run, confirm, approve, put, home, codes } = setup(t, { ...both, files: quiet, reg: { ...billing, locked: ['src/limits.mjs'] } })
   await confirm()
@@ -2214,6 +2248,9 @@ test('a task keeps every accepted criterion until all are proven, and tests for 
   assert.deepEqual([done.closed, done.remaining], [false, 2])
   assert.equal(chat.body.some((m) => m.done), false)
   assert.match(done.project, /^Koko projekti: Päätös: ESTETTY/)
+  // A test that passed at once has not yet shown that it can fail. The break run is what tells.
+  assert.equal(done.advice, 'Todistava testi meni läpi heti, joten se ei ole vielä näyttänyt huomaavansa virhettä. Aja rikkomiskoe testattavalle tiedostolle.')
+  assert.equal(seen.advice, undefined)
   // A change of the implementation never travels as proof.
   const wrong = copy('wrong', (w) => {
     w('tests/zero.test.mjs', head + "test('R-18/C-2 no rows give 0',()=>assert.equal(importRows([]),0))\n")

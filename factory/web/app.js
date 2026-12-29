@@ -1441,6 +1441,7 @@ async function landDialog(proof = false) {
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
         ...(done.project ? [el('small', done.project)] : []),
+        ...(done.advice ? [el('p', done.advice + ' Avaa tiedosto ja valitse Rikkomiskoe.')] : []),
       )
       if (done.stopped && /todistavina testeinä/.test(done.stopped)) action('Tallenna todistavina testeinä', () => landDialog(true))
     },

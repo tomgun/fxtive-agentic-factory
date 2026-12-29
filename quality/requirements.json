@@ -2919,7 +2919,7 @@
     },
     {
       "id": "FX-TRACE-28",
-      "must": "Tehtävä pitää kaikki hyväksytyt kriteerinsä, kunnes jokainen on osoitettu. Samassa keskustelussa hyväksytty toinen ehdotus lisää avoimen tehtävän kriteereihin eikä korvaa niitä. Katselmointi ja tallennus kertoo, montako tehtävän kriteeriä on vielä ilman läpäistyä näyttöä, ja näyttää tehtävän päätöksen rinnalla aina koko projektin päätöksen. Yhteen agenttiajoon annetaan enintään kahdeksan vaatimusta: aloitusnäkymä tarjoaa suuremman tehtävän erissä ja vain vaatimukset, joilla on vielä osoittamaton kriteeri. Testit, jotka osoittavat jo toimivaa käytöstä, eivät voi ensin epäonnistua: ne tallennetaan vain käyttäjän nimenomaisella valinnalla todistavina testeinä, niiden pitää mennä läpi nykyisellä koodilla, valinta on osa vahvistettavaa kokonaisuutta ja jää viestiin näkyviin, eikä toteutuksen muutos kulje koskaan sen mukana. Oletus on ennallaan: hyväksymistestin pitää epäonnistua vanhalla koodilla.",
+      "must": "Tehtävä pitää kaikki hyväksytyt kriteerinsä, kunnes jokainen on osoitettu. Samassa keskustelussa hyväksytty toinen ehdotus lisää avoimen tehtävän kriteereihin eikä korvaa niitä. Katselmointi ja tallennus kertoo, montako tehtävän kriteeriä on vielä ilman läpäistyä näyttöä, ja näyttää tehtävän päätöksen rinnalla aina koko projektin päätöksen. Yhteen agenttiajoon annetaan enintään kahdeksan vaatimusta: aloitusnäkymä tarjoaa suuremman tehtävän erissä ja vain vaatimukset, joilla on vielä osoittamaton kriteeri. Testit, jotka osoittavat jo toimivaa käytöstä, eivät voi ensin epäonnistua: ne tallennetaan vain käyttäjän nimenomaisella valinnalla todistavina testeinä, niiden pitää mennä läpi nykyisellä koodilla, valinta on osa vahvistettavaa kokonaisuutta ja jää viestiin näkyviin, eikä toteutuksen muutos kulje koskaan sen mukana. Oletus on ennallaan: hyväksymistestin pitää epäonnistua vanhalla koodilla. Todistavan tallennuksen tulos kertoo, ettei heti läpi mennyt testi ole vielä näyttänyt huomaavansa virhettä, ja ohjaa rikkomiskokeeseen.",
       "files": [
         "factory/commands.mjs",
         "factory/verify.mjs",
@@ -3001,6 +3001,71 @@
           "before": "if (task.length) owner.body.push(",
           "after": "if (false) owner.body.push(",
           "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        },
+        {
+          "id": "M-PROOFADVICE",
+          "file": "factory/commands.mjs",
+          "before": "if (proof && out.applied.length) out.advice",
+          "after": "if (false) out.advice",
+          "test": "factory/tests/trace.mjs#a task keeps every accepted criterion until all are proven, and tests for behaviour that already works are saved only as named proof"
+        }
+      ]
+    },
+    {
+      "id": "FX-TRACE-29",
+      "must": "Automaattisen rikkomiskokeen voi ajaa nimeämättä tiedostoa: se ottaa enintään kymmenen toteutustiedostoa, joiden nykyistä sisältöä ei ole kokeiltu, ensin kokonaan kokeilemattomat ja sitten vanhimman kokeen saaneet. Testejä, lukittuja tiedostoja ja tiedostoja, joissa ei ole rikottavaa, ei oteta. Tulos kertoo, montako tiedostoa vielä odottaa ja montako rikkomusta nykyisen sisällön kokeissa jäi huomaamatta; muuttuneen tiedoston vanha tulos ei kuulu lukuun. Kun koetta on käytetty, aloitusnäkymä kertoo odottavien tiedostojen määrän. Komento fxtive sweep ajaa saman ilman mallia ja keskustelua ajastettua työtä varten ja palauttaa koodin 0, kun mitään ei odota eikä mikään jäänyt huomaamatta, muuten 3, ja 1 ilman testien ajolupaa.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/home.mjs",
+        "factory/verify-cli.mjs",
+        "factory/terminal.mjs",
+        "main.go"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#a break run without a named file takes the source files that have no current run, oldest first, and the command line reports the state for a scheduled job"
+      ],
+      "mutations": [
+        {
+          "id": "M-SWEEPNEXT",
+          "file": "factory/commands.mjs",
+          "before": "known[file]?.source !== src.digest && mutants(",
+          "after": "mutants(",
+          "test": "factory/tests/trace.mjs#a break run without a named file takes the source files that have no current run, oldest first, and the command line reports the state for a scheduled job"
+        },
+        {
+          "id": "M-SWEEPORDER",
+          "file": "factory/commands.mjs",
+          "before": "rows.sort((x, y) => x.at - y.at || (x.file < y.file ? -1 : 1))",
+          "after": "rows.sort((x, y) => (x.file < y.file ? 1 : -1))",
+          "test": "factory/tests/trace.mjs#a break run without a named file takes the source files that have no current run, oldest first, and the command line reports the state for a scheduled job"
+        },
+        {
+          "id": "M-SWEEPQUIET",
+          "file": "factory/commands.mjs",
+          "before": "unswept: sweepsOf(p).length ? unswept(p).length : 0",
+          "after": "unswept: unswept(p).length",
+          "test": "factory/tests/trace.mjs#a break run without a named file takes the source files that have no current run, oldest first, and the command line reports the state for a scheduled job"
+        },
+        {
+          "id": "M-SWEEPCURRENT",
+          "file": "factory/commands.mjs",
+          "before": "(x.current ? x.total - x.killed : 0)",
+          "after": "(x.total - x.killed)",
+          "test": "factory/tests/trace.mjs#a break run without a named file takes the source files that have no current run, oldest first, and the command line reports the state for a scheduled job"
+        },
+        {
+          "id": "M-SWEEPDUE",
+          "file": "factory/home.mjs",
+          "before": "if (unswept) facts.push(",
+          "after": "if (false) facts.push(",
+          "test": "factory/tests/trace.mjs#a break run without a named file takes the source files that have no current run, oldest first, and the command line reports the state for a scheduled job"
+        },
+        {
+          "id": "M-SWEEPEXIT",
+          "file": "factory/verify-cli.mjs",
+          "before": "process.exitCode = x.unnoticed || x.pending ? 3 : 0",
+          "after": "process.exitCode = 0",
+          "test": "factory/tests/trace.mjs#a break run without a named file takes the source files that have no current run, oldest first, and the command line reports the state for a scheduled job"
         }
       ]
     },

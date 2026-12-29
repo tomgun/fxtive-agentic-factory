@@ -313,6 +313,19 @@ export function createEngine({
       return { file: x.file, total: x.total, killed: x.killed, at: x.at, current }
     })
   }
+  // Source files whose present content no break run has tried: never tried first, then the oldest run.
+  const sweepable = /\.(?:[cm]?jsx?|tsx?)$/
+  const unswept = (p) => {
+    const known = trust ? trust.load(p).sweeps || {} : {},
+      locked = profile(p).locked,
+      rows = []
+    for (const file of list(p).files) {
+      if (!sweepable.test(file) || locked.includes(file) || /(?:^|\/)tests?\/|\.(?:test|spec)\./.test(file)) continue
+      const src = read(p, file)
+      if (known[file]?.source !== src.digest && mutants(src.text, 1).length) rows.push({ file, at: known[file]?.at || 0 })
+    }
+    return rows.sort((x, y) => x.at - y.at || (x.file < y.file ? -1 : 1)).map((x) => x.file)
+  }
   // The criteria of a task that has not been closed since they were named.
   const openScope = (c) => (c.body.findLastIndex((m) => m.scope) > c.body.findLastIndex((m) => m.done) ? scopeOf(c) : [])
   const short = (v, max, msg) => {
@@ -675,6 +688,7 @@ export function createEngine({
         out.stopped = e.message
       }
       // The decision of the task is never shown without the decision of the whole project beside it.
+      if (proof && out.applied.length) out.advice = 'Todistava testi meni läpi heti, joten se ei ole vielä näyttänyt huomaavansa virhettä. Aja rikkomiskoe testattavalle tiedostolle.'
       return { ...out, ...report(p, seen.scope || undefined), project: 'Koko projekti: ' + report(p).lines[0] }
     }
     if (a.op === 'approve') {
@@ -744,31 +758,42 @@ export function createEngine({
       // No model takes part and the project is not changed. The answer is how many the tests noticed.
       const max = a.max ?? 12
       ensure(a.auto === true && Number.isInteger(max) && max >= 1 && max <= 30, 'Rikkomuksia ajetaan 1–30 kerrallaan.')
-      ensure(typeof a.file === 'string' && /\.(?:[cm]?jsx?|tsx?)$/.test(a.file) && !profile(p).locked.includes(a.file), 'Rikkomiskoe tehdään toteutustiedostolle, ei testille, rekisterille eikä dokumentille.')
-      const src = read(p, a.file)
-      const breaks = mutants(src.text, max)
-      ensure(breaks.length, 'Tiedostosta ' + a.file + ' ei löytynyt rikottavaa kohtaa.')
+      const named = a.file !== undefined
+      ensure(named || (Number.isInteger(a.next) && a.next >= 1 && a.next <= 10), 'Tiedostoja kokeillaan 1–10 kerrallaan.')
+      if (named) ensure(typeof a.file === 'string' && sweepable.test(a.file) && !profile(p).locked.includes(a.file), 'Rikkomiskoe tehdään toteutustiedostolle, ei testille, rekisterille eikä dokumentille.')
+      // Without a name the run takes the files whose tests have never been tried against their present content.
+      const files = named ? [a.file] : unswept(p).slice(0, a.next)
+      const state = () => ({ pending: unswept(p).length, unnoticed: sweepsOf(p).reduce((n, x) => n + (x.current ? x.total - x.killed : 0), 0) })
+      if (!files.length) return { sweeps: [], ...state(), ...report(p), lines: ['Jokaisella rikottavalla toteutustiedostolla on rikkomiskoe nykyisestä sisällöstä.'] }
+      if (named) ensure(mutants(read(p, a.file).text, max).length, 'Tiedostosta ' + a.file + ' ei löytynyt rikottavaa kohtaa.')
       const clean = await verify(p, null, allowNode, undefined, undefined, tolerated(p), allowPython)
       ensure(!clean.missing && clean.stages.length && clean.stages.every((x) => x.ok), 'Testit eivät mene läpi ennen rikkomista, joten koe ei kertoisi mitään. Aja /verify.')
-      const survived = [],
-        reacted = new Set()
-      for (const m of breaks) {
-        const broken = batch('~~~fxtive\n' + JSON.stringify({ file: a.file, before: m.before, after: m.after }) + '\n~~~', [src], p, profile(p).locked)
-        const result = await verify(p, broken, allowNode, undefined, undefined, [], allowPython)
-        const failed = (result.results || []).filter((r) => r.state === 'fail').map((r) => r.ref)
-        failed.forEach((ref) => reacted.add(ref))
-        // A break that stops the tests from running at all was noticed too.
-        if (!failed.length && result.stages.every((x) => x.ok)) survived.push({ line: m.line, kind: m.kind, after: m.after.trim().slice(0, 200) })
+      const sweeps = [],
+        lines = []
+      for (const file of files) {
+        const src = read(p, file)
+        const breaks = mutants(src.text, max)
+        const survived = [],
+          reacted = new Set()
+        for (const m of breaks) {
+          const broken = batch('~~~fxtive\n' + JSON.stringify({ file, before: m.before, after: m.after }) + '\n~~~', [src], p, profile(p).locked)
+          const result = await verify(p, broken, allowNode, undefined, undefined, [], allowPython)
+          const failed = (result.results || []).filter((r) => r.state === 'fail').map((r) => r.ref)
+          failed.forEach((ref) => reacted.add(ref))
+          // A break that stops the tests from running at all was noticed too.
+          if (!failed.length && result.stages.every((x) => x.ok)) survived.push({ line: m.line, kind: m.kind, after: m.after.trim().slice(0, 200) })
+        }
+        const sweep = { file, source: src.digest, at: Date.now(), total: breaks.length, killed: breaks.length - survived.length, survived }
+        const now = items(judge(p).candidate)
+        const rows = [...reacted].filter((ref) => now['test:' + ref]).map((ref) => ({ check: ref, test: now['test:' + ref].digest, file, source: src.digest, state: 'killed' }))
+        trust.update(p, (t) => {
+          t.sweeps = Object.fromEntries([...Object.entries(t.sweeps || {}).filter(([name]) => name !== file), [file, sweep]].slice(-200))
+          t.probes = [...t.probes.filter((x) => !rows.some((r) => r.check === x.check)), ...rows].slice(-500)
+        })
+        sweeps.push(sweep)
+        lines.push('Rikkomiskoe ' + file + ': testit huomasivat ' + sweep.killed + '/' + sweep.total + ' rikkomusta.', ...(survived.length ? ['Näitä mikään testi ei huomannut:'] : []), ...survived.map((x) => '  rivi ' + x.line + ' · ' + x.kind + ' · ' + x.after))
       }
-      const sweep = { file: a.file, source: src.digest, at: Date.now(), total: breaks.length, killed: breaks.length - survived.length, survived }
-      const now = items(judge(p).candidate)
-      const rows = [...reacted].filter((ref) => now['test:' + ref]).map((ref) => ({ check: ref, test: now['test:' + ref].digest, file: a.file, source: src.digest, state: 'killed' }))
-      trust.update(p, (t) => {
-        t.sweeps = Object.fromEntries([...Object.entries(t.sweeps || {}).filter(([name]) => name !== a.file), [a.file, sweep]].slice(-50))
-        t.probes = [...t.probes.filter((x) => !rows.some((r) => r.check === x.check)), ...rows].slice(-500)
-      })
-      const lines = ['Rikkomiskoe ' + a.file + ': testit huomasivat ' + sweep.killed + '/' + sweep.total + ' rikkomusta.', ...(survived.length ? ['Näitä mikään testi ei huomannut:'] : []), ...survived.map((x) => '  rivi ' + x.line + ' · ' + x.kind + ' · ' + x.after)]
-      return { sweep, ...report(p), lines }
+      return named ? { sweep: sweeps[0], ...report(p), lines } : { sweeps, ...state(), ...report(p), lines }
     }
     if (a.op === 'probe') {
       // Negative control: break one place on a private copy and see whether the linked tests notice.
@@ -864,6 +889,7 @@ export function createEngine({
         // Test files by their names, for a project that has no requirements yet. Looking is cheap; /req adopt reads them.
         adoptable: seen.criteria?.length ? 0 : list(p).files.filter(likelyTest).length,
         sweeps: sweepsOf(p),
+        unswept: sweepsOf(p).length ? unswept(p).length : 0,
       })
     }
     if (a.op === 'list') return { chats: db ? db.list(p) : [], ...list(p) }

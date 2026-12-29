@@ -464,7 +464,7 @@ async function main() {
           else if (sub === 'why') show(await api('req', { all: true }), rest[0])
           else if (sub === 'help')
             say(
-              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N · /req autolink (linkitä testit nimen alun mukaan)\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req carry out|in [TIEDOSTO] (hyväksytty tila toiselle koneelle) · /req probe VIITE TIEDOSTO · /req probe auto TIEDOSTO [MÄÄRÄ] (automaattinen rikkomiskoe) · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
+              '/req ask PYYNTÖ (malli luonnostelee ehdotuksen) · /req propose TIEDOSTO.json · /req review N · /req autolink (linkitä testit nimen alun mukaan)\n/req add [@LÄHDE] LAUSE · /req add R-1 LAUSE (uusi kriteeri) · /req change VIITE LAUSE · /req retire R-1 SYY\n/req link VIITE TIEDOSTO#TESTI | manual:KUVAUS | component:POLKU · /req unlink … · /req protect|unprotect VIITE · /req lock|unlock POLKU\n/req accept [R-1 …] · /req approve [N] · /req baseline · /req adopt · /req manual VIITE pass|fail [HUOMIO]\n/req carry out|in [TIEDOSTO] (hyväksytty tila toiselle koneelle) · /req probe VIITE TIEDOSTO · /req probe auto [TIEDOSTO [MÄÄRÄ]] (automaattinen rikkomiskoe; ilman tiedostoa ne, joilta koe puuttuu) · /req covers VIITE PERUSTELU · /req debt VIITE [KUVAUS] · /req impact [N] · /req brief VIITE… · /req export · /req scope VIITE… · /req done',
             )
           else if (sub === 'add' || sub === 'change' || sub === 'retire') {
             ensure(edit, 'Käynnistä valinnalla --edit.')
@@ -573,10 +573,11 @@ async function main() {
             ensure(edit && allowNode, 'Käynnistä valinnoilla --edit ja --node-tests.')
             if (rest[0] === 'auto') {
               // Many small automatic breaks of one file, the whole test selection for each.
-              ensure(rest[1], 'Käyttö: /req probe auto TIEDOSTO [MÄÄRÄ 1–30]')
-              say('Rikotaan tiedostoa ' + rest[1] + ' pienin muutoksin yksityisessä kopiossa. Projektia ei muuteta. Tämä voi kestää hetken.')
-              const x = await api('probe', { auto: true, file: rest[1], ...(rest[2] ? { max: Number(rest[2]) } : {}) })
-              x.lines.slice(0, 40).forEach((l) => say(l))
+              // Without a file the engine takes up to three files that have no run of their present content.
+              say(rest[1] ? 'Rikotaan tiedostoa ' + rest[1] + ' pienin muutoksin yksityisessä kopiossa. Projektia ei muuteta. Tämä voi kestää hetken.' : 'Rikotaan pienin muutoksin enintään kolmea tiedostoa, joilta koe puuttuu tai on vanhentunut. Projektia ei muuteta. Tämä voi kestää hetken.')
+              const x = await api('probe', rest[1] ? { auto: true, file: rest[1], ...(rest[2] ? { max: Number(rest[2]) } : {}) } : { auto: true, next: 3 })
+              x.lines.slice(0, 60).forEach((l) => say(l))
+              if (x.pending) say('Kokeilematta on vielä ' + x.pending + ' tiedostoa. Jatka komennolla /req probe auto.')
             } else {
               say('Rikotaan yksi kohta yksityisessä kopiossa. Projektia ei muuteta.')
               const before = await ask('Korvattava kohta tiedostossa ' + rest[1] + ' > ')
@@ -697,6 +698,7 @@ async function main() {
           if (done.stopped) say('Pysähtyi:', done.stopped + (/todistavina testeinä/.test(done.stopped) ? ' Komento: /land proof' : ''))
           if (done.remaining) say('Tehtävästä on vielä ' + done.remaining + ' kriteeriä ilman läpäistyä näyttöä.')
           if (done.project) say(done.project)
+          if (done.advice) say(done.advice, 'Komento: /req probe auto TIEDOSTO')
           render(done).forEach((line) => say(line))
           continue
         }

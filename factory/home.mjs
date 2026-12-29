@@ -34,7 +34,7 @@ export function stageOf(body = []) {
   return { stage: 0, index: -1 }
 }
 const count = (n, one, many) => n + ' ' + (n === 1 ? one : many)
-export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {}, adoptable = 0, sweeps = [] }) {
+export function home({ name = '', readme = '', criteria = [], findings = [], trust = 'advisory', last, chats = [], usage = [], can = {}, adoptable = 0, sweeps = [], unswept = 0 }) {
   const live = criteria.filter((c) => c.intent !== 'retired')
   const proven = live.filter((c) => (c.accepted || c.proposed)?.verification === 'passed').length
   // A task is named by what was asked, when the conversation holds that. Otherwise by its title,
@@ -91,6 +91,7 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   if (untested) facts.push(count(untested, 'kriteeriltä', 'kriteeriltä') + ' puuttuu vielä testi. Se syntyy toteutuksen yhteydessä.')
   // What the latest break runs said about the tests, newest first and at most three.
   for (const x of [...sweeps].sort((a, b) => b.at - a.at).slice(0, 3)) facts.push('Rikkomiskoe ' + x.file + ': testit huomasivat ' + x.killed + '/' + x.total + ' rikkomusta' + (x.current ? '' : ' (tiedosto on muuttunut kokeen jälkeen)') + '.')
+  if (unswept) facts.push('Rikkomiskoe on ajamatta tai vanhentunut ' + count(unswept, 'toteutustiedostolta', 'toteutustiedostolta') + '.')
   if (blocked) facts.push('Este: ' + cut(blocked.message || blocked.code, 140))
   for (const u of usage) {
     if (u.state !== 'near' && u.state !== 'over') continue

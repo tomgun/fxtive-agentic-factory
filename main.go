@@ -237,6 +237,7 @@ func usage() {
   fxtive commands [--history] [--edit] [--node-tests] KANSIO   JSON-rivirajapinta
   fxtive verify [--node-tests] [--python-tests] KANSIO   projektin testit erilliskopiossa
   fxtive req [status|why VIITE|impact|brief VIITE…|export] [--json] KANSIO   vaatimusten tila, paluukoodit 0/2/3
+  fxtive sweep --node-tests [--files=N] [--max=N] [--json] KANSIO   rikkomiskoe tiedostoille, joilta se puuttuu; ajastettavaksi, paluukoodit 0/3
   fxtive ui-lab KANSIO          luo erillinen käyttöliittymän tyyliprojekti
   fxtive serve --help           keskustelut ja projektit
 
@@ -334,6 +335,11 @@ JSON Lines v1 · lähetys stdin, vastaus stdout. Aloita rivillä {"v":1,"op":"in
 	}
 	if a[0] == "verify" {
 		launchFactory("verify-cli.mjs", a[1:])
+		return
+	}
+	if a[0] == "sweep" {
+		// The automatic break run for a scheduled job on the developer's own machine.
+		launchFactory("verify-cli.mjs", a)
 		return
 	}
 	if a[0] == "req" {

@@ -213,6 +213,14 @@ Operaattorin pyyntö: mutaatiokoe kohdeprojektille ainakin aika ajoin, ja toisen
 - **Yhä auki toisesta kokeilusta:** nimen mukaan linkitys ei arvioi, osoittaako testi kriteerin; ehdotuksen avain a–z loppuu 26 kohtaan; aloitusnäkymän "Viimeksi valmistui" ja luonnosvaiheen sanamuoto; agenttiajojen käyttö mittarissa nollina; selainkokeet eivät kata uusia painikkeita (Rikkomiskoe, todistava tallennus, eräilmoitus); rikkomiskoe ajetaan yksi tiedosto kerrallaan pyynnöstä, ei ajastettuna.
 - **Operaattorin linjaus 29.12.2026:** CI-ajot kannattaa tehdä omalla palvelinkoneella eikä GitHubissa, jonka rajat tulevat vastaan, kun PR:iä on paljon. Sopii nykyiseen: Fxtive ei asenna isännöityä ajuria, ja testit sekä rikkomiskoe ajetaan paikallisesti. Ajastettu ajo palvelinkoneella on luonteva seuraava askel.
 
+## Valmistunut 29.12.2026 · ajastettava rikkomiskoe ja todistavan tallennuksen hyväksyntä (Fable, macOS arm64) · FX-TRACE-29
+
+- **Operaattori hyväksyi todistavan tallennuksen 29.12.2026** (D12:n täydennys): aina läpi menevä testi pitää estää, mutta puuttuvan testin lisäämistä toimivalle koodille ei. Operaattorin huomio: rikkomiskoe näyttää, osaako sellainen testi epäonnistua. Todistavan tallennuksen tulos (`advice`) ohjaa nyt rikkomiskokeeseen (M-PROOFADVICE).
+- **Rikkomiskoe ilman nimettyä tiedostoa (FX-TRACE-29):** `probe {auto: true, next: 1–10}` ottaa toteutustiedostot, joiden nykyistä sisältöä ei ole kokeiltu (kokeilemattomat ensin, sitten vanhin koe), ja palauttaa `pending` ja `unnoticed`. Pääte: `/req probe auto` ilman tiedostoa (kolme kerrallaan). Aloitusnäkymä kertoo odottavien määrän, kun koetta on käytetty kerran.
+- **`fxtive sweep --node-tests [--files=N] [--max=N] [--json] KANSIO`:** sama ajastettua työtä varten omalla koneella, operaattorin CI-linjauksen mukaisesti. Paluukoodi kertoo tilan (0 tai 3), ei vain tämän ajon uutisia. Fxtive ei ajasta itse; cron-esimerkki on VAATIMUSTENHALLINTA.md:ssä.
+- Testi epäonnistui ensin viestillä "Rikkomiskoe tehdään toteutustiedostolle…" (nimetön ajo puuttui) ja todistavan neuvon testi kentän puuttumiseen.
+- Rajat: luotettuun tilaan mahtuu 200 tiedoston tulos; selaimessa ei ole painiketta nimettömälle ajolle; testien muuttuminen ei vanhenna koetta, vain toteutustiedoston muutos.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

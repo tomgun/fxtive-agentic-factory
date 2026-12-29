@@ -553,9 +553,14 @@ async function planDialog() {
       draw()
       $('planfind').focus()
     }
-    find.onkeydown = (e) => e.key === 'Enter' && search(find.value)
+    // A handler that returns false cancels the key, so these return nothing.
+    find.onkeydown = (e) => {
+      if (e.key === 'Enter') search(find.value)
+    }
     // Emptying the field, by hand or with its own cross, ends the search at once.
-    find.oninput = () => !find.value && seen.find && search('')
+    find.oninput = () => {
+      if (!find.value && seen.find) search('')
+    }
     const finder = el('label', null, 'pfield pfind')
     finder.append(ico('search'), find)
     head.append(stand, finder)
@@ -569,7 +574,9 @@ async function planDialog() {
       const text = idea.value
       alter({ do: 'idea', text, ...(inFeature ? { feature: short(seen.open) } : {}) }, () => (seen.typed = text))
     }
-    idea.onkeydown = (e) => e.key === 'Enter' && save()
+    idea.onkeydown = (e) => {
+      if (e.key === 'Enter') save()
+    }
     if (seen.typed) idea.value = seen.typed
     seen.typed = ''
     const cap = el('div', null, 'pfield pcap')
@@ -704,7 +711,9 @@ async function planDialog() {
       where.setAttribute('aria-label', 'Mihin lisätään')
       where.append(option('', 'Ominaisuus ilman aluetta'), ...x.areas.map((a) => option(a.id, 'Ominaisuus alueeseen ' + a.name)), option('area', 'Alue'))
       const add = () => name.value.trim() && alter(where.value === 'area' ? { do: 'area', name: name.value } : { do: 'feature', name: name.value, ...(where.value ? { area: where.value } : {}) })
-      name.onkeydown = (e) => e.key === 'Enter' && add()
+      name.onkeydown = (e) => {
+        if (e.key === 'Enter') add()
+      }
       const make = el('details', null, 'padd')
       make.open = !!seen.adding
       make.ontoggle = () => (seen.adding = make.open)
@@ -823,7 +832,9 @@ async function homeView() {
   icons()
 }
 $('brand').onclick = () => $('new').click()
-$('brand').onkeydown = (e) => e.key === 'Enter' && $('new').click()
+$('brand').onkeydown = (e) => {
+  if (e.key === 'Enter') $('new').click()
+}
 // Requirement summary of the task. The decision and its wording come from the engine as they are.
 async function trace() {
   const id = c?.id,

@@ -285,6 +285,18 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 - **Havainto selainkokeesta, korjaamatta:** yksi ajo kaatui kerran vanhassa vaiheessa "Ehdotus tai projekti muuttui" (capture/factory.mjs, hyväksyntä projektin muututtua dialogin aikana); neljä seuraavaa ajoa meni läpi. Mahdollinen ajoitusriippuvuus kokeessa, syytä ei selvitetty.
 - **Operaattorin suunta 29.12.2026 seuraavaksi (a–e):** keskustelut helposti palattavina kysymys–vastaus-pareina; suunnitelmat näkyvissä ja "tee seuraava", myöhemmin itsenäinen eteneminen; Claude ja Codex yhteistyössä eristettyinä; edistymisen seuranta, kuvat Playwright-testeistä ja oma kokeilu; sujuva Git (katselmointi haarana tai PR:nä, tai sovittu nopea tila suoraan päähaaraan). Ylläpitäjän järjestys: (1) selain ja Playwright virtuaalikoneen kuvaan, agentin kuvakaappaukset näkyviin muutosjoukossa, staattinen esikatseluosoite (C11); (2) keskustelun kysymysluettelo ja lukemattomat; (3) usean tehtävän ajo peräkkäin luvalla ja katolla; (4) Codex-työtila virtuaalikoneessa; (5) projektikohtainen Git-työtapa.
 
+## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
+
+1. Tunnuksen luonti `claude setup-token` Team-tilillä, jotta virtuaalikoneissa ei ole kirjautumista lainkaan (D23). Vain operaattori voi tehdä tämän.
+2. Verkkotutkimuksen hakuaskel: pysyy isännällä nimettynä poikkeuksena, kunnes hakukone on tehty (D23). Ylläpitäjän oletus, ellei toisin sanota.
+3. Resurssitiedostojen rajat (24 Mt ja 64 Mt): siirretäänkö asetukseksi (D22).
+4. Design-istunto virtuaalikoneessa vaatii yhden interaktiivisen kokeen (D22, D23).
+5. Testiympäristöön asennus (C11): aloitetaanko staattisesta esikatselusta, ja esikatsellaanko myös avoin ehdotus ennen hyväksyntää.
+6. Playwright-testien ajopaikka: isännällä omalla luvallaan vai virtuaalikoneessa, jolloin isäntä luottaa koneen raporttiin (B2).
+7. Git-työtapa projektikohtaisesti: nopea (suoraan päähaaraan) vai katselmoitu (haara tai PR), ja kumpi on oletus.
+8. Itsenäisen etenemisen katto: montako tehtävää ja kutsua agentti saa tehdä peräkkäin ilman vahvistusta.
+9. Vaatimustenhallinnan D13–D17 hyväksyntä ja siirtopaketin allekirjoitus (D16), auki 28.12. alkaen.
+
 ## Ylläpitoistunnon käynnistys
 
 Operaattori ajaa ylläpitoistunnot Kipinä Softwaren Team-tilauksella. Oletuskansion `~/.claude` kirjautuminen on eri organisaatio.

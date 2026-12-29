@@ -355,6 +355,11 @@ Operaattorin ensimmäinen oma kokeilu selaimesta (`~/code/fxtive-projects/browse
 - **Kehityspalvelin:** tilan yhteydessä näkyy palvelimen viimeisin tuloste (12 riviä) ja Päivitä-painike; työkopiosta tuodussa muutosjoukossa on painike Käynnistä tämä ehdotus palvelimena.
 - **Rajat:** huomautus perustuu tiedoston muutosaikaan, joten pelkkä tiedoston koskettaminen laukaisee sen. Päätteen näkymässä huomautusta ei ole.
 
+## Valmistunut 30.12.2026 · kysymysluettelo ja näkemättömät (Fable, macOS arm64) · FX-CHAT-01, ROADMAP F4
+
+- **Tehty:** selaimen otsikkorivillä Kysymykset: omat viestit luettelona (aika, ensimmäinen rivi, "ei vastausta"), valinta vierittää viestiin ja korostaa sen hetkeksi. Keskustelulistassa "● uutta" niissä keskusteluissa, joiden versio on uudempi kuin viimeksi avattu. Avattaessa sen jälkeen tulleet viestit saavat reunamerkin. Puhtaat apufunktiot `outline` ja `unseen` ovat `web/prose.mjs`:ssä yksikkötestein; selainkoe avaa luettelon ja valitsee kysymyksen.
+- **Rajat:** nähty-tieto on selaimen omassa muistissa (`localStorage`, 400 viimeisintä), ei palvelimella: toisella laitteella merkinnät alkavat tyhjästä. Merkintää ja korostusta ei ole selainkokeessa. Luettelo ei hae keskustelujen yli.
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

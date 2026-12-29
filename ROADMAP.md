@@ -88,7 +88,7 @@ Operaattorin pyynnöstä käytiin läpi operaattorin omat viestit neljästä yll
 
 **F3 · Claude ja Codex yhteistyössä, suunniteltu · D07, D12, D23.** Operaattori 28.12. ja 29.12.2026: parasta mallia käytetään suunnitteluun, designiin ja katselmointiin, ja eri malleja eri tehtäviin (myös 3D-mallien ja grafiikan luonti). Nyt rooleja on kolme (`chat`, `review`, `work`), eikä designille tai resurssien luonnille ole omaa. Puuttuu: Codex-työtila virtuaalikoneessa, toisen mallin katselmointi toisen työlle osana tehtävää, ja rooli designille (liittyy D22:n design-profiiliin).
 
-**F4 · Keskustelun kysymysluettelo ja lukemattomat, suunniteltu · D09.** Operaattori 29.12.2026 (kohta a): pitkästä keskustelusta jää asioita lukematta ja taaksepäin selaaminen on hankalaa; yksittäiseen kysymykseen ja sen vastaukseen pitää päästä suoraan.
+**F4 · Keskustelun kysymysluettelo ja lukemattomat, tehty selaimeen 30.12.2026 (FX-CHAT-01) · D09.** Otsikkorivin Kysymykset-painike listaa omat viestit ja siirtää näkymän valittuun; keskustelulista merkitsee muuttuneet keskustelut ja avattu keskustelu korostaa uudet viestit. Nähty-tieto on vain selaimessa, joten kännykkä ja kone eivät jaa sitä. Päätteessä ei ole. Alkuperäinen toive: Operaattori 29.12.2026 (kohta a): pitkästä keskustelusta jää asioita lukematta ja taaksepäin selaaminen on hankalaa; yksittäiseen kysymykseen ja sen vastaukseen pitää päästä suoraan.
 
 **F5 · Projektikohtaiset työtapa-asetukset, päätetty, toteuttamatta · C6, C3a.** Operaattori 29.–30.12.2026: Git-työtapa (oletus katselmoitu, kokeileva tila suoraan päähaaraan) ja GitHub-push-lupa ovat projektikohtaisia ja valitaan projektia luotaessa. Säilytys projektin ulkopuolella.
 

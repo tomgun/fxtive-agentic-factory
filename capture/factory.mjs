@@ -154,6 +154,11 @@ try {
   await button('Lähetä nyt')
   await q('.assistant').waitFor()
   assert.match(await q('.assistant').innerText(), /Testivastaus 1/)
+  // The conversation's own questions are listed, and choosing one goes to it.
+  await click('#outline')
+  await q('.qlist button').getByText('turn one').click()
+  await q('#modal').waitFor({ state: 'hidden' })
+  await q('article.user.found').waitFor()
   await q('.user button').first().click()
   await q('.user').getByText('Irrota',{ exact: true }).waitFor()
   await click('#limits')
@@ -576,7 +581,7 @@ try {
   await q('#stale').waitFor({ state: 'visible' })
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal, screenshots, feedback, stale notice',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal, screenshots, feedback, stale notice, question outline',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

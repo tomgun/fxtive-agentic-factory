@@ -1684,6 +1684,41 @@
       ]
     },
     {
+      "id": "FX-CHAT-01",
+      "must": "Keskustelun omat viestit näytetään luettelona, josta pääsee suoraan viestiin ja sen vastaukseen; luettelo kertoo viestin ensimmäisen rivin ja sen, onko siihen vastattu. Keskustelu, joka on muuttunut sen jälkeen kun käyttäjä viimeksi avasi sen tässä selaimessa, merkitään keskustelulistassa, ja avattaessa sen jälkeen tulleet viestit korostetaan. Selaimessa ennen avaamatonta keskustelua ei merkitä.",
+      "files": [
+        "factory/web/prose.mjs",
+        "factory/web/app.js",
+        "factory/web/index.html"
+      ],
+      "tests": [
+        "factory/tests/web.mjs#a conversation is outlined by the person's own messages, and one that changed since it was last opened is marked unseen"
+      ],
+      "mutations": [
+        {
+          "id": "M-OUTLINEMINE",
+          "file": "factory/web/prose.mjs",
+          "before": ".filter(({ m }) => m.role === 'user')",
+          "after": "",
+          "test": "factory/tests/web.mjs#a conversation is outlined by the person's own messages, and one that changed since it was last opened is marked unseen"
+        },
+        {
+          "id": "M-OUTLINEANSWERS",
+          "file": "factory/web/prose.mjs",
+          "before": ".filter((x) => x.role === 'assistant').length }",
+          "after": ".length }",
+          "test": "factory/tests/web.mjs#a conversation is outlined by the person's own messages, and one that changed since it was last opened is marked unseen"
+        },
+        {
+          "id": "M-UNSEENNEWER",
+          "file": "factory/web/prose.mjs",
+          "before": "t.rev > seen[t.id][0]",
+          "after": "t.rev >= seen[t.id][0]",
+          "test": "factory/tests/web.mjs#a conversation is outlined by the person's own messages, and one that changed since it was last opened is marked unseen"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

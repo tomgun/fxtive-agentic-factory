@@ -43,3 +43,24 @@ export function spans(text) {
   })
   return out
 }
+
+/**
+ * The person's own messages of a conversation as an outline: where each one is, its first line and
+ * how many answers follow it before the next one. Pure.
+ */
+export function outline(body) {
+  const mine = body.map((m, index) => ({ m, index })).filter(({ m }) => m.role === 'user')
+  return mine.map(({ m, index }, i) => {
+    const first = String(m.text || '').trim().split('\n')[0]
+    const until = mine[i + 1]?.index ?? body.length
+    return { index, text: first.length > 120 ? first.slice(0, 117) + '…' : first, at: m.at, answers: body.slice(index + 1, until).filter((x) => x.role === 'assistant').length }
+  })
+}
+/**
+ * The conversations that changed since the person last had them open. seen: id → [revision, message count].
+ * A conversation never opened in this browser is not flagged, so a first visit does not mark everything.
+ */
+export function unseen(chats, seen) {
+  return new Set(chats.filter((t) => Array.isArray(seen[t.id]) && Number.isInteger(seen[t.id][0]) && t.rev > seen[t.id][0]).map((t) => t.id))
+}
+

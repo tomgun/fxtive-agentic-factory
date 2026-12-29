@@ -79,6 +79,26 @@ import('/prose.mjs').then(
   },
   () => {},
 )
+// What the person has seen, per conversation: [revision, message count]. Kept in this browser only.
+const seenAll = () => {
+  try {
+    const o = JSON.parse(localStorage.getItem('fx-seen') || '{}')
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : {}
+  } catch {
+    return {}
+  }
+}
+const markSeen = (chat) => {
+  const all = seenAll()
+  all[chat.id] = [chat.rev, chat.body.length]
+  // Only the latest few hundred are remembered.
+  const keys = Object.keys(all)
+  for (const k of keys.slice(0, Math.max(0, keys.length - 400))) delete all[k]
+  localStorage.setItem('fx-seen', JSON.stringify(all))
+}
+// The first message that is new since the conversation was last open, while it is being looked at.
+let freshFrom = null,
+  freshFor = null
 // Review comments on the agent's open proposal, per conversation, until they are sent as one round.
 const reviews = new Map()
 let ranges = new Map(),
@@ -374,6 +394,7 @@ async function sidebar() {
     hits = q ? await api('find', { query: q }) : null
   if (token !== queryID) return
   const visible = chats.filter((t) => Boolean(t.archived) === arch && (!hits || hits.includes(t.id)))
+  const news = prose ? prose.unseen(chats, seenAll()) : new Set()
   $('archiveList').textContent = arch ? 'Aktiiviset' : 'Arkisto'
   $('chats').replaceChildren()
   for (const t of visible) {
@@ -382,6 +403,11 @@ async function sidebar() {
     const i = el('i')
     i.dataset.i = 'chat'
     b.append(i, el('span', t.title))
+    if (news.has(t.id) && c?.id !== t.id) {
+      const dot = el('b', '● uutta', 'unread')
+      dot.title = 'Keskustelussa on jotain, mitä et ole nähnyt'
+      b.append(dot)
+    }
     $('chats').append(b)
   }
   if (!visible.length)
@@ -869,7 +895,12 @@ function traceRows(x) {
 async function openChat(id) {
   const project = p.id,
     chat = await api('get', { id })
-  if (p.id === project) show(chat)
+  if (p.id !== project) return
+  // What arrived while the person was elsewhere is marked once, on opening.
+  const before = seenAll()[id]
+  freshFrom = Array.isArray(before) && Number.isInteger(before[1]) && before[1] < chat.body.length ? before[1] : null
+  freshFor = id
+  show(chat)
 }
 $('new').onclick = () => {
   arch = false
@@ -956,6 +987,25 @@ async function serverDialog(x, pick) {
   )
 }
 $('devserver').onclick = () => serverDialog()
+// The conversation as a list of the person's own messages. Choosing one goes to it and its answer.
+$('outline').onclick = () => {
+  if (!c || !prose) return
+  const list = el('div', null, 'qlist')
+  for (const item of prose.outline(c.body)) {
+    const when = item.at ? new Date(item.at).toLocaleString('fi', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' · ' : ''
+    list.append(
+      btn(when + item.text + (item.answers ? '' : ' · ei vastausta'), () => {
+        close()
+        const node = $('messages').children[item.index]
+        if (!node) return
+        node.scrollIntoView({ block: 'start' })
+        node.classList.add('found')
+        setTimeout(() => node.classList.remove('found'), 2500)
+      }),
+    )
+  }
+  dialog('Kysymykset · ' + (c.title || 'keskustelu'), el('small', 'Omat viestisi tässä keskustelussa. Valitse yksi, niin näkymä siirtyy siihen ja sen vastaukseen.'), list)
+}
 // A server that keeps running old code says so. Asked when the window is returned to, and now and then.
 const ageCheck = async () => {
   try {
@@ -1289,6 +1339,11 @@ function render() {
   hint()
   $('limits').textContent = c ? 'Rajat · ' + (c.quota - c.used) : 'Rajat'
   $('messages').replaceChildren(...(c?.body || []).map(message))
+  if (c) {
+    if (freshFrom !== null && freshFor === c.id) [...$('messages').children].forEach((node, i) => i >= freshFrom && c.body[i].role !== 'user' && node.classList.add('fresh'))
+    markSeen(c)
+  }
+  $('outline').hidden = !c || !c.body.some((m) => m.role === 'user')
   $('welcome').hidden = !!c?.body.length
   $('title').textContent = c?.title || 'Uusi keskustelu'
   $('status').textContent = c?.busy

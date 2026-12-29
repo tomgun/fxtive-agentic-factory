@@ -151,6 +151,24 @@ aside {
 #body > img {
   max-width: 100%;
 }
+#chats .unread {
+  margin-left: auto;
+  color: #c80;
+  font-size: 11px;
+}
+article.fresh {
+  box-shadow: inset 3px 0 0 #c80;
+}
+article.found {
+  outline: 2px solid #c80;
+  outline-offset: 4px;
+}
+.qlist button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 4px 0;
+}
 #stale {
   margin: 6px 12px 0;
   padding: 8px 10px;

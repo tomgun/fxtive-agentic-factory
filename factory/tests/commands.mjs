@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { project } from '../project.mjs'
 import { store } from '../store.mjs'
+import { mediaStore } from '../ledger.mjs'
 import { createEngine } from '../commands.mjs'
 import { fileURLToPath } from 'node:url'
 
@@ -480,6 +481,64 @@ test('a work copy brings a new asset file bound to its bytes, written on approva
   fs.symlinkSync(path.join(home, 'outside.png'), path.join(copy, 'art/link.png'))
   await assert.rejects(take(), /ei sisällä muutoksia/)
 })
+test('screenshots in a work copy come along as evidence beside the change set, are kept outside the project and never become project files', async (t) => {
+  const mediaDir = fs.mkdtempSync(path.join(tmpdir(), 'fx-media-'))
+  t.after(() => fs.rmSync(mediaDir, { recursive: true, force: true }))
+  const { run, home, p, db } = setup(t, { history: true, edit: true, media: mediaStore(mediaDir) })
+  const copy = path.join(home, 'copy')
+  const png = (n) => Buffer.from([0x89, 0x50, 0x4e, 0x47, n, 255, 254])
+  const fresh = () => {
+    fs.rmSync(copy, { recursive: true, force: true })
+    fs.cpSync(p.root, copy, { recursive: true })
+    fs.mkdirSync(path.join(copy, 'fxtive-shots'), { recursive: true })
+    fs.writeFileSync(path.join(copy, 'example.js'), 'const number = 43')
+  }
+  let chat = await run('new')
+  const take = async () => (chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy }))
+  fresh()
+  fs.writeFileSync(path.join(copy, 'fxtive-shots/mobile.png'), png(1))
+  fs.writeFileSync(path.join(copy, 'fxtive-shots/desktop.png'), png(2))
+  fs.writeFileSync(path.join(copy, 'fxtive-shots/notes.txt'), 'ei kuva')
+  fs.writeFileSync(path.join(copy, 'fxtive-shots/model.glb'), png(3))
+  await take()
+  const m = chat.body[0]
+  // The change set holds the code alone. The pictures are listed beside it by name, size and digest.
+  assert.deepEqual(m.batch.changes.map((f) => f.name), ['example.js'])
+  assert.deepEqual(m.shots.map((s) => [s.name, s.size, /^[0-9a-f]{64}$/.test(s.digest)]), [['desktop.png', 7, true], ['mobile.png', 7, true]])
+  const got = await run('shot', { id: chat.id, index: 0, name: 'mobile.png' })
+  assert.deepEqual([got.type, Buffer.from(got.data, 'base64').equals(png(1))], ['image/png', true])
+  await assert.rejects(run('shot', { id: chat.id, index: 0, name: 'muu.png' }), /Kuvaa ei ole/)
+  // They stay readable after the work copy is gone, and saving the change set writes no picture into the project.
+  fs.rmSync(copy, { recursive: true, force: true })
+  assert.ok(Buffer.from((await run('shot', { id: chat.id, index: 0, name: 'desktop.png' })).data, 'base64').equals(png(2)))
+  chat = await run('verify', { id: chat.id, rev: chat.rev, index: 0 })
+  chat = await run('apply', { id: chat.id, rev: chat.rev, index: 0, digest: chat.body[0].batch.id, untested: true })
+  assert.deepEqual([fs.existsSync(path.join(p.root, 'fxtive-shots')), fs.readFileSync(path.join(p.root, 'example.js'), 'utf8')], [false, 'const number = 43'])
+  // At most twelve pictures of at most five megabytes each. What is left out is said.
+  fresh()
+  fs.writeFileSync(path.join(copy, 'example.js'), 'const number = 44')
+  for (let i = 10; i < 24; i++) fs.writeFileSync(path.join(copy, 'fxtive-shots/s' + i + '.png'), png(i))
+  fs.writeFileSync(path.join(copy, 'fxtive-shots/a-huge.png'), Buffer.alloc(5 * 1024 * 1024 + 1, 1))
+  await take()
+  const last = chat.body.at(-1)
+  assert.deepEqual([last.shots.length, last.shots[0].name, last.shots.at(-1).name], [12, 's10.png', 's21.png'])
+  assert.match(last.text, /Kuvia 12, jätetty pois 3/)
+  // A folder of pictures alone is not a change, and without a place to keep pictures they are simply left out.
+  fresh()
+  fs.writeFileSync(path.join(copy, 'fxtive-shots/only.png'), png(9))
+  await assert.rejects(take(), /ei sisällä muutoksia/)
+  const bare = createEngine({ projects: [p], db, edit: true })
+  fs.writeFileSync(path.join(copy, 'example.js'), 'const number = 45')
+  const plain = await bare.execute({ v: 1, project: p.id, op: 'candidate', id: chat.id, rev: chat.rev, dir: copy })
+  assert.deepEqual([plain.body.at(-1).shots, plain.body.at(-1).batch.changes.map((f) => f.name), (await bare.execute({ v: 1, op: 'init' })).operations.includes('shot')], [undefined, ['example.js'], false])
+  await bare.close()
+  // Removing the pictures of a project removes them all and nothing of another project.
+  const store2 = mediaStore(mediaDir)
+  assert.ok(fs.readdirSync(path.join(mediaDir, p.id)).length >= 14)
+  store2.drop(p)
+  assert.equal(fs.existsSync(path.join(mediaDir, p.id)), false)
+  assert.throws(() => store2.get(p, '../x'), /Kuvaa ei ole/)
+})
 test('tests added by a work copy never run without the explicit permission to run project code', async (t) => {
   const { run, home, p } = setup(t, { history: true, edit: true })
   const copy = path.join(home, 'copy')
@@ -769,7 +828,8 @@ test('delegated work runs in a fresh copy within limits and comes back only as p
   assert.match(seen[0].prompt, /Vaihda luku/)
   assert.match(seen[0].prompt, /REQ-1/)
   // The worker is told the rules the import enforces, with the size limit that is in force.
-  assert.match(seen[0].prompt, /new asset files \(png, .*at most 100 MiB each\)/)
+  assert.match(seen[0].prompt, /new asset files \(pictures, .*at most 100 MiB each\)/)
+  assert.match(seen[0].prompt, /A browser is installed .* screenshots into fxtive-shots\/ here/)
   assert.deepEqual(chat.body.map((m) => [m.role, m.model, !!m.batch]), [
     ['user', 'vm-fable', false],
     ['assistant', 'vm-fable', false],

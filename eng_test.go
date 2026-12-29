@@ -47,6 +47,10 @@ func TestEnv(t *testing.T) {
 		if strings.HasSuffix(k, "claude-eng-claude/isolagent.toml") && !strings.HasPrefix(v, `allow = ["api.anthropic.com","!mcp-proxy.anthropic.com"]`+"\n") {
 			t.Fatal(k, v)
 		}
+		// The Claude worker has a browser for looking at its result. The Codex image is as it was.
+		if k == "flavors/claude-eng-claude/Dockerfile" && !strings.Contains(v, "playwright@1.56.1") || k == "flavors/claude-eng-codex/Dockerfile" && strings.Contains(v, "playwright") {
+			t.Fatal(k)
+		}
 		// Every host secret is kept out of the guest except the subscription token, which Isolagent adds on the host.
 		if k == "config.toml" && (strings.Contains(v, "CLAUDE_CODE_OAUTH_TOKEN") || !strings.Contains(v, `ANTHROPIC_API_KEY = { command = ["/usr/bin/true"] }`)) {
 			t.Fatal(k)

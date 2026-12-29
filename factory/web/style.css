@@ -127,6 +127,30 @@ aside {
 #new {
   padding: 11px;
 }
+#shots, .shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0;
+}
+.shots figure {
+  margin: 0;
+  max-width: 320px;
+}
+.shots img {
+  max-width: 100%;
+  max-height: 360px;
+  border: 1px solid #8884;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+.shots figcaption {
+  font-size: 12px;
+  opacity: 0.75;
+}
+#body > img {
+  max-width: 100%;
+}
 #tryout {
   display: block;
   font-size: 13px;

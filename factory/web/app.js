@@ -1050,6 +1050,30 @@ function message(m, index) {
   // Accepted criteria can be handed to the agent from here. The start is confirmed in its own dialog.
   if (m.scope?.length && !c.busy && !c.archived && conf.operations.includes('delegate') && index === c.body.findLastIndex((x) => x.scope?.length))
     a.append(btn('Toteuta agentilla', () => workDialog(m.scope), 'primary'))
+  // Pictures of the result, such as a worker's screenshots. Each is fetched when the message is drawn.
+  if (m.shots?.length) {
+    const strip = el('div', null, 'shots')
+    for (const s of m.shots) {
+      const img = el('img')
+      img.alt = 'Kuvakaappaus ' + s.name
+      img.loading = 'lazy'
+      const fig = el('figure')
+      fig.append(img, el('figcaption', s.name + ' · ' + Math.ceil(s.size / 1024) + ' kt'))
+      strip.append(fig)
+      api('shot', { index, name: s.name }).then((x) => {
+        img.src = 'data:' + x.type + ';base64,' + x.data
+        // The whole picture opens in the wide dialog.
+        img.onclick = () => {
+          const big = el('img')
+          big.src = img.src
+          big.alt = img.alt
+          dialog(s.name, big)
+          $('modal').classList.add('wide')
+        }
+      })
+    }
+    a.append(strip)
+  }
   if (m.batch) {
     const d = m.batch,
       r = m.report

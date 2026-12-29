@@ -1,5 +1,5 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
-import { project, list, read, ensure, hash, assetLimits } from './project.mjs'
+import { project, list, read, readAsset, ensure, hash, assetLimits } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
 import { home } from './home.mjs'
@@ -16,7 +16,7 @@ import {
   baseOf,
   redStage,
 } from './verify.mjs'
-import { batch, fromCopy, visible, commitBatch, materialize, assetBytes } from './batch.mjs'
+import { batch, fromCopy, visible, commitBatch, materialize, assetBytes, shotFolder } from './batch.mjs'
 import { contents, stateOf, evidenceOf, rawRegister, saveRegister, writeProfile, hasFile } from './ledger.mjs'
 import {
   decide,
@@ -100,7 +100,7 @@ function upgrade(p, c) {
 // What a worker is told. The rules repeat what the import enforces, so honest work is not rejected.
 function taskFor(text, ids, context, fileLimit) {
   return (
-    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Text source files are brought back, and so are new asset files (png, jpg, webp, gif, avif, ico, svg, glb, ogg, mp3, wav, m4a, flac, woff, woff2, ttf, otf, mp4, webm; at most ' + Math.max(1, Math.floor(fileLimit / 1048576)) + ' MiB each). Other binary files are dropped. This copy does not hold the assets the project already has: never replace or remove one, give a new version a new name. Tests cannot read asset files. Do not change fxtive.tests.json, fxtive.requirements.json, requirements.json, package.json or existing tests' +
+    'You are working in a disposable copy of a project in the current directory. Complete the task in several steps: read AGENTS.md if it exists, read the relevant files, edit, and run the tests of the project when you can. Stay inside this directory. Text source files and new asset files (pictures, glb, sound, fonts, video; at most ' + Math.max(1, Math.floor(fileLimit / 1048576)) + ' MiB each) are brought back, other binary files are dropped. Never replace or remove an asset the project already has, and tests cannot read assets. A browser is installed (the playwright command and package). When you change what a person looks at, save up to 12 PNG screenshots into fxtive-shots/ here, at a desktop and a phone width: they are shown beside your result and never added to the project. Do not change fxtive.tests.json, fxtive.requirements.json, requirements.json, package.json or existing tests' +
     (ids.length
       ? '. One exception, for these requirements named by the user: ' +
         ids.join(', ') +
@@ -147,6 +147,8 @@ export function createEngine({
   root,
   // Where the project files can be tried in a browser: { port, origin? }. Only passed on to the interfaces.
   preview,
+  // Keeps pictures that show a result outside the project: { put(p, bytes), get(p, digest), drop(p) }.
+  media,
   // Takes the folder of a removed project out of the way and returns where it went: { dir, note? }.
   retire,
   // How large an asset file and all the assets of one import may be, in bytes. Default: assetLimits.
@@ -166,6 +168,7 @@ export function createEngine({
     ...(db && edit && work ? ['delegate'] : []),
     ...(db && edit && create ? ['create'] : []),
     ...(db && edit && retire ? ['remove'] : []),
+    ...(db && media ? ['shot'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -197,6 +200,21 @@ export function createEngine({
     busy: running.has(c.id),
   })
   // Nothing is written here. The change set waits for verify and apply like any proposal.
+  // At most twelve pictures of at most five megabytes each are kept, in name order.
+  const keep = (p, copy, names) => {
+    const kept = []
+    for (const name of media ? names : []) {
+      if (kept.length === 12) break
+      let shot
+      try {
+        shot = readAsset(copy, name)
+      } catch {
+        continue
+      }
+      if (shot.size <= 5 * 1024 * 1024) kept.push({ name: name.slice(shotFolder.length), size: shot.size, digest: media.put(p, shot.bytes) })
+    }
+    return kept
+  }
   const bring = (p, c, dir, changes) => {
     const copy = project(dir)
     ensure(copy.root !== p.root, 'Valitse eri kansio kuin projekti.')
@@ -204,7 +222,7 @@ export function createEngine({
       ids = changes || []
     const open = widened(cfg, profile(copy), ids, new Set(list(p).files))
     const base = baseOf(copy)
-    const { acceptance, work, skipped } = fromCopy(
+    const { acceptance, work, skipped, shots } = fromCopy(
       p,
       copy,
       cfg.locked,
@@ -212,6 +230,8 @@ export function createEngine({
       base,
       assetCaps,
     )
+    const kept = keep(p, copy, shots),
+      left = media ? shots.length - kept.length : 0
     const add = (proposal, label) =>
       proposal &&
       c.body.push({
@@ -229,7 +249,8 @@ export function createEngine({
             ? '. Työkopiossa on ' +
               skipped +
               ' uutta tiedostoa, joita Fxtive ei lue eikä tuo resurssina. Ne eivät tule mukaan.'
-            : ''),
+            : '') +
+          (kept.length ? '. Kuvia ' + kept.length + (left ? ', jätetty pois ' + left + ' (enintään 12 kuvaa, kukin enintään 5 Mt)' : '') : ''),
         at: Date.now(),
         batch: proposal,
         trail: [],
@@ -238,6 +259,7 @@ export function createEngine({
     if (acceptance) acceptance.accept = ids
     add(acceptance, 'Hyväksymisehdon muutos (' + ids.join(', ') + ')')
     add(work, 'Muutosjoukko')
+    if (kept.length) c.body.at(-1).shots = kept
   }
   // One calculation for every interface: terminal, browser, JSON lines and the apply gate.
   const look = (p, batch, more = []) => {
@@ -386,8 +408,16 @@ export function createEngine({
       const gone = db.drop(p)
       plans?.drop?.(p)
       trust?.drop?.(p)
+      media?.drop?.(p)
       projects.splice(projects.indexOf(p), 1)
       return { removed: p.name, dir: moved.dir, chats: gone, warnings: moved.note ? [moved.note] : [] }
+    }
+    if (a.op === 'shot') {
+      // One picture of one message, by the name it was given. Read from where Fxtive keeps it, never from a path.
+      const shot = db.get(p, a.id).body[a.index]?.shots?.find((s) => s.name === a.name)
+      ensure(shot, 'Kuvaa ei ole.')
+      const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }[shot.name.split('.').pop().toLowerCase()]
+      return { name: shot.name, type, data: media.get(p, shot.digest).toString('base64') }
     }
     if (a.op === 'profile') return profile(p)
     if (a.op === 'context')

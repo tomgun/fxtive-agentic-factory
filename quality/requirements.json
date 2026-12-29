@@ -1436,6 +1436,59 @@
       ]
     },
     {
+      "id": "FX-SHOT-01",
+      "must": "Tekijän työkopion kansiossa fxtive-shots/ olevat kuvat (png, jpg, webp) tuodaan tuloksen näytöksi muutosjoukon viereen: ne tallennetaan projektin ulkopuolelle tiivisteen mukaan, luetaan nimellä viestistä eikä polusta, säilyvät työkopion poistuttua eivätkä koskaan tule muutosjoukkoon tai projektin tiedostoiksi. Kuvia otetaan enintään 12 ja kukin enintään 5 Mt, ja pois jätetyistä kerrotaan. Claude-virtuaalikoneen kuvassa on selain ja Playwright, ja tekijän tehtävänanto kertoo kansion; Codex-kuva on ennallaan.",
+      "files": [
+        "factory/batch.mjs",
+        "factory/commands.mjs",
+        "factory/ledger.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js",
+        "vm.go"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#screenshots in a work copy come along as evidence beside the change set, are kept outside the project and never become project files",
+        "local/fxtive#TestEnv"
+      ],
+      "mutations": [
+        {
+          "id": "M-SHOTOUT",
+          "file": "factory/batch.mjs",
+          "before": "  for (const side of [mine, theirs]) for (const key of ['files', 'assets']) side[key] = side[key].filter((n) => !n.startsWith(shotFolder))\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#screenshots in a work copy come along as evidence beside the change set, are kept outside the project and never become project files"
+        },
+        {
+          "id": "M-SHOTCAP",
+          "file": "factory/commands.mjs",
+          "before": "      if (kept.length === 12) break\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#screenshots in a work copy come along as evidence beside the change set, are kept outside the project and never become project files"
+        },
+        {
+          "id": "M-SHOTSIZE",
+          "file": "factory/commands.mjs",
+          "before": "if (shot.size <= 5 * 1024 * 1024) kept.push",
+          "after": "if (true) kept.push",
+          "test": "factory/tests/commands.mjs#screenshots in a work copy come along as evidence beside the change set, are kept outside the project and never become project files"
+        },
+        {
+          "id": "M-SHOTNAME",
+          "file": "factory/commands.mjs",
+          "before": "?.shots?.find((s) => s.name === a.name)",
+          "after": "?.shots?.[0]",
+          "test": "factory/tests/commands.mjs#screenshots in a work copy come along as evidence beside the change set, are kept outside the project and never become project files"
+        },
+        {
+          "id": "M-VMBROWSER",
+          "file": "vm.go",
+          "before": "if engine == \"claude\" {\n\t\t\tbrowser = vmBrowser",
+          "after": "if engine == \"codex\" {\n\t\t\tbrowser = vmBrowser",
+          "test": "local/fxtive#TestEnv"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

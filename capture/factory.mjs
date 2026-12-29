@@ -447,10 +447,16 @@ try {
   assert.match(await q('#notice').textContent(), /Työkopio tehty/)
   assert.ok(readdirSync(work).includes('style.css') && !readdirSync(work).includes('.git'))
   appendFileSync(join(work, 'style.css'), '\n.worker { color: teal }\n')
+  // A picture the worker left of its result is shown beside the change set and stays out of the project.
+  mkdirSync(join(work, 'fxtive-shots'))
+  writeFileSync(join(work, 'fxtive-shots', 'mobile.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   await button('Tuo muutokset')
   await q('#modal').waitFor({ state: 'hidden' })
   await page.getByText('Muutosjoukko työkopiosta labwork').waitFor()
   await page.getByText('.worker { color: teal }').first().waitFor()
+  await page.waitForFunction(() => document.querySelector('.shots img')?.naturalWidth === 1)
+  assert.equal(await q('.shots figcaption').textContent(), 'mobile.png · 1 kt')
+  assert.equal(existsSync(join(other, 'fxtive-shots')), false)
   assert.equal(readFileSync(join(other, 'style.css'), 'utf8'), labStyle)
   // The combined review shows what would be saved. The task names no accepted criterion and this
   // server may not run tests, so the first gate stops it and nothing is written.
@@ -549,7 +555,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal, screenshots',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { trustStore, usageMeter, planStore } from './ledger.mjs'
+import { trustStore, usageMeter, planStore, mediaStore } from './ledger.mjs'
 import { emptyPlan, valid } from './plan.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
@@ -89,6 +89,8 @@ async function main() {
     limits: settings?.limits,
     work: args.includes('--vm') ? work : undefined,
     trust: trustStore(path.join(dir, 'trust')),
+    // Pictures are kept here too, so a result brought in the terminal shows them in the browser.
+    media: mediaStore(path.join(dir, 'media')),
     vcs: { commit, review, drop },
     plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
     operator: userInfo().username,

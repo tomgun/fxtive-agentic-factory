@@ -35,11 +35,16 @@ function hunk(from, to) {
 // A copy of the project, such as a worker's result, is untrusted input to the same rules.
 // base: file digests when the copy was made. With it only the worker's own changes come back,
 // and a file changed on both sides stops the import instead of reverting the user's edit.
+// Where a worker leaves pictures of what it made.
+export const shotFolder = 'fxtive-shots/'
 export function fromCopy(p, copy, tests = [], open = [], base, limits = assetLimits) {
   const mb = (n) => Math.max(1, Math.ceil(n / 1048576))
   const mine = list(p),
     theirs = list(copy)
   ensure(!mine.limited && !theirs.limited, 'Rajaa projekti pienempään kansioon.')
+  // A worker's screenshots are evidence shown beside the result, never a change to the project.
+  const shots = theirs.assets.filter((n) => n.startsWith(shotFolder) && /\.(?:png|jpe?g|webp)$/i.test(n))
+  for (const side of [mine, theirs]) for (const key of ['files', 'assets']) side[key] = side[key].filter((n) => !n.startsWith(shotFolder))
   const known = new Set(mine.files),
     kept = new Set(theirs.files)
   const edits = [],
@@ -89,6 +94,7 @@ export function fromCopy(p, copy, tests = [], open = [], base, limits = assetLim
   const [first, second] = [edits.filter(accepts), edits.filter((e) => !accepts(e))]
   return {
     skipped: Math.max(0, theirs.other - mine.other),
+    shots,
     acceptance: first.length ? build(first, inputs, p, tests, open, true) : undefined,
     work: second.length ? build(second, inputs, p, tests, [], true) : undefined,
   }

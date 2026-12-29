@@ -311,6 +311,12 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 - **Rajat:** keskustelujen poisto on pysyvä eikä siitä tehdä vientiä ensin. Projektin työkopiot ja Git-työpuut muualla levyllä jäävät paikalleen. Jos asetuksista poisto epäonnistuu, siitä kerrotaan. Päätteessä komentoa ei ole. Uudelleen nimetty kansio ei palaudu projektiksi itsestään: se lisätään asetuksiin käsin, ja keskustelut ovat silloin poissa.
 - **Operaattorin huomio 29.12.2026:** eri projektien kehityspalvelimet ovat eri porteissa. Staattinen esikatselu käyttää yhtä porttia ja projektikohtaista polkua; kehityspalvelimille (C11 kohdetyyppi 2) tulee projektikohtainen portti ja välitys. Toteuttamatta.
 
+## Valmistunut 29.12.2026 · selain virtuaalikoneessa ja kuvakaappaukset näytöksi (Fable, macOS arm64) · FX-SHOT-01
+
+- **Tehty:** Claude-virtuaalikoneen kuvassa on Chromium ja Playwright 1.56.1 (`vm.go`, `vmBrowser`): komento `playwright` ja paketti, jonka työkopion skripti löytää asentamatta mitään (`/node_modules` on linkki). Operaattorin kuva rakennettu uudelleen (1 min 55 s) ja kokeiltu: komento ja ESM-skripti ottivat kuvan virtuaalikoneessa, ja kuva näkyi isännällä. Työkopion kansion `fxtive-shots/` kuvat tuodaan näytöksi viestiin (`m.shots`), tallennetaan `~/.fxtive/media/PROJEKTI/TIIVISTE` (`mediaStore`), haetaan komennolla `shot` ja näytetään selaimessa muutosjoukon vieressä; napsautus avaa kuvan suurena. Kansio ei koskaan tule muutosjoukkoon. Projektin poisto poistaa myös kuvat.
+- **Tarkoituksellinen muutos:** tekijän tehtävänanto tiivistetty, koska selainohje nosti sen yli kokeilun 3000 tavun rajan (nyt 2696). Resurssityyppien luettelo on tehtävänannossa enää yleisnimin.
+- **Rajat:** kuvia ei siivota (ne poistuvat vain projektin poistossa), ei viedä haaraan tai PR:ään eikä näytetä päätteessä. Kuvan sisältöä ei tarkisteta: pääte ratkaisee tyypin. Avointa ehdotusta ei vieläkään voi kokeilla ennen hyväksyntää, eikä kehityspalvelimia käynnistetä (C11 kohdetyyppi 2, projektikohtaiset portit). Codex-kuvassa ei ole selainta. Isännän Playwright-testisovitinta ei ole: selain on agentin käytössä, ei hyväksynnän ratkaisevassa tarkistuksessa.
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

@@ -23,7 +23,7 @@ const vmBase = `FROM node:24.14.0-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends python3 git zsh ca-certificates curl && rm -rf /var/lib/apt/lists/*
 RUN usermod -l claude -d /home/claude -m -s /bin/zsh node
 RUN npm install --global --no-audit --no-fund %s && %s --version
-USER claude
+%sUSER claude
 WORKDIR /home/claude
 RUN mkdir -p /home/claude/.claude-data && touch /home/claude/.zshrc
 ENV CLAUDE_CONFIG_DIR=/home/claude/.claude-data
@@ -32,6 +32,10 @@ ENV LANG=C.UTF-8
 WORKDIR /work
 ENTRYPOINT ["/usr/bin/env"]
 CMD ["zsh"]
+`
+
+const vmBrowser = `ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN mkdir -p /opt/pw && cd /opt/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.56.1 && node_modules/.bin/playwright install --with-deps chromium && ln -s /opt/pw/node_modules /node_modules && ln -s /opt/pw/node_modules/.bin/playwright /usr/local/bin/playwright && chmod -R a+rX /opt/ms-playwright /opt/pw
 `
 
 func vmFiles() Files {
@@ -55,7 +59,13 @@ func vmFiles() Files {
 			hosts = []string{"chatgpt.com", "auth.openai.com", "api.openai.com"}
 		}
 		pref := "flavors/claude-eng-" + engine + "/"
-		files[pref+"Dockerfile"] = fmt.Sprintf(vmBase, pkg, engine)
+		// The Claude worker gets a browser, so it sees what it builds and can leave screenshots of it.
+		// The package sits above /work, where a script in the work copy finds it without installing anything.
+		browser := ""
+		if engine == "claude" {
+			browser = vmBrowser
+		}
+		files[pref+"Dockerfile"] = fmt.Sprintf(vmBase, pkg, engine, browser)
 		files[pref+"isolagent.toml"] = "allow = " + encode(hosts) + "\nmodel_access = \"subscription\"\ntunnel_ports = []\n"
 	}
 	return files

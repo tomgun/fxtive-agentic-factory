@@ -199,6 +199,33 @@ export function planStore(dir, { emptyPlan, valid }) {
     },
   }
 }
+/**
+ * Pictures that show a result, such as a worker's screenshots. Kept outside the project by their
+ * digest, one folder per project, so they never become project files and outlive the work copy.
+ */
+export function mediaStore(dir) {
+  const folder = (p) => {
+    ensure(/^[\w-]{1,64}$/.test(String(p?.id ?? '')), 'Kuvien projektitunniste ei kelpaa.')
+    return path.join(dir, p.id)
+  }
+  return {
+    put(p, bytes) {
+      const digest = hash(bytes),
+        file = path.join(folder(p), digest)
+      fs.mkdirSync(folder(p), { recursive: true, mode: 0o700 })
+      if (!fs.existsSync(file)) replace(file, bytes)
+      return digest
+    },
+    get(p, digest) {
+      ensure(typeof digest === 'string' && /^[0-9a-f]{64}$/.test(digest), 'Kuvaa ei ole.')
+      const file = path.join(folder(p), digest),
+        s = fs.lstatSync(file, { throwIfNoEntry: false })
+      ensure(s?.isFile() && s.nlink === 1, 'Kuvaa ei ole.')
+      return fs.readFileSync(file)
+    },
+    drop: (p) => fs.rmSync(folder(p), { recursive: true, force: true }),
+  }
+}
 /** Fxtive's own calls per subscription, kept for a week. Only times, provider, token counts and what the service told of its limits. */
 export function usageMeter(file) {
   const meter = {

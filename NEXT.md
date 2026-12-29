@@ -301,7 +301,7 @@ Operaattorin hyväksyntä 29.12.2026: binääriresurssit kuuluvat hyväksyntäpo
 5. PÄÄTETTY 29.12.2026: käyttöliittymän muutoksista kuvat katselmointiin (haara tai PR), ja operaattori kokeilee ehdotettua muutosta itse ennen hyväksyntää: selainsovellus localhostissa tai asennettuna VPS:lle tai pilveen, muu ohjelma (mobiilisimulaattori, VST-isäntä) projektikohtaisella käynnistyskomennolla omalla koneella. Staattinen esikatselu tallennetusta tilasta on tehty (FX-PREVIEW-01), muu toteuttamatta.
 6. PÄÄTETTY 29.12.2026: Playwright ajetaan virtuaalikoneessa ja kuvat tuodaan työkopiosta tiedostoina. Toteuttamatta.
 7. PÄÄTETTY 29.12.2026: oletus on katselmoitu työtapa (haara tai PR). Projektin voi aloittaa kokeilevassa tilassa, jolloin tallennus menee suoraan päähaaraan, ellei toisin valita. Valinta tehdään projektia luotaessa ja on vaihdettavissa; se ja GitHub-push-lupa ovat projektikohtaisia asetuksia projektin ulkopuolella. Toteuttamatta: Fxtivessä ei vielä ole projektikohtaista tilaa.
-8. Itsenäisen etenemisen katto: montako tehtävää ja kutsua agentti saa tehdä peräkkäin ilman vahvistusta.
+8. Itsenäisen etenemisen katto: operaattori 29.12.2026: "riittävän monta", ei osaa nimetä lukua. Ylläpitäjän oletus, säädettävä: jatketaan, kunnes 5 h ikkunasta on käytetty 80 % tai viikosta 90 % (samat rajat kuin FX-WORK-02), enintään 10 tehtävää käynnistystä kohti, ja pysähdytään ensimmäiseen tehtävään, joka ei läpäise testejä tai tarvitsee päätöksen. Toteuttamatta.
 9. Vaatimustenhallinnan D13–D17 hyväksyntä ja siirtopaketin allekirjoitus (D16), auki 28.12. alkaen.
 
 ## Ylläpitoistunnon käynnistys

@@ -1571,6 +1571,90 @@
       ]
     },
     {
+      "id": "FX-SERVE-01",
+      "must": "Projektin oman palvelimen voi käynnistää kokeiltavaksi käyttöliittymästä, kun agenttityö virtuaalikoneessa on sallittu. Palvelin ajetaan virtuaalikoneessa kertakäyttöisestä kopiosta, joka sisältää vain Fxtiven lukemat ja kuljettamat tiedostot: projektin tallennetusta tilasta tai projektin vieressä olevasta työkopiosta. Yksi vieraan portti julkaistaan isännän osoitteeseen 127.0.0.1 omaan vapaaseen porttiinsa, jota selain suostuu avaamaan. Käynnistyskomento ja portti ovat käyttäjän oma asetus projektin ulkopuolella, tallennettuna vasta onnistuneen käynnistyksen jälkeen. Projektilla on yksi palvelin kerrallaan, epäonnistunut käynnistys kertoo syyn ja palvelimen tulosteen, ja pysäytys sammuttaa koneen, vapauttaa portin ja poistaa kopion. Projektiin ei kirjoiteta mitään.",
+      "files": [
+        "factory/runner.mjs",
+        "factory/commands.mjs",
+        "factory/ledger.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js",
+        "vm.go",
+        "factory.go",
+        "main.go"
+      ],
+      "tests": [
+        "factory/tests/runner.mjs#a project server runs from a throwaway copy on a free port of its own, says why it failed, and leaves nothing behind when stopped",
+        "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request",
+        "local/fxtive#TestVMRun"
+      ],
+      "mutations": [
+        {
+          "id": "M-RUNREFUSED",
+          "file": "factory/runner.mjs",
+          "before": "!taken.has(n) && !refused.has(n) && (await free(n))",
+          "after": "!taken.has(n) && (await free(n))",
+          "test": "factory/tests/runner.mjs#a project server runs from a throwaway copy on a free port of its own, says why it failed, and leaves nothing behind when stopped"
+        },
+        {
+          "id": "M-RUNSTOPVM",
+          "file": "factory/runner.mjs",
+          "before": "if (vm) await new Promise((done) => spawn(bin, ['_factory-stop', vm]",
+          "after": "if (false) await new Promise((done) => spawn(bin, ['_factory-stop', vm]",
+          "test": "factory/tests/runner.mjs#a project server runs from a throwaway copy on a free port of its own, says why it failed, and leaves nothing behind when stopped"
+        },
+        {
+          "id": "M-RUNCOPYGONE",
+          "file": "factory/runner.mjs",
+          "before": "        taken.delete(port)\n        fs.rmSync(dir, { recursive: true, force: true })",
+          "after": "        taken.delete(port)",
+          "test": "factory/tests/runner.mjs#a project server runs from a throwaway copy on a free port of its own, says why it failed, and leaves nothing behind when stopped"
+        },
+        {
+          "id": "M-SERVEONE",
+          "file": "factory/commands.mjs",
+          "before": "      ensure(!serving.has(p.id), 'Projektin palvelin on jo käynnissä. Pysäytä se ensin.')\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
+        },
+        {
+          "id": "M-SERVECOPY",
+          "file": "factory/commands.mjs",
+          "before": "ensure(c.root === beside + name && baseOf(c), 'Kansio '",
+          "after": "ensure(c.root === beside + name, 'Kansio '",
+          "test": "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
+        },
+        {
+          "id": "M-SERVEPERM",
+          "file": "factory/commands.mjs",
+          "before": "...(db && edit && runner && prefs ? ['server'] : [])",
+          "after": "...(db && runner && prefs ? ['server'] : [])",
+          "test": "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
+        },
+        {
+          "id": "M-SERVECOMMAND",
+          "file": "factory/commands.mjs",
+          "before": " && !/[\\x00-\\x1f\\x7f]/.test(want.command), 'Tarkista käynnistyskomento",
+          "after": ", 'Tarkista käynnistyskomento",
+          "test": "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
+        },
+        {
+          "id": "M-VMRUNGIT",
+          "file": "vm.go",
+          "before": "\tneed(!exists(path(workdir, \".git\")), \"Git-työpuuta ei viedä virtuaalikoneeseen. Käytä tavallista kopiota.\")\n",
+          "after": "",
+          "test": "local/fxtive#TestVMRun"
+        },
+        {
+          "id": "M-VMSTOPNAME",
+          "file": "vm.go",
+          "before": "\tneed(match(\"^eng-[0-9a-f]{16}$\", name), \"Virheellinen virtuaalikoneen nimi\")\n",
+          "after": "",
+          "test": "local/fxtive#TestVMRun"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

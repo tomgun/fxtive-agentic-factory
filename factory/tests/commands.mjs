@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { project } from '../project.mjs'
 import { store } from '../store.mjs'
-import { mediaStore, feedbackBox } from '../ledger.mjs'
+import { mediaStore, feedbackBox, projectPrefs } from '../ledger.mjs'
 import { createEngine } from '../commands.mjs'
 import { fileURLToPath } from 'node:url'
 
@@ -604,6 +604,63 @@ test('an idea about Fxtive itself is written down from any interface, kept outsi
   assert.match(maint('--done').stdout, /Siirretty 2 ideaa/)
   assert.deepEqual([fs.existsSync(path.join(dir, '.fxtive', 'feedback.jsonl')), fs.readFileSync(path.join(dir, '.fxtive', 'feedback.done.jsonl'), 'utf8').trim().split('\n').length], [false, 3])
   assert.match(maint().stdout, /Ei odottavia kehitysideoita/)
+})
+test('the project\'s own server is started by the person\'s saved command from the saved state or a work copy, one at a time, and stopped on request', async (t) => {
+  const state = fs.mkdtempSync(path.join(tmpdir(), 'fx-prefs-'))
+  t.after(() => fs.rmSync(state, { recursive: true, force: true }))
+  const calls = [],
+    stops = []
+  let fail
+  const runner = {
+    async start(a) {
+      if (fail) throw Error(fail)
+      calls.push(a)
+      let end
+      const exited = new Promise((done) => (end = done))
+      const n = calls.length
+      return { port: 4180 + n, minutes: 120, remote: 'https://kone.ts.net:' + (4180 + n) + '/', notes: ['välitys lisätty'], exited, stop: async () => (stops.push(n), end()), log: () => 'kuuntelee' }
+    },
+  }
+  const prefs = projectPrefs(state)
+  const { run, home, p, engine } = setup(t, { history: true, edit: true, runner, prefs })
+  const closed = setup(t, { history: true, edit: false, runner, prefs })
+  assert.equal((await closed.run('init')).operations.includes('server'), false)
+  assert.ok((await run('init')).operations.includes('server'))
+  // Nothing runs and nothing is saved yet. Without a command there is nothing to start.
+  assert.deepEqual(await run('server'), { running: null, saved: null, copies: [] })
+  await assert.rejects(run('server', { start: true }), /Anna käynnistyskomento/)
+  for (const bad of [{ command: '', port: 3000 }, { command: 'x'.repeat(501), port: 3000 }, { command: 'node a.mjs\nrm x', port: 3000 }, { command: 'node a.mjs', port: 0 }, { command: 'node a.mjs', port: 70000 }, { command: 'node a.mjs', port: '3000' }])
+    await assert.rejects(run('server', { start: true, ...bad }), /käynnistyskomento|portti/, JSON.stringify(bad))
+  assert.deepEqual([calls.length, prefs.load(p)], [0, {}])
+  // The first start names the command and the port the server listens on. They are remembered outside the project.
+  const up = await run('server', { start: true, command: 'node server.mjs --port $PORT', port: 3000 })
+  assert.deepEqual([up.running.port, up.running.remote, up.running.from, up.running.notes, up.saved], [4181, 'https://kone.ts.net:4181/', null, ['välitys lisätty'], { command: 'node server.mjs --port $PORT', port: 3000 }])
+  assert.deepEqual([calls[0].source.root, calls[0].command, calls[0].guest], [p.root, 'node server.mjs --port $PORT', 3000])
+  assert.deepEqual([prefs.load(p).run, fs.readdirSync(p.root)], [{ command: 'node server.mjs --port $PORT', port: 3000 }, ['example.js']])
+  // One at a time for a project. Stopping ends it, and the next start needs no command.
+  await assert.rejects(run('server', { start: true }), /on jo käynnissä/)
+  assert.deepEqual([(await run('server', { stop: true })).running, stops], [null, [1]])
+  // A work copy beside the project can be started instead, to try a change before it is saved. Nothing else can.
+  const copy = path.join(home, 'project-tyo-abc')
+  fs.cpSync(p.root, copy, { recursive: true })
+  await assert.rejects(run('server', { start: true, copy: 'project-tyo-abc' }), /ei ole työkopio/)
+  fs.writeFileSync(copy + '.fxtive-base.json', JSON.stringify({ schema: 1, files: {} }))
+  runner.copies = () => ['project-tyo-abc', 'puuttuu', '../project']
+  for (const bad of ['../project', '.', 'project', 'puuttuu', 'a/b']) await assert.rejects(run('server', { start: true, copy: bad }), /työkopio/, bad)
+  const tried = await run('server', { start: true, copy: 'project-tyo-abc' })
+  assert.deepEqual([tried.running.from, calls[1].source.root, calls[1].command, tried.copies], ['project-tyo-abc', fs.realpathSync(copy), 'node server.mjs --port $PORT', ['project-tyo-abc']])
+  // A server that ends by itself is no longer shown as running.
+  await calls.length
+  await run('server', { stop: true })
+  // A failed start says why and leaves nothing running or saved anew.
+  fail = 'Palvelin sammui heti käynnistyksen jälkeen. Tuloste: Error'
+  await assert.rejects(run('server', { start: true, command: 'node muu.mjs', port: 3001 }), /sammui heti/)
+  assert.deepEqual([(await run('server')).running, prefs.load(p).run.command], [null, 'node server.mjs --port $PORT'])
+  fail = undefined
+  // Closing the engine stops what runs.
+  await run('server', { start: true })
+  await engine.close()
+  assert.deepEqual(stops, [1, 2, 3])
 })
 test('tests added by a work copy never run without the explicit permission to run project code', async (t) => {
   const { run, home, p } = setup(t, { history: true, edit: true })

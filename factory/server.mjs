@@ -8,13 +8,14 @@ import { spawn, spawnSync } from 'node:child_process'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { trustStore, usageMeter, planStore, mediaStore, feedbackBox } from './ledger.mjs'
+import { trustStore, usageMeter, planStore, mediaStore, feedbackBox, projectPrefs } from './ledger.mjs'
 import { emptyPlan, valid } from './plan.mjs'
 import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
 import { readSettings, addProject, removeProject } from './settings.mjs'
 import { createIn, retireDir } from './scaffold.mjs'
 import { answer, hostOk, copies } from './preview.mjs'
 import { wanted, plan } from './tailnet.mjs'
+import { createRunner } from './runner.mjs'
 import { commit, review, drop } from './vcs.mjs'
 process.umask(0o077)
 // One command: without a project on the command line the settings file says what to open and how.
@@ -120,6 +121,20 @@ const create = (name) => {
   }
   return made
 }
+// A project's own server runs in a virtual machine, so it is offered only where agent work is.
+// Each gets a port of its own, and with the person's leave the private-network forwarding for it.
+const runner = options.includes('--vm')
+  ? createRunner({
+      bin: process.env.FX_BIN,
+      ports: [4200, 4219],
+      forward: (port) => {
+        const host = /^https:\/\/([a-z0-9.-]+\.ts\.net)(?::\d+)?$/.exec(remote || '')?.[1]
+        if (!host || !settings?.tailscale) return { notes: [] }
+        return { remote: 'https://' + host + ':' + port + '/', notes: forward([{ https: port, local: port }]) }
+      },
+    })
+  : undefined
+if (runner) runner.copies = (p) => copies([p]).filter((c) => c.name.startsWith(p.name + '-')).map((c) => c.name)
 // The settings file is replaced whole or not at all.
 const rewrite = (change) => {
   const next = change(fs.readFileSync(file, 'utf8'))
@@ -161,6 +176,8 @@ const engine = createEngine({
   trust: trustStore(path.join(dir, 'trust')),
   media: mediaStore(path.join(dir, 'media')),
   feedback: feedbackBox(path.join(dir, 'feedback.jsonl')),
+  runner,
+  prefs: projectPrefs(path.join(dir, 'projects')),
   plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
   vcs: { commit, review, drop },
   operator: userInfo().username,
@@ -258,8 +275,7 @@ if (shown)
     .listen(shown.port, '127.0.0.1')
 // With the person's leave in the settings, the start adds the private-network forwarding that the
 // named addresses need. Fixed commands, inside the private network only, and never over what is there.
-function forward() {
-  const want = wanted({ port: fixed, origin: remote, preview: shown })
+function forward(want = wanted({ port: fixed, origin: remote, preview: shown })) {
   if (!settings?.tailscale || !want.length) return []
   const tailscale = (args) => spawnSync('tailscale', args, { encoding: 'utf8', timeout: 15000 })
   const seen = tailscale(['serve', 'status', '--json'])

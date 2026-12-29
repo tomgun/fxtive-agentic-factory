@@ -21,6 +21,7 @@ Ylläpitäjä kehittää tätä repoa suoraan Claude Codessa tai Codexissa. ./de
 | Asetustiedosto: lukija, kysymällä tehty tiedosto, päätteen käynnistys, tilausten käyttö (puhdas) ja `fxtive configure` | factory/settings.mjs, factory/configure.mjs | node --test factory/tests/settings.mjs |
 | Esikatselu: projektin tiedostot omasta portistaan, vain luku (puhdas vastausfunktio; kuuntelija `server.mjs`:ssä) | factory/preview.mjs | node --test factory/tests/preview.mjs |
 | Yksityisverkon välitykset käynnistyksessä (puhdas suunnitelma; ajo `server.mjs`:ssä) | factory/tailnet.mjs | node --test factory/tests/tailnet.mjs |
+| Projektin oman palvelimen ajo virtuaalikoneessa kopiosta, portin varaus ja valmiuden odotus (sovitin; koneen käynnistys `vm.go` `vmRun`) | factory/runner.mjs | node --test factory/tests/runner.mjs ja go test -run TestVMRun . |
 | Historian pysyvyys | factory/store.mjs | node --test factory/tests/check.mjs |
 | Syöte ja konteksti | factory/chat.mjs, context.mjs, workflow.mjs | node --test factory/tests/workflow.mjs |
 | Tiedostorajat, ehdotukset ja testikopio | factory/project.mjs, batch.mjs, verify.mjs | node --test factory/tests/workflow.mjs |

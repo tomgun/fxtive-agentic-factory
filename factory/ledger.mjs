@@ -227,6 +227,31 @@ export function mediaStore(dir) {
   }
 }
 /**
+ * The person's own settings for one project, such as the command that starts its server. Kept
+ * outside the project, so that no change set can alter what is run.
+ */
+export function projectPrefs(dir) {
+  const file = (p) => {
+    ensure(/^[\w-]{1,64}$/.test(String(p?.id ?? '')), 'Asetusten projektitunniste ei kelpaa.')
+    return path.join(dir, p.id + '.json')
+  }
+  return {
+    load(p) {
+      const s = fs.lstatSync(file(p), { throwIfNoEntry: false })
+      if (!s) return {}
+      ensure(s.isFile() && s.nlink === 1 && s.size <= 64000, 'Projektin asetukset eivät kelpaa.')
+      const o = JSON.parse(fs.readFileSync(file(p), 'utf8'))
+      ensure(o && typeof o === 'object' && !Array.isArray(o), 'Projektin asetukset eivät kelpaa.')
+      return o
+    },
+    save(p, o) {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+      replace(file(p), JSON.stringify(o, null, 2) + '\n')
+    },
+    drop: (p) => fs.rmSync(file(p), { force: true }),
+  }
+}
+/**
  * Ideas about Fxtive itself, written down while using it. One line each in a file of the person's
  * own, outside every project, for the maintainer session to read. Never sent anywhere.
  */

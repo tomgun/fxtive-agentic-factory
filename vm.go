@@ -131,12 +131,13 @@ type startedVM struct {
 }
 
 // vmUp starts a disposable VM that shares only the given folder and returns its name and shutdown.
-func vmUp(engine, workspace, idle string) (string, func()) {
+func vmUp(engine, workspace, idle string, extra ...string) (string, func()) {
 	dir := path(state(), "vm")
 	env := vmEnv()
 	flavor := "claude-eng-" + provider(engine)
 	name := "eng-" + nonce()
-	cfg := decode[startedVM](run(dir, env, "", 2*time.Minute, "isolagent", "up", "--name", name, "--flavor", flavor, "--no-project-file", "--idle-timeout", idle, "--json", workspace))
+	args := append([]string{"up", "--name", name, "--flavor", flavor, "--no-project-file", "--idle-timeout", idle}, extra...)
+	cfg := decode[startedVM](run(dir, env, "", 2*time.Minute, "isolagent", append(args, "--json", workspace)...))
 	need(!cfg.Existing && cfg.Name == name, "Odottamaton virtuaalikone")
 	down := func() {
 		if err := guarded(func() { run(dir, env, "", 45*time.Second, "isolagent", "down", name) }); err != nil {
@@ -213,4 +214,30 @@ except Exception:
 `)
 	args := []string{"exec", "--name", name, "--cwd", "/work", "--no-tty", "--", "python3", "-I", "-c", code, provider(engine), "work", engine, fmt.Sprint(turns), fmt.Sprint(minutes)}
 	return run(path(state(), "vm"), vmEnv(), prompt, time.Duration(minutes+3)*time.Minute, "isolagent", args...)
+}
+
+// vmRun starts the project's own server inside a VM whose only share is a throwaway copy, and
+// publishes one guest port on the host's loopback. The command is the operator's, never a model's.
+// It ends by itself after the given minutes, when the command exits or when the VM is stopped.
+func vmRun(command, workdir string, host, guest, minutes int) {
+	need(host >= 1024 && host <= 65535 && guest >= 1 && guest <= 65535 && minutes >= 1 && minutes <= 240, "Rajat: isännän portti 1024–65535, vieraan portti 1–65535 ja 1–240 minuuttia")
+	need(len(command) >= 1 && len(command) <= 2000 && !strings.ContainsRune(command, 0), "Virheellinen käynnistyskomento")
+	actual, e := filepath.EvalSymlinks(workdir)
+	info, statErr := os.Stat(workdir)
+	need(e == nil && statErr == nil && filepath.IsAbs(workdir) && actual == workdir && info.IsDir(), "Anna kopion koko polku")
+	need(!exists(path(workdir, ".git")), "Git-työpuuta ei viedä virtuaalikoneeseen. Käytä tavallista kopiota.")
+	name, down := vmUp("claude", workdir, fmt.Sprintf("%dm", minutes+5), "-p", fmt.Sprintf("%d:%d", host, guest))
+	defer down()
+	// The caller reads this line to know which VM to stop.
+	fmt.Println("fxtive-run " + name)
+	cmd := interactive(path(state(), "vm"), vmEnv(), "isolagent", "exec", "--name", name, "--cwd", "/work", "--no-tty", "--env", fmt.Sprintf("PORT=%d", guest), "--env", "HOST=0.0.0.0", "--", "timeout", fmt.Sprintf("%dm", minutes), "sh", "-c", command)
+	cmd.Stdin = nil
+	cmd.Stderr = os.Stdout
+	_ = cmd.Run()
+}
+
+// vmStop stops one VM that vmRun started. Only a name of the form vmUp gives is accepted.
+func vmStop(name string) {
+	need(match("^eng-[0-9a-f]{16}$", name), "Virheellinen virtuaalikoneen nimi")
+	run(path(state(), "vm"), vmEnv(), "", 45*time.Second, "isolagent", "down", name)
 }

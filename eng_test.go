@@ -204,6 +204,55 @@ esac
 		}
 	}
 }
+func TestVMRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	put(path(dir, "isolagent"), `#!/bin/sh
+set -eu
+case "$1" in
+up)
+  [ "$8" = "35m" ] && [ "$9" = "-p" ] && [ "${10}" = "4180:3000" ] && [ "${11}" = "--json" ]
+  echo "${12}" > "$HOME/shared"
+  printf '{"name":"%s","flavor":"%s","workdir":"%s","guest_workdir":"/work","already_running":false}' "$3" "$5" "${12}" ;;
+exec)
+  [ "$6" = "--no-tty" ] && [ "$8" = "PORT=3000" ] && [ "${10}" = "HOST=0.0.0.0" ]
+  [ "${12}/${13}/${14}/${15}" = "timeout/30m/sh/-c" ]
+  printf '%s' "${16}" > "$HOME/command"
+  echo listening ;;
+down) echo "$2" >> "$HOME/down" ;;
+*) exit 12 ;;
+esac
+`)
+	must(os.Chmod(path(dir, "isolagent"), 0700))
+	vmCommand("vm-init", "")
+	work, e := filepath.EvalSymlinks(t.TempDir())
+	must(e)
+	// The server's command is passed whole, the one port is published, and the VM is stopped when the command ends.
+	vmRun("node server.mjs --port $PORT", work, 4180, 3000, 30)
+	if get(path(dir, "command")) != "node server.mjs --port $PORT" || get(path(dir, "shared")) != work+"\n" || !exists(path(dir, "down")) {
+		t.Fatal()
+	}
+	must(os.Remove(path(dir, "down")))
+	// Only a VM name of the form this program gives can be stopped.
+	vmStop("eng-0123456789abcdef")
+	if get(path(dir, "down")) != "eng-0123456789abcdef\n" {
+		t.Fatal()
+	}
+	put(path(work, ".git"), "gitdir: /host/repo")
+	for _, bad := range []func(){
+		func() { vmRun("x", work, 4180, 3000, 30) },
+		func() { vmRun("", t.TempDir(), 4180, 3000, 30) },
+		func() { vmRun("x", "suhteellinen", 4180, 3000, 30) },
+		func() { vmRun("x", t.TempDir(), 80, 3000, 30) },
+		func() { vmRun("x", t.TempDir(), 4180, 0, 30) },
+		func() { vmRun("x", t.TempDir(), 4180, 3000, 241) },
+		func() { vmStop("eng-probe1") },
+		func() { vmStop("../x") },
+	} {
+		fails(t, bad)
+	}
+}
 func TestVMWork(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)

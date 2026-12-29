@@ -89,6 +89,8 @@ try {
   assert.equal((await fetch(new URL(url).origin + '/api', { method: 'POST' })).status, 403)
   await page.goto(url)
   await q('#projects option').first().waitFor({ state: 'attached' })
+  // The project server needs the virtual machine, which this run does not have: the button is not offered.
+  assert.equal(await q('#devserver').isVisible(), false)
   // An idea about Fxtive itself is written down from the browser and lands in the maintainer's file.
   await q('#feedback').click()
   await q('textarea[aria-label="Idea Fxtiven kehittämiseen"]').pressSequentially('Linkki esikatseluun aloitusnäkymään')

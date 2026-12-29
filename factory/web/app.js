@@ -898,6 +898,62 @@ async function projectChange() {
   show(null)
 }
 $('projects').onchange = projectChange
+// The project's own server, for an application that needs one to be tried. It runs in a virtual
+// machine from a copy of the files, on a port of its own.
+async function serverDialog(x) {
+  x ||= await api('server')
+  if (x.running) {
+    const r = x.running
+    const local = el('a', 'Avaa tällä koneella: http://127.0.0.1:' + r.port + '/', 'tryout')
+    local.href = 'http://127.0.0.1:' + r.port + '/'
+    local.target = '_blank'
+    local.rel = 'noopener'
+    const rows = [el('p', 'Palvelin on käynnissä: ' + (r.from ? 'työkopio ' + r.from + ', muutoksia ei ole tallennettu.' : 'projektin tallennettu tila.') + ' Se sammuu itsestään ' + r.minutes + ' minuutin kuluttua käynnistyksestä.'), local]
+    if (r.remote) {
+      const far = el('a', 'Avaa etänä: ' + r.remote, 'tryout')
+      far.href = r.remote
+      far.target = '_blank'
+      far.rel = 'noopener'
+      rows.push(el('br'), far)
+    }
+    dialog('Kehityspalvelin · ' + p.name, ...rows, ...r.notes.map((n) => el('small', n)))
+    action('Pysäytä palvelin', async () => serverDialog(await api('server', { stop: true })), true)
+    return
+  }
+  const command = el('input')
+  command.maxLength = 500
+  command.value = x.saved?.command || ''
+  command.placeholder = 'esimerkiksi node server.mjs'
+  command.setAttribute('aria-label', 'Käynnistyskomento')
+  const port = el('input')
+  port.type = 'number'
+  port.min = 1
+  port.max = 65535
+  port.value = x.saved?.port || 3000
+  port.setAttribute('aria-label', 'Portti, jota palvelin kuuntelee')
+  const source = el('select')
+  source.setAttribute('aria-label', 'Mikä versio käynnistetään')
+  source.add(option('', 'Projektin tallennettu tila'))
+  for (const name of x.copies) source.add(option(name, 'Työkopio ' + name + ' (ei vielä tallennettu)'))
+  if (x.copies.length) source.value = x.copies.at(-1)
+  dialog(
+    'Kehityspalvelin · ' + p.name,
+    el('p', 'Käynnistä projektin oma palvelin kokeiltavaksi. Se ajetaan virtuaalikoneessa projektin kopiosta, eikä projektiin kirjoiteta mitään. Pelkkiä sivuja varten riittää Kokeile selaimessa.'),
+    el('small', 'Käynnistyskomento. Ympäristömuuttuja PORT kertoo portin.'),
+    command,
+    el('small', 'Portti, jota palvelin kuuntelee virtuaalikoneessa'),
+    port,
+    el('small', 'Mikä versio käynnistetään'),
+    source,
+    el('small', 'Käynnistys kestää noin puoli minuuttia. Komento ja portti muistetaan tälle projektille.'),
+  )
+  action(
+    'Käynnistä palvelin',
+    async () => serverDialog(await api('server', { start: true, command: command.value, port: Number(port.value), ...(source.value ? { copy: source.value } : {}) })),
+    true,
+  )
+}
+$('devserver').onclick = () => serverDialog()
 // An idea about Fxtive itself, written down while it is fresh. It goes to the maintainer's list, not to the project.
 $('feedback').onclick = () => {
   const field = el('textarea')
@@ -2254,6 +2310,7 @@ async function init() {
   $('tryout').hidden = !conf.preview
   $('dropproject').hidden = !conf.operations.includes('remove')
   $('feedback').hidden = !conf.operations.includes('feedback')
+  $('devserver').hidden = !conf.operations.includes('server')
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.
   for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))

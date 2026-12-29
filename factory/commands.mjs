@@ -147,6 +147,10 @@ export function createEngine({
   root,
   // Where the project files can be tried in a browser: { port, origin? }. Only passed on to the interfaces.
   preview,
+  // Starts a project's own server for trying it out, in isolation: { start({ source, command, guest }), copies?(p) }.
+  runner,
+  // The person's settings for one project, outside the project: { load(p), save(p, o), drop(p) }.
+  prefs,
   // Where an idea about Fxtive itself is written down: { add(entry) → how many wait }.
   feedback,
   // Keeps pictures that show a result outside the project: { put(p, bytes), get(p, digest), drop(p) }.
@@ -172,14 +176,18 @@ export function createEngine({
     ...(db && edit && retire ? ['remove'] : []),
     ...(db && media ? ['shot'] : []),
     ...(feedback ? ['feedback'] : []),
+    ...(db && edit && runner && prefs ? ['server'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
     pending = new Map(),
     lastRun = new Map()
   let closed = false
+  // One server for trying a project out, per project, for as long as this process lives.
+  const serving = new Map()
   async function close() {
     closed = true
+    await Promise.allSettled([...serving.values()].map((s) => s.stop()))
     for (const c of running.values()) c.abort()
     await Promise.allSettled([...pending.values()])
   }
@@ -407,6 +415,7 @@ export function createEngine({
       ensure(projects.length > 1, 'Viimeistä projektia ei voi poistaa.')
       const chats = db.list(p)
       ensure(!chats.some((c) => running.has(c.id)), 'Projektissa on työ kesken. Pysäytä se ensin.')
+      ensure(!serving.has(p.id), 'Projektin palvelin on käynnissä. Pysäytä se ensin.')
       const token = sum(['remove', p.id, chats.map((c) => [c.id, c.rev])])
       if (a.confirm === undefined) return { name: p.name, root: p.root, chats: chats.length, to: p.name + '-DELETED', token }
       ensure(a.confirm === token, 'Projekti muuttui. Katso tilanne uudelleen.')
@@ -416,8 +425,62 @@ export function createEngine({
       plans?.drop?.(p)
       trust?.drop?.(p)
       media?.drop?.(p)
+      prefs?.drop?.(p)
       projects.splice(projects.indexOf(p), 1)
       return { removed: p.name, dir: moved.dir, chats: gone, warnings: moved.note ? [moved.note] : [] }
+    }
+    if (a.op === 'server') {
+      // The project's own server, started by the person's own command inside a virtual machine from
+      // a throwaway copy: of the saved state, or of a work copy beside the project to try a change
+      // before it is saved. The command is kept outside the project, so no change set can alter it.
+      const beside = p.root.slice(0, p.root.lastIndexOf('/') + 1)
+      const copyOf = (name) => {
+        ensure(typeof name === 'string' && /^[\w][\w.-]{0,120}$/.test(name) && name !== p.name, 'Valitse projektin vieressä oleva työkopio.')
+        let c
+        try {
+          c = project(beside + name)
+        } catch {
+          ensure(false, 'Kansio ' + name + ' ei ole työkopio.')
+        }
+        ensure(c.root === beside + name && baseOf(c), 'Kansio ' + name + ' ei ole työkopio.')
+        return c
+      }
+      const view = () => {
+        const now = serving.get(p.id)
+        return {
+          running: now ? { port: now.port, remote: now.remote || null, from: now.from, since: now.since, minutes: now.minutes, notes: now.notes } : null,
+          saved: prefs.load(p).run || null,
+          // The adapter says which folders beside the project look like work copies. Each is checked here.
+          copies: (runner.copies?.(p) || []).filter((name) => {
+            try {
+              return Boolean(copyOf(name))
+            } catch {
+              return false
+            }
+          }),
+        }
+      }
+      if (a.stop === true) {
+        await serving.get(p.id)?.stop()
+        serving.delete(p.id)
+        return view()
+      }
+      if (a.start !== true) return view()
+      ensure(!serving.has(p.id), 'Projektin palvelin on jo käynnissä. Pysäytä se ensin.')
+      const saved = prefs.load(p).run
+      const given = a.command !== undefined || a.port !== undefined
+      ensure(given || saved, 'Anna käynnistyskomento ja portti, jota palvelin kuuntelee.')
+      const want = given ? { command: a.command, port: a.port } : saved
+      ensure(typeof want.command === 'string' && want.command.trim() && want.command.length <= 500 && !/[\x00-\x1f\x7f]/.test(want.command), 'Tarkista käynnistyskomento: yksi rivi, enintään 500 merkkiä.')
+      ensure(Number.isInteger(want.port) && want.port >= 1 && want.port <= 65535, 'Tarkista portti, jota palvelin kuuntelee: 1–65535.')
+      const source = a.copy === undefined ? p : copyOf(a.copy)
+      const started = await runner.start({ source, command: want.command.trim(), guest: want.port })
+      // Remembered only once it has started, so a mistyped command does not replace one that works.
+      prefs.save(p, { ...prefs.load(p), run: { command: want.command.trim(), port: want.port } })
+      const entry = { port: started.port, remote: started.remote, notes: started.notes || [], minutes: started.minutes, from: a.copy ?? null, since: Date.now(), stop: started.stop }
+      serving.set(p.id, entry)
+      started.exited.then(() => serving.get(p.id) === entry && serving.delete(p.id))
+      return view()
     }
     if (a.op === 'feedback') {
       // About the tool, not the project: nothing of the project is read or changed.

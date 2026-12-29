@@ -361,6 +361,14 @@ JSON Lines v1 · lähetys stdin, vastaus stdout. Aloita rivillä {"v":1,"op":"in
 		factoryWork(a[1:])
 		return
 	}
+	if a[0] == "_factory-run" {
+		factoryRun(a[1:])
+		return
+	}
+	if a[0] == "_factory-stop" && len(a) == 2 {
+		vmStop(a[1])
+		return
+	}
 	if a[0] == "studio" {
 		studioCLI(a[1:])
 		return

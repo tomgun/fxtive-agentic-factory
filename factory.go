@@ -35,6 +35,17 @@ func factoryWork(args []string) {
 	fmt.Print(vmWork(args[0], string(input), args[1], turns, minutes))
 }
 
+func factoryRun(args []string) {
+	need(len(args) == 4, "fxtive _factory-run KOPIO ISÄNNÄN_PORTTI VIERAAN_PORTTI MINUUTIT")
+	host, e1 := strconv.Atoi(args[1])
+	guest, e2 := strconv.Atoi(args[2])
+	minutes, e3 := strconv.Atoi(args[3])
+	need(e1 == nil && e2 == nil && e3 == nil, "Virheelliset rajat")
+	input, e := io.ReadAll(io.LimitReader(os.Stdin, 2001))
+	must(e)
+	vmRun(strings.TrimSpace(string(input)), args[0], host, guest, minutes)
+}
+
 func uiLab(dir string) {
 	need(dir != "", "fxtive ui-lab KANSIO")
 	files := Files{}

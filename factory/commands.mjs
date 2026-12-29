@@ -147,6 +147,8 @@ export function createEngine({
   root,
   // Where the project files can be tried in a browser: { port, origin? }. Only passed on to the interfaces.
   preview,
+  // Where an idea about Fxtive itself is written down: { add(entry) → how many wait }.
+  feedback,
   // Keeps pictures that show a result outside the project: { put(p, bytes), get(p, digest), drop(p) }.
   media,
   // Takes the folder of a removed project out of the way and returns where it went: { dir, note? }.
@@ -169,6 +171,7 @@ export function createEngine({
     ...(db && edit && create ? ['create'] : []),
     ...(db && edit && retire ? ['remove'] : []),
     ...(db && media ? ['shot'] : []),
+    ...(feedback ? ['feedback'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -415,6 +418,11 @@ export function createEngine({
       media?.drop?.(p)
       projects.splice(projects.indexOf(p), 1)
       return { removed: p.name, dir: moved.dir, chats: gone, warnings: moved.note ? [moved.note] : [] }
+    }
+    if (a.op === 'feedback') {
+      // About the tool, not the project: nothing of the project is read or changed.
+      const text = short(a.text, 4000, 'Kirjoita idea, enintään 4000 merkkiä.')
+      return { saved: true, waiting: feedback.add({ at: Date.now(), project: p.name, text }) }
     }
     if (a.op === 'shot') {
       // One picture of one message, by the name it was given. Read from where Fxtive keeps it, never from a path.

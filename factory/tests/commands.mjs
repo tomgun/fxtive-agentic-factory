@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { project } from '../project.mjs'
 import { store } from '../store.mjs'
-import { mediaStore } from '../ledger.mjs'
+import { mediaStore, feedbackBox } from '../ledger.mjs'
 import { createEngine } from '../commands.mjs'
 import { fileURLToPath } from 'node:url'
 
@@ -571,6 +571,39 @@ test('a message whose words match no file still brings the project\'s main sourc
   // Never a test, a setting or a document, and nothing at all in a project without source files.
   for (const name of ['index.html', 'style.css', 'src/scene.mjs', 'src/deep/part.mjs']) fs.rmSync(path.join(p.root, name))
   assert.deepEqual((await run('context', { text: 'Tee siitä paljon näyttävämpi.', files: [] })).picks.map((f) => f.name), ['README.md', 'package.json'])
+})
+test('an idea about Fxtive itself is written down from any interface, kept outside every project and read by the maintainer', async (t) => {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'fx-feedback-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'feedback.jsonl')
+  const { run, p } = setup(t, { history: true, feedback: feedbackBox(file) })
+  assert.ok((await run('init')).operations.includes('feedback'))
+  const first = await run('feedback', { text: '  Esikatselun linkki voisi näkyä myös kännykän aloitusnäkymässä.  ' })
+  assert.deepEqual([first.saved, first.waiting], [true, 1])
+  assert.equal((await run('feedback', { text: 'Toinen idea\nkahdella rivillä' })).waiting, 2)
+  const rows = fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.deepEqual(rows.map((r) => [r.project, r.text, typeof r.at]), [[p.name, 'Esikatselun linkki voisi näkyä myös kännykän aloitusnäkymässä.', 'number'], [p.name, 'Toinen idea\nkahdella rivillä', 'number']])
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+  // Nothing empty, nothing huge, and the project is not touched.
+  for (const bad of ['', '   ', 'x'.repeat(4001), 7, undefined]) await assert.rejects(run('feedback', { text: bad }), /Kirjoita idea/)
+  assert.deepEqual(fs.readdirSync(p.root), ['example.js'])
+  // A full box says so instead of growing without end.
+  fs.appendFileSync(file, 'x'.repeat(2e6) + '\n')
+  await assert.rejects(run('feedback', { text: 'vielä yksi' }), /täynnä/)
+  // Without a box the command is not offered.
+  const plain = setup(t, { history: true })
+  assert.equal((await plain.run('init')).operations.includes('feedback'), false)
+  // The maintainer's launcher lists what waits and puts it aside when it has been recorded.
+  const dev = fileURLToPath(new URL('../../dev', import.meta.url))
+  fs.mkdirSync(path.join(dir, '.fxtive'))
+  fs.writeFileSync(path.join(dir, '.fxtive', 'feedback.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\nrikki\n')
+  const maint = (...args) => spawnSync('python3', [dev, 'feedback', ...args], { encoding: 'utf8', env: { HOME: dir, PATH: process.env.PATH } })
+  const listed = maint()
+  assert.equal(listed.status, 0, listed.stderr)
+  assert.match(listed.stdout, /2 kehitysideaa odottaa[\s\S]*project[\s\S]*Esikatselun linkki voisi näkyä[\s\S]*Toinen idea/)
+  assert.match(maint('--done').stdout, /Siirretty 2 ideaa/)
+  assert.deepEqual([fs.existsSync(path.join(dir, '.fxtive', 'feedback.jsonl')), fs.readFileSync(path.join(dir, '.fxtive', 'feedback.done.jsonl'), 'utf8').trim().split('\n').length], [false, 3])
+  assert.match(maint().stdout, /Ei odottavia kehitysideoita/)
 })
 test('tests added by a work copy never run without the explicit permission to run project code', async (t) => {
   const { run, home, p } = setup(t, { history: true, edit: true })

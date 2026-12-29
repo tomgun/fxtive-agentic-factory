@@ -334,6 +334,13 @@ Operaattorin ensimmäinen oma kokeilu selaimesta (`~/code/fxtive-projects/browse
 - **Historian läpikäynti:** operaattorin omat viestit neljästä istunnosta käytiin läpi. Puuttuneet asiat ovat ROADMAPin uudessa osassa F (F1–F6).
 - **Testit:** `./dev quick`, `./dev check` (kaikki 412 mutaatiota kaadettu), Python-tarkistukset. Docker-integraatio ajamatta tämän muutoksen jälkeen.
 
+## Valmistunut 30.12.2026 · kehitysideat selaimesta ylläpitoon (Fable, macOS arm64) · FX-FEEDBACK-01, ROADMAP F7 vaihe 0
+
+- **Miksi:** operaattori haluaa kehittää Fxtiveä itseään selaimesta ja arvioi, että etäkäytössä syntyy paljon kehitysideoita. Koko omakehitys (F7) vaatii kolme puuttuvaa osaa, joten ensin tehtiin ideoiden talteenotto.
+- **Tehty:** moottorin komento `feedback`, selaimen painike Idea Fxtiven kehittämiseen, tallennus `~/.fxtive/feedback.jsonl` (`feedbackBox`), ja ylläpitäjän `./dev feedback [--done]`. `./dev handoff` kertoo, jos ideoita odottaa.
+- **Ylläpitäjälle:** aja istunnon alussa `./dev feedback`, kirjaa ideat työjonoon ja siirrä ne sivuun valinnalla `--done`. Ideat ovat operaattorin omaa tekstiä ja voivat mainita hänen projektejaan: älä kopioi niitä testiaineistoon.
+- **Rajat:** päätteen näkymässä ei ole kirjausta. Ideaan ei liity kuvakaappausta eikä keskustelua, josta se syntyi.
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

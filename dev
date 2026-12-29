@@ -29,6 +29,7 @@ help_text = """Fxtive · työkalun kehittäminen
 ./dev history [--json] [VANHA UUSI]  Vertaa kahta laaturaporttia paikallisesti
 ./dev req [FX-TUNNUS]   Pilotti: yksi Fxtiven oma vaatimus vaatimustenhallinnan päätösfunktion läpi
 ./dev handoff           Tiivis työtilanne ja seuraava tehtävä
+./dev feedback [--done]  Operaattorin selaimesta kirjaamat Fxtiven kehitysideat; --done siirtää ne käsiteltyihin
 ./dev fable [TEHTÄVÄ]   Käynnistä interaktiivinen Claude Code Fablella
 ./dev codex [TEHTÄVÄ]   Käynnistä interaktiivinen Codex CLI
 Aloitusohje on ALOITA-0.12.md. Vain kaksi viimeistä komentoa käynnistävät mallin."""
@@ -230,6 +231,37 @@ def history(args):
         print(f"{c['name']}: {c['old']} → {c['new']}")
 
 
+def feedback(args):
+    """Ideas the operator wrote down about Fxtive while using it. Read here, recorded in ROADMAP.md, then put aside."""
+    import json, time
+    box = Path.home() / '.fxtive' / 'feedback.jsonl'
+    rows = []
+    if box.is_file():
+        for line in box.read_text(encoding='utf-8').splitlines():
+            try:
+                row = json.loads(line)
+                if isinstance(row, dict) and isinstance(row.get('text'), str):
+                    rows.append(row)
+            except ValueError:
+                pass
+    if args[:1] == ['--done']:
+        if not box.is_file():
+            print('Ei odottavia kehitysideoita.')
+            return
+        with (box.parent / 'feedback.done.jsonl').open('a', encoding='utf-8') as done:
+            done.write(box.read_text(encoding='utf-8'))
+        box.unlink()
+        print(f'Siirretty {len(rows)} ideaa käsiteltyihin (feedback.done.jsonl).')
+        return
+    if not rows:
+        print('Ei odottavia kehitysideoita.')
+        return
+    print(f'{len(rows)} kehitysideaa odottaa. Kirjaa ne työjonoon ja aja sitten ./dev feedback --done')
+    for row in rows:
+        at = time.strftime('%d.%m.%Y %H.%M', time.localtime(row.get('at', 0) / 1000))
+        print(f"\n· {at} · {row.get('project', '')}\n{row['text']}")
+
+
 def main(action, args):
     if action in ('help', '--help', '-h'):
         print(help_text)
@@ -239,9 +271,14 @@ def main(action, args):
         init()
     elif action == 'handoff':
         print((root / 'NEXT.md').read_text(), flush=True)
+        waiting = Path.home() / '.fxtive' / 'feedback.jsonl'
+        if waiting.is_file() and waiting.stat().st_size:
+            print('Operaattorin kirjaamia kehitysideoita odottaa: ./dev feedback', flush=True)
         if local_git():
             run('git', 'log', '-3', '--oneline')
             run('git', 'status', '-sb')
+    elif action == 'feedback':
+        feedback(args)
     elif action == 'impact':
         impact(args)
     elif action == 'history':

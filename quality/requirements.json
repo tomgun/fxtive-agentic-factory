@@ -1534,6 +1534,43 @@
       ]
     },
     {
+      "id": "FX-FEEDBACK-01",
+      "must": "Fxtiveä itseään koskevan kehitysidean voi kirjata käyttöliittymästä kesken työn. Idea tallentuu käyttäjän omalle koneelle projektien ulkopuolelle (yksi rivi ideaa kohti, vain käyttäjän luettavissa), sitä ei lähetetä minnekään eikä projektiin kosketa. Tyhjä tai yli 4000 merkin idea hylätään, ja täysi tiedosto kertoo sen. Ylläpitäjän käynnistin listaa odottavat ideat ja siirtää ne käsiteltyihin vasta pyynnöstä.",
+      "files": [
+        "factory/ledger.mjs",
+        "factory/commands.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js",
+        "dev"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#an idea about Fxtive itself is written down from any interface, kept outside every project and read by the maintainer"
+      ],
+      "mutations": [
+        {
+          "id": "M-FEEDBACKFULL",
+          "file": "factory/ledger.mjs",
+          "before": "ensure(!s || s.size < 2e6, 'Ideoiden tiedosto on täynnä.",
+          "after": "ensure(true, 'Ideoiden tiedosto on täynnä.",
+          "test": "factory/tests/commands.mjs#an idea about Fxtive itself is written down from any interface, kept outside every project and read by the maintainer"
+        },
+        {
+          "id": "M-FEEDBACKTEXT",
+          "file": "factory/commands.mjs",
+          "before": "const text = short(a.text, 4000, 'Kirjoita idea, enintään 4000 merkkiä.')",
+          "after": "const text = String(a.text)",
+          "test": "factory/tests/commands.mjs#an idea about Fxtive itself is written down from any interface, kept outside every project and read by the maintainer"
+        },
+        {
+          "id": "M-FEEDBACKOFFER",
+          "file": "factory/commands.mjs",
+          "before": "...(feedback ? ['feedback'] : [])",
+          "after": "...['feedback']",
+          "test": "factory/tests/commands.mjs#an idea about Fxtive itself is written down from any interface, kept outside every project and read by the maintainer"
+        }
+      ]
+    },
+    {
       "id": "FX-WORK-01",
       "must": "Monivaiheinen agenttityö tehdään vain virtuaalikoneessa tuoreessa työkopiossa ilman Git-tietoja, enintään 40 vuoron ja 30 minuutin rajoissa. Tulos palaa vain tarkistettavina ja hyväksyttävinä ehdotuksina, työ kuluttaa kutsukiintiötä eikä epäonnistunutta työtä uusita; ainoa poikkeus on FX-WORK-02:n aloituksessa annettu lupa yhteen jatkoon.",
       "files": [

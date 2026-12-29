@@ -898,6 +898,23 @@ async function projectChange() {
   show(null)
 }
 $('projects').onchange = projectChange
+// An idea about Fxtive itself, written down while it is fresh. It goes to the maintainer's list, not to the project.
+$('feedback').onclick = () => {
+  const field = el('textarea')
+  field.rows = 5
+  field.maxLength = 4000
+  field.setAttribute('aria-label', 'Idea Fxtiven kehittämiseen')
+  dialog('Idea Fxtiven kehittämiseen', el('p', 'Kirjoita, mikä Fxtivessä hankaloitti tai mitä siitä puuttuu. Idea tallentuu omalle koneellesi Fxtiven ylläpidon luettavaksi, ei tähän projektiin.'), field)
+  action(
+    'Kirjaa idea',
+    async () => {
+      const done = await api('feedback', { text: field.value })
+      dialog('Idea kirjattu', el('p', 'Kirjattu. Ylläpitoa odottaa nyt ' + done.waiting + (done.waiting === 1 ? ' idea.' : ' ideaa.')))
+    },
+    true,
+  )
+  field.focus()
+}
 // Removing a project shows first what goes, and asks for the project's name before anything happens.
 $('dropproject').onclick = async () => {
   const seen = await api('remove')
@@ -2236,6 +2253,7 @@ async function init() {
   $('newproject').hidden = !conf.operations.includes('create')
   $('tryout').hidden = !conf.preview
   $('dropproject').hidden = !conf.operations.includes('remove')
+  $('feedback').hidden = !conf.operations.includes('feedback')
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.
   for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))

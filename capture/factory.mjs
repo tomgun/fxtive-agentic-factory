@@ -89,6 +89,13 @@ try {
   assert.equal((await fetch(new URL(url).origin + '/api', { method: 'POST' })).status, 403)
   await page.goto(url)
   await q('#projects option').first().waitFor({ state: 'attached' })
+  // An idea about Fxtive itself is written down from the browser and lands in the maintainer's file.
+  await q('#feedback').click()
+  await q('textarea[aria-label="Idea Fxtiven kehittämiseen"]').pressSequentially('Linkki esikatseluun aloitusnäkymään')
+  await button('Kirjaa idea')
+  await page.getByText('Ylläpitoa odottaa nyt 1 idea.').waitFor()
+  assert.equal(JSON.parse(readFileSync(join(home, '.fxtive', 'feedback.jsonl'), 'utf8').trim()).text, 'Linkki esikatseluun aloitusnäkymään')
+  await click('#close')
   // A new project is made from the browser into the named folder, opens at once and is in the settings.
   await q('#newproject').click()
   await q('input[aria-label="Projektin nimi"]').pressSequentially('../ulos')
@@ -559,7 +566,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal, screenshots',
+    'PASS auth, chat, approval, context, multi-file, red/green repair, cap, error, lines, change, undo, audit, restart, search, fork, archive, projects, status, requirement proposal and approval dialogs, project view, work copy, mobile, new project, preview, project removal, screenshots, feedback',
   )
 } catch (e) {
   console.error((await b.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1100))

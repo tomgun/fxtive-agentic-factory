@@ -8,7 +8,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { project, ensure } from './project.mjs'
 import { createEngine } from './commands.mjs'
 import { store } from './store.mjs'
-import { trustStore, usageMeter, planStore, mediaStore } from './ledger.mjs'
+import { trustStore, usageMeter, planStore, mediaStore, feedbackBox } from './ledger.mjs'
 import { emptyPlan, valid } from './plan.mjs'
 import { invoke, command, auth, work, codexChoice, codexLimits } from './provider.mjs'
 import { readSettings, addProject, removeProject } from './settings.mjs'
@@ -160,6 +160,7 @@ const engine = createEngine({
   work: options.includes('--vm') ? work : undefined,
   trust: trustStore(path.join(dir, 'trust')),
   media: mediaStore(path.join(dir, 'media')),
+  feedback: feedbackBox(path.join(dir, 'feedback.jsonl')),
   plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
   vcs: { commit, review, drop },
   operator: userInfo().username,

@@ -226,6 +226,22 @@ export function mediaStore(dir) {
     drop: (p) => fs.rmSync(folder(p), { recursive: true, force: true }),
   }
 }
+/**
+ * Ideas about Fxtive itself, written down while using it. One line each in a file of the person's
+ * own, outside every project, for the maintainer session to read. Never sent anywhere.
+ */
+export function feedbackBox(file) {
+  return {
+    add(entry) {
+      const s = fs.lstatSync(file, { throwIfNoEntry: false })
+      ensure(!s || (s.isFile() && s.nlink === 1), 'Ideoiden tiedosto ei kelpaa.')
+      ensure(!s || s.size < 2e6, 'Ideoiden tiedosto on täynnä. Käy ne läpi ylläpitoistunnossa: ./dev feedback')
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+      fs.appendFileSync(file, JSON.stringify(entry) + '\n', { mode: 0o600 })
+      return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).length
+    },
+  }
+}
 /** Fxtive's own calls per subscription, kept for a week. Only times, provider, token counts and what the service told of its limits. */
 export function usageMeter(file) {
   const meter = {

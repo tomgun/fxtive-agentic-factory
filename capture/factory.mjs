@@ -527,7 +527,11 @@ try {
   await q('#mode').selectOption('talk')
   await q('#text').fill('Mitä README.md kertoo projektista?')
   await click('#send')
+  // The list is closed: the person is told the count and asked nothing. Opened, it can be changed.
   const pick = page.locator('#body .suggestion', { hasText: 'README.md' })
+  await q('#body details.picks summary').waitFor()
+  assert.deepEqual([await pick.isVisible(), /Sinun ei tarvitse valita mitään/.test(await q('#body details.picks summary').innerText())], [false, true])
+  await q('#body details.picks summary').click()
   await pick.waitFor()
   await page.waitForFunction(() => /README\.md/.test(document.querySelector('#body pre').textContent))
   const withFile = (await q('#body pre').textContent()).length
@@ -538,8 +542,8 @@ try {
   // The same holds for a change proposal: the user need not know which file to pick.
   await q('#mode').selectOption('edit')
   await click('#send')
-  await page.locator('#body .suggestion', { hasText: 'README.md' }).waitFor()
-  assert.match(await q('#body').textContent(), /luettavaksi ja muokattavaksi/)
+  await page.locator('#body details.picks summary', { hasText: 'luettavaksi ja muokattavaksi' }).waitFor()
+  assert.equal(await page.locator('#body .suggestion', { hasText: 'README.md' }).count(), 1)
   await click('#close')
   // The default single field: a pasted reply with a proposal block offers the requirement review,
   // a reply without one is an answer.

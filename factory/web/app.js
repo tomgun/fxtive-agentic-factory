@@ -1776,11 +1776,15 @@ async function submit(repair = null, stage) {
           last.on = false
         }
       }
+      // The files are Fxtive's own pick and nothing is asked of the person: the list is there to look at and change, closed until opened.
+      const wasOpen = picked.querySelector('details')?.open
       picked.replaceChildren()
       if (auto.length) {
-        picked.append(
-          el('p', 'Fxtive valitsi viestisi perusteella nämä tiedostot mallin luettavaksi' + (mode === 'edit' ? ' ja muokattavaksi' : '') + '. Poista rasti, jos et halua lähettää tiedostoa.'),
-        )
+        const fold = el('details', null, 'picks'),
+          on = auto.filter((f) => f.on).length
+        fold.open = Boolean(wasOpen)
+        fold.append(el('summary', 'Fxtive liittää itse ' + on + (on === 1 ? ' tiedoston' : ' tiedostoa') + ' mallin luettavaksi' + (mode === 'edit' ? ' ja muokattavaksi' : '') + '. Sinun ei tarvitse valita mitään. Näytä tai muuta'))
+        picked.append(fold)
         for (const f of auto) {
           const row = el('label', null, 'suggestion'),
             box = el('input')
@@ -1791,7 +1795,7 @@ async function submit(repair = null, stage) {
             await preview()
           }
           row.append(box, el('b', f.name + (f.start ? ' · ' + f.start + '–' + f.end : '')), el('small', f.reason))
-          picked.append(row)
+          fold.append(row)
         }
       } else if (repair == null && !own.length)
         picked.append(el('p', 'Projektissa ei ole vielä lähdetiedostoja, joita liittää. Malli saa tiedostojen nimet, eikä sinun tarvitse valita mitään.'))

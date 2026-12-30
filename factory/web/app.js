@@ -1059,17 +1059,68 @@ $('dropproject').onclick = async () => {
   )
   field.focus()
 }
+// How the work of one project is carried out: the person's own choice, the same fields when the
+// project is made and when the choice is changed later.
+function policyFields(now) {
+  const mode = el('select')
+  mode.setAttribute('aria-label', 'Git-työtapa')
+  mode.add(option('review', 'Katselmoitu: ehdotus omalle haaralleen ennen tallennusta'))
+  mode.add(option('direct', 'Kokeileva: suoraan päähaaraan ilman haaraa'))
+  mode.value = now.mode
+  const push = el('input')
+  push.type = 'checkbox'
+  push.checked = now.push
+  const label = el('label', null, 'check')
+  label.append(push, ' Push etärepoon sallittu (jokainen kerta vahvistetaan erikseen)')
+  return { mode, push, nodes: [el('p', 'Git-työtapa'), mode, label], value: () => ({ mode: mode.value, push: push.checked }) }
+}
+// What would leave is shown first, and exactly that is sent when confirmed.
+async function pushDialog(whole) {
+  const x = await api('push', whole ? { id: undefined, rev: undefined } : {})
+  const none = !x.fresh && !x.commits.length
+  dialog(
+    'Push etärepoon',
+    el('p', 'Haara ' + x.branch + ' → ' + x.remote + ' (' + x.url + ')' + (x.fresh ? ' · uusi haara etärepossa' : '')),
+    none ? el('p', 'Ei puskettavaa: etärepossa on jo sama tila.') : el('pre', x.commits.map((k) => k.id + '  ' + k.subject).join('\n') + (x.more ? '\n…' : '')),
+    el('small', 'Fxtive ei koskaan pakota pushia eikä poista haaroja. Käytössä ovat oman Git-asennuksesi tunnukset.'),
+  )
+  if (none) return action('Sulje', close)
+  action(
+    'Puske ' + (x.commits.length || 'haara'),
+    async () => {
+      const done = await api('push', { ...(whole ? { id: undefined, rev: undefined } : {}), confirm: x.token })
+      dialog('Pushattu', el('p', 'Haara ' + done.branch + ' on etärepossa ' + done.remote + '.'), ...(done.lines.length ? [el('pre', done.lines.join('\n'))] : []))
+      action('Sulje', close)
+    },
+    true,
+  )
+}
+$('policy').onclick = async () => {
+  const f = policyFields(await api('policy'))
+  dialog('Työtapa: ' + p.name, ...f.nodes, el('small', 'Asetus on omalla koneellasi projektin ulkopuolella, joten mikään muutosjoukko ei voi muuttaa sitä.'))
+  action(
+    'Tallenna',
+    async () => {
+      const saved = await api('policy', f.value())
+      close()
+      toast('Työtapa: ' + (saved.mode === 'direct' ? 'kokeileva' : 'katselmoitu') + (saved.push ? ', push sallittu' : ', ei pushia'))
+    },
+    true,
+  )
+  if (conf.operations.includes('push')) action('Puske nykyinen haara…', async () => (f.push.checked ? (await api('policy', f.value()), pushDialog(true)) : toast('Salli ensin push tälle projektille.')))
+}
 // A new project is made by name into the one folder the settings allow, and opened at once.
 $('newproject').onclick = () => {
   const field = el('input')
   field.maxLength = 40
   field.placeholder = 'esimerkiksi retkipeli'
   field.setAttribute('aria-label', 'Projektin nimi')
-  dialog('Uusi projekti', el('p', 'Projekti luodaan kansioon ' + conf.root + '. Siihen tulee README, AGENTS.md, package.json, tyhjä testiprofiili ja Git-repo.'), field, el('small', 'Nimessä saa olla kirjaimia a–z, numeroita, väliviivoja ja alaviivoja.'))
+  const how = conf.operations.includes('policy') ? policyFields({ mode: 'review', push: false }) : undefined
+  dialog('Uusi projekti', el('p', 'Projekti luodaan kansioon ' + conf.root + '. Siihen tulee README, AGENTS.md, package.json, tyhjä testiprofiili ja Git-repo.'), field, el('small', 'Nimessä saa olla kirjaimia a–z, numeroita, väliviivoja ja alaviivoja.'), ...(how ? how.nodes : []))
   action(
     'Luo projekti',
     async () => {
-      const made = await api('create', { name: field.value.trim() })
+      const made = await api('create', { name: field.value.trim(), ...(how ? how.value() : {}) })
       conf.projects.push(made.project)
       $('projects').add(option(made.project.id, made.project.name))
       $('projects').value = made.project.id
@@ -2038,9 +2089,10 @@ async function branchDialog() {
   dialog(
     'Katselmointihaara',
     ...x.lines.map((l) => el('p', l)),
-    el('small', 'Fxtive ei puske mitään. GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. Tallennus vie muutokset päähaaraan yhtenä commitina ja poistaa haaran.'),
+    el('small', 'Ilman push-lupaa Fxtive ei puske mitään. GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. Tallennus vie muutokset päähaaraan yhtenä commitina ja poistaa haaran.'),
   )
   action('Sulje', close)
+  if (conf.operations.includes('push') && (await api('policy')).push) action('Puske haara…', () => pushDialog(false))
 }
 async function landDialog(proof = false) {
   const extra = proof ? { proof: true } : {}
@@ -2378,6 +2430,7 @@ async function init() {
   $('dropproject').hidden = !conf.operations.includes('remove')
   $('feedback').hidden = !conf.operations.includes('feedback')
   $('devserver').hidden = !conf.operations.includes('server')
+  $('policy').hidden = !conf.operations.includes('policy')
   $('stale').hidden = !conf.stale
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.

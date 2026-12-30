@@ -4516,6 +4516,100 @@
           "test": "factory/tests/web.mjs#a browser event handler never cancels a key or a click by what it returns"
         }
       ]
+    },
+    {
+      "id": "FX-GIT-03",
+      "must": "Projektin työtapa on käyttäjän oma valinta, joka tehdään projektia luotaessa ja jota voi muuttaa myöhemmin: katselmoitu (oletus) tai kokeileva, ja erikseen lupa puskea etärepoon (oletus: ei). Valinta säilytetään projektin ulkopuolella, joten mikään muutosjoukko ei voi muuttaa sitä. Katselmoidussa työtavassa agentin ehdotus viedään heti saapuessaan omalle haaralleen fxtive/tehtava-TUNNUS projektin kansiota muuttamatta; kokeilevassa haaraa ei tehdä. Push on mahdollinen vain luvan ollessa voimassa ja kaksivaiheisesti: ensin näytetään etärepo, haara ja lähtevät commitit mitään lähettämättä tai hakematta, ja vahvistus lähettää täsmälleen näytetyn commitin. Katselun jälkeen muuttunut tila vaatii uuden katselun. Pushia ei koskaan pakoteta, etärepon historiaa ei ylikirjoiteta eikä haaroja poisteta, osoitteeseen kirjoitettua salasanaa ei näytetä, ja etärepo on käyttäjän itse määrittämä: Fxtive ei luo eikä valitse sitä. Luvan poistaminen estää pushin heti.",
+      "files": [
+        "factory/vcs.mjs",
+        "factory/commands.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js",
+        "factory/web/index.html"
+      ],
+      "tests": [
+        "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does",
+        "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+      ],
+      "mutations": [
+        {
+          "id": "M-PUSHPERMIT",
+          "file": "factory/commands.mjs",
+          "before": "ensure(policyOf(p).push, 'Projektille ei ole annettu push-lupaa.",
+          "after": "ensure(true, 'Projektille ei ole annettu push-lupaa.",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-PUSHSEEN",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.confirm === token, 'Lähtevä sisältö muuttui.",
+          "after": "ensure(true, 'Lähtevä sisältö muuttui.",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-DIRECTNOBRANCH",
+          "file": "factory/commands.mjs",
+          "before": "policyOf(p).mode === 'review' && db.get(p, c.id)",
+          "after": "policyOf(p).mode !== '' && db.get(p, c.id)",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-POLICYDEFAULT",
+          "file": "factory/commands.mjs",
+          "before": "w?.mode === 'direct' ? 'direct' : 'review'",
+          "after": "w?.mode === 'direct' ? 'direct' : 'direct'",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-POLICYPUSHDEFAULT",
+          "file": "factory/commands.mjs",
+          "before": "push: w?.push === true }",
+          "after": "push: w?.push !== false }",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-POLICYCREATE",
+          "file": "factory/commands.mjs",
+          "before": "if (chosen) prefs.save(added,",
+          "after": "if (false) prefs.save(added,",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-POLICYVALID",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.mode === undefined || a.mode === 'review' || a.mode === 'direct', 'Työtapa on review tai direct.')",
+          "after": "ensure(true, 'Työtapa on review tai direct.')",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-PUSHFORCE",
+          "file": "factory/vcs.mjs",
+          "before": "'push', remote, tip + ':refs/heads/' + branch]",
+          "after": "'push', remote, '+' + tip + ':refs/heads/' + branch]",
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+        },
+        {
+          "id": "M-PUSHPINNED",
+          "file": "factory/vcs.mjs",
+          "before": "remote, tip + ':refs/heads/' + branch],",
+          "after": "remote, 'refs/heads/' + branch + ':refs/heads/' + branch],",
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+        },
+        {
+          "id": "M-PUSHSECRET",
+          "file": "factory/vcs.mjs",
+          "before": ".replace(/\\/\\/[^/@]*@/, '//')",
+          "after": "",
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+        },
+        {
+          "id": "M-PUSHTARGET",
+          "file": "factory/vcs.mjs",
+          "before": " || !/^[0-9a-f]{40}$/.test(String(tip)))",
+          "after": ")",
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+        }
+      ]
     }
   ]
 }

@@ -179,6 +179,8 @@ export function createEngine({
     ...(db && media ? ['shot'] : []),
     ...(feedback ? ['feedback'] : []),
     ...(db && edit && runner && prefs ? ['server'] : []),
+    ...(prefs ? ['policy'] : []),
+    ...(db && edit && prefs && vcs?.outgoing && vcs?.push ? ['push'] : []),
     ...(authenticate && models.includes('fable') ? ['auth'] : []),
   ]
   const running = new Map(),
@@ -384,6 +386,17 @@ export function createEngine({
     }
     return rows.sort((x, y) => x.at - y.at || (x.file < y.file ? -1 : 1)).map((x) => x.file)
   }
+  // How work on one project is carried out. The person's own choice, kept outside the project:
+  // reviewed work on a branch unless they chose otherwise, and nothing leaves the machine without permission.
+  const policyOf = (p) => {
+    const w = prefs?.load(p).work
+    return { mode: w?.mode === 'direct' ? 'direct' : 'review', push: w?.push === true }
+  }
+  const policyFrom = (a, was) => {
+    ensure(a.mode === undefined || a.mode === 'review' || a.mode === 'direct', 'Työtapa on review tai direct.')
+    ensure(a.push === undefined || typeof a.push === 'boolean', 'Push-lupa on true tai false.')
+    return { mode: a.mode ?? was.mode, push: a.push ?? was.push }
+  }
   const reviewBranch = (c) => 'fxtive/tehtava-' + String(c.id).replace(/[^\w-]/g, '').slice(0, 40)
   // The criteria of a task that has not been closed since they were named.
   const openScope = (c) => (c.body.findLastIndex((m) => m.scope) > c.body.findLastIndex((m) => m.done) ? scopeOf(c) : [])
@@ -399,11 +412,14 @@ export function createEngine({
       return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}), ...(preview ? { preview } : {}), assets: assetCaps, stale: Boolean(stale?.()) }
     if (a.op === 'create') {
       // The running list grows, so the project is there without a restart. A refused creation leaves it as it was.
+      const chosen = a.mode !== undefined || a.push !== undefined ? policyFrom(a, { mode: 'review', push: false }) : undefined
+      ensure(!chosen || prefs, 'Projektikohtaiset asetukset eivät ole käytössä.')
       ensure(projects.length < 12, 'Projekteja on enintään 12. Poista asetuksista jokin ennen uutta.')
       const made = create(a.name)
       const added = project(made.dir)
       ensure(!projects.some((x) => x.id === added.id), 'Projekti on jo listassa.')
       projects.push(added)
+      if (chosen) prefs.save(added, { ...prefs.load(added), work: chosen })
       // What did not go as asked is told apart, so that an interface can stay quiet when all went well.
       const warnings = [...(!made.repo ? ['Git: kansio on jo repon sisällä, joten uutta repoa ei luotu.'] : made.repo.note ? ['Git: ensimmäinen commit jäi tekemättä (' + made.repo.note + ').'] : []), ...(made.note ? [made.note] : [])]
       return { project: added, files: made.files, commit: made.repo?.id, warnings }
@@ -430,6 +446,27 @@ export function createEngine({
       prefs?.drop?.(p)
       projects.splice(projects.indexOf(p), 1)
       return { removed: p.name, dir: moved.dir, chats: gone, warnings: moved.note ? [moved.note] : [] }
+    }
+    if (a.op === 'policy') {
+      if (a.mode === undefined && a.push === undefined) return policyOf(p)
+      const next = policyFrom(a, policyOf(p))
+      prefs.save(p, { ...prefs.load(p), work: next })
+      return next
+    }
+    if (a.op === 'push') {
+      // Looked at first: where it goes and which commits leave. Then exactly that is sent, and only
+      // while the person's permission for this project stands. Nothing is forced or deleted.
+      ensure(policyOf(p).push, 'Projektille ei ole annettu push-lupaa. Anna se projektin työtavasta.')
+      const out = vcs.outgoing(p.root, a.id === undefined ? undefined : reviewBranch(db.get(p, a.id)))
+      ensure(out, 'Projekti ei ole Git-repo.')
+      ensure(!out.note, out.note)
+      const token = sum(['push', p.id, out.remote, out.url, out.branch, out.tip, out.fresh, out.commits.map((c) => c.id)])
+      if (a.confirm === undefined) return { ...out, token }
+      ensure(a.confirm === token, 'Lähtevä sisältö muuttui. Katso se uudelleen.')
+      ensure(out.fresh || out.commits.length, 'Ei puskettavaa.')
+      const sent = vcs.push(p.root, out.remote, out.branch, out.tip)
+      ensure(sent.ok, 'Push ei onnistunut: ' + sent.note)
+      return { pushed: out.commits.length, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines }
     }
     if (a.op === 'server') {
       // The project's own server, started by the person's own command inside a virtual machine from
@@ -1383,6 +1420,17 @@ export function createEngine({
               now.body.push({ role: 'assistant', model: 'työkopio', text: 'Tuonti ei onnistunut: ' + e.message + ' Työkopio on kansiossa ' + made.dir, at: Date.now() })
             }
           })
+          // Reviewed work: the proposal is on its branch as soon as it is there. A branch that cannot
+          // be made is told, and the proposal stays as it is.
+          if (vcs?.review && prefs && policyOf(p).mode === 'review' && db.get(p, c.id).body.some((m) => m.batch && !m.batch.applied && !m.superseded)) {
+            let line
+            try {
+              line = (await action({ v: protocol, op: 'branch', project: p.id, id: c.id })).lines[0]
+            } catch (e) {
+              line = e.message === 'Projekti ei ole Git-repo.' ? '' : 'Katselmointihaaraa ei syntynyt: ' + e.message
+            }
+            if (line) db.amend(p, c.id, (now) => now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: line }))
+          }
         } finally {
           running.delete(c.id)
         }

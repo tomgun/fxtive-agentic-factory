@@ -1,5 +1,5 @@
-// Local Git history for what Fxtive saves. Fixed git commands on the developer's own machine:
-// no network, no remote, no credentials. A folder without a repository is left exactly as it is,
+// Local Git history for what Fxtive saves. Fixed git commands on the developer's own machine.
+// Only push() at the end touches the network, and only when the person confirms what leaves. A folder without a repository is left exactly as it is,
 // and a refused commit is told to the user instead of stopping the save that already happened.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -93,4 +93,41 @@ export function review(root, branch, files, message, env = {}, later = message) 
 /** Removes a review branch of Fxtive's own. Any other branch is never touched. */
 export function drop(root, branch, env = {}) {
   if (own(branch) && inside(root, env)) run(root, ['branch', '-q', '-D', branch], env)
+}
+const safe = (name) => typeof name === 'string' && /^[\w][\w./-]{0,120}$/.test(name) && !name.includes('..')
+/**
+ * What a push of one branch would send, read from the repository alone: nothing is fetched or sent.
+ * Without a branch it is the checked-out one. The remote is the person's own: origin, or the only one.
+ * @returns {{ remote: string, url: string, branch: string, tip: string, fresh: boolean, commits: { id: string, subject: string }[], more: boolean } | { note: string } | undefined}
+ */
+export function outgoing(root, branch, env = {}) {
+  if (!inside(root, env)) return undefined
+  const name = branch || run(root, ['symbolic-ref', '-q', '--short', 'HEAD'], env).stdout.trim()
+  if (!safe(name)) return { note: branch ? 'Haaraa ei ole: ' + plain(String(branch)).slice(0, 80) : 'Repo ei ole millään haaralla.' }
+  const tip = run(root, ['rev-parse', '--verify', '-q', 'refs/heads/' + name + '^{commit}'], env)
+  if (tip.status !== 0) return { note: 'Haaraa ei ole: ' + name }
+  const remotes = run(root, ['remote'], env).stdout.split('\n').filter(safe)
+  const remote = remotes.includes('origin') ? 'origin' : remotes.length === 1 ? remotes[0] : ''
+  if (!remote) return { note: remotes.length ? 'Etärepoja on useita eikä yksikään ole origin.' : 'Projektille ei ole määritetty etärepoa. Lisää se itse: git remote add origin OSOITE' }
+  // A password written into the address stays out of what is shown.
+  const url = plain(run(root, ['remote', 'get-url', '--push', remote], env).stdout.trim()).replace(/\/\/[^/@]*@/, '//')
+  const known = run(root, ['rev-parse', '--verify', '-q', 'refs/remotes/' + remote + '/' + name + '^{commit}'], env)
+  const fresh = known.status !== 0
+  const log = run(root, ['log', '--format=%h%x09%s', '-n', '51', tip.stdout.trim(), '--not', ...(fresh ? ['--remotes=' + remote] : [known.stdout.trim()])], env)
+  if (log.status !== 0) return { note: said(log) }
+  const rows = log.stdout.split('\n').filter(Boolean).map((l) => ({ id: l.split('\t')[0], subject: plain(l.slice(l.indexOf('\t') + 1)).slice(0, 120) }))
+  return { remote, url, branch: name, tip: tip.stdout.trim(), fresh, commits: rows.slice(0, 50), more: rows.length > 50 }
+}
+/**
+ * Sends one named commit as the tip of one branch. Never forced, so history at the remote is not
+ * overwritten, and nothing is ever deleted there. The only command here that uses the network and
+ * the person's own Git credentials; a question for a password fails instead of waiting.
+ * @returns {{ ok: true, lines: string[] } | { note: string }}
+ */
+export function push(root, remote, branch, tip, env = {}) {
+  if (!inside(root, env)) return { note: 'Projekti ei ole Git-repo.' }
+  if (!safe(remote) || !safe(branch) || !/^[0-9a-f]{40}$/.test(String(tip))) return { note: 'Virheellinen push-kohde.' }
+  const r = spawnSync('git', ['-C', root, 'push', remote, tip + ':refs/heads/' + branch], { encoding: 'utf8', timeout: 120000, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: '0' } })
+  if (r.status !== 0) return { note: said(r) }
+  return { ok: true, lines: plain(r.stderr || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12).map((l) => l.slice(0, 300)) }
 }

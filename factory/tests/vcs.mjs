@@ -5,10 +5,10 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { commit, start, review, drop } from '../vcs.mjs'
+import { commit, start, review, drop, outgoing, push } from '../vcs.mjs'
 import { project } from '../project.mjs'
 import { store } from '../store.mjs'
-import { trustStore } from '../ledger.mjs'
+import { trustStore, projectPrefs } from '../ledger.mjs'
 import { createEngine } from '../commands.mjs'
 
 const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
@@ -202,4 +202,149 @@ test('a review branch shows proposed files as one commit on the present state wi
   drop(dir, 'oma')
   drop(dir, 'fxtive/t-1')
   assert.deepEqual(git(dir, 'branch', '--format=%(refname:short)').stdout.trim().split('\n').sort(), [main, 'oma'].sort())
+})
+
+test('a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does', (t) => {
+  const home = tmp(t)
+  const dir = path.join(home, 'projekti'),
+    far = path.join(home, 'etä.git')
+  fs.mkdirSync(dir)
+  assert.equal(outgoing(dir), undefined)
+  repo(dir)
+  fs.writeFileSync(path.join(dir, 'a.txt'), '1\n')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'alku')
+  const main = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()
+  // Nothing is guessed: without a remote of the person's own there is nowhere to push.
+  assert.match(outgoing(dir).note, /ei ole määritetty etärepoa/)
+  spawnSync('git', ['init', '-q', '--bare', far])
+  git(dir, 'remote', 'add', 'origin', 'https://kayttaja:salainen@example.invalid/x.git')
+  git(dir, 'remote', 'set-url', '--push', 'origin', far)
+  git(dir, 'remote', 'add', 'toinen', far)
+  assert.match(outgoing(dir, 'puuttuu').note, /Haaraa ei ole/)
+  const first = outgoing(dir)
+  assert.deepEqual([first.remote, first.url, first.branch, first.fresh, first.commits.map((c) => c.subject)], ['origin', far, main, true, ['alku']])
+  assert.match(first.tip, /^[0-9a-f]{40}$/)
+  // A password written into the address is never shown.
+  git(dir, 'remote', 'set-url', '--push', 'origin', 'https://kayttaja:salainen@example.invalid/x.git')
+  assert.equal(outgoing(dir).url, 'https://example.invalid/x.git')
+  git(dir, 'remote', 'set-url', '--push', 'origin', far)
+  const there = (ref) => spawnSync('git', ['-C', far, 'rev-parse', '-q', '--verify', ref], { encoding: 'utf8' }).stdout.trim()
+  // Only a full commit id to a plainly named branch of a plainly named remote: nothing that git could read as something else.
+  for (const bad of [['-origin', main, first.tip], ['origin', main, 'HEAD'], ['origin', main, main], ['origin', main, ''], ['origin', '', first.tip], ['origin', '-f', first.tip], ['puuttuu', main, first.tip]])
+    assert.ok(push(dir, ...bad).note, JSON.stringify(bad))
+  assert.equal(there('refs/heads/' + main), '')
+  assert.equal(push(dir, 'origin', main, first.tip).ok, true)
+  assert.equal(there('refs/heads/' + main), first.tip)
+  assert.deepEqual(outgoing(dir).commits, [])
+  // Exactly the commit that was shown leaves: one made after the look stays behind.
+  fs.writeFileSync(path.join(dir, 'a.txt'), '2\n')
+  git(dir, 'commit', '-q', '-am', 'toinen')
+  const second = outgoing(dir)
+  fs.writeFileSync(path.join(dir, 'a.txt'), '3\n')
+  git(dir, 'commit', '-q', '-am', 'kolmas')
+  assert.equal(push(dir, 'origin', main, second.tip).ok, true)
+  assert.equal(there('refs/heads/' + main), second.tip)
+  assert.deepEqual(outgoing(dir).commits.map((c) => c.subject), ['kolmas'])
+  // History the remote has is never overwritten, and a branch there is never removed.
+  git(dir, 'reset', '-q', '--hard', first.tip)
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'toisin\n')
+  git(dir, 'commit', '-q', '-am', 'haarautui')
+  const split = outgoing(dir)
+  assert.match(push(dir, 'origin', main, split.tip).note, /rejected|hylä|non-fast-forward|fetch first/)
+  assert.equal(there('refs/heads/' + main), second.tip)
+})
+test('the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look', async (t) => {
+  const home = tmp(t)
+  const dir = path.join(home, 'projekti'),
+    far = path.join(home, 'etä.git')
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 42')
+  repo(dir)
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'alku')
+  spawnSync('git', ['init', '-q', '--bare', far])
+  git(dir, 'remote', 'add', 'origin', far)
+  const main = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()
+  const p = project(dir)
+  const db = store(':memory:')
+  const prefs = projectPrefs(path.join(home, 'asetukset'))
+  const made = []
+  const options = {
+    projects: [p],
+    db,
+    edit: true,
+    prefs,
+    operator: 't',
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, at) => {
+      fs.writeFileSync(path.join(at, 'example.js'), 'const number = ' + (made.push(at) + 6))
+      return { ok: true, stopped: '', summary: 'Valmis.' }
+    },
+    create: (name) => {
+      const at = path.join(home, name)
+      fs.mkdirSync(at)
+      fs.writeFileSync(path.join(at, 'README.md'), '# ' + name + '\n')
+      return { dir: at, files: ['README.md'], repo: { id: 'abc1234' } }
+    },
+    root: home,
+  }
+  const engine = createEngine({ ...options, vcs: { commit, review, drop, outgoing, push } })
+  const bare = createEngine({ ...options, projects: [p], vcs: { commit, review, drop } })
+  t.after(async () => {
+    await engine.close()
+    await bare.close()
+    db.close()
+  })
+  const run = (op, args = {}) => engine.execute({ v: 1, project: p.id, op, ...args })
+  const ops = (await run('init')).operations
+  assert.deepEqual([ops.includes('policy'), ops.includes('push'), (await bare.execute({ v: 1, op: 'init' })).operations.includes('push')], [true, true, false])
+  // Until the person says otherwise: reviewed work, and nothing leaves the machine.
+  assert.deepEqual(await run('policy'), { mode: 'review', push: false })
+  assert.deepEqual(prefs.load(p), {})
+  for (const bad of [{ mode: 'nopea' }, { push: 'kyllä' }, { mode: 7 }, { push: 1 }]) await assert.rejects(run('policy', bad), /Työtapa on|Push-lupa on/, JSON.stringify(bad))
+  await assert.rejects(run('push'), /ei ole annettu push-lupaa/)
+  await assert.rejects(run('push', { confirm: 'x' }), /ei ole annettu push-lupaa/)
+  // Reviewed: the worker's proposal is on its branch as soon as it arrives, and the folder is as it was.
+  let chat = await run('new')
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', dir: path.join(home, 'w1') })
+  const branch = 'fxtive/tehtava-' + chat.id
+  assert.match(chat.body.at(-1).text, new RegExp('Katselmointihaara ' + branch))
+  assert.equal(git(dir, 'show', branch + ':example.js').stdout, 'const number = 7')
+  assert.deepEqual([fs.readFileSync(path.join(dir, 'example.js'), 'utf8'), git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()], ['const number = 42', main])
+  // With permission the branch of the conversation is shown first and pushed only as shown.
+  assert.deepEqual(await run('policy', { push: true }), { mode: 'review', push: true })
+  assert.deepEqual(prefs.load(p).work, { mode: 'review', push: true })
+  const seen = await run('push', { id: chat.id })
+  assert.deepEqual([seen.remote, seen.url, seen.branch, seen.commits.map((c) => c.subject).length, seen.pushed], ['origin', far, branch, 2, undefined])
+  const there = (ref) => spawnSync('git', ['-C', far, 'rev-parse', '-q', '--verify', ref], { encoding: 'utf8' }).stdout.trim()
+  assert.equal(there('refs/heads/' + branch), '')
+  await assert.rejects(run('push', { id: chat.id, confirm: 'väärä' }), /Lähtevä sisältö muuttui/)
+  const sent = await run('push', { id: chat.id, confirm: seen.token })
+  assert.deepEqual([sent.pushed, there('refs/heads/' + branch)], [2, seen.tip])
+  // The same look does not confirm a later state, and with nothing new nothing is pushed.
+  await assert.rejects(run('push', { id: chat.id, confirm: seen.token }), /Lähtevä sisältö muuttui|Ei puskettavaa/)
+  assert.equal((await run('push', { id: chat.id })).commits.length, 0)
+  // Without a conversation it is the checked-out branch.
+  const whole = await run('push')
+  // A branch the remote does not have yet is told as new, also when its commits are already there under another branch.
+  assert.deepEqual([whole.branch, whole.fresh, (await run('push', { id: chat.id })).fresh], [main, true, false])
+  // Direct: no branch is made for the next proposal. Taking the permission away stops a push at once.
+  assert.deepEqual(await run('policy', { mode: 'direct', push: false }), { mode: 'direct', push: false })
+  await assert.rejects(run('push', { confirm: whole.token }), /ei ole annettu push-lupaa/)
+  assert.equal(there('refs/heads/' + main), '')
+  let other = await run('new')
+  other = await run('delegate', { id: other.id, rev: other.rev, model: 'vm-fable', text: 'Vaihda luku', dir: path.join(home, 'w2') })
+  assert.ok(other.body.some((m) => m.batch))
+  assert.equal(other.body.some((m) => /Katselmointihaara/.test(m.text)), false)
+  assert.equal(git(dir, 'branch', '--list', 'fxtive/tehtava-' + other.id).stdout, '')
+  // The choice is made when the project is created, and it is the new project's own.
+  const fresh = await run('create', { name: 'kokeilu', mode: 'direct', push: true })
+  assert.deepEqual(await engine.execute({ v: 1, op: 'policy', project: fresh.project.id }), { mode: 'direct', push: true })
+  await assert.rejects(run('create', { name: 'huono', mode: 'nopea' }), /Työtapa on/)
+  assert.equal(fs.existsSync(path.join(home, 'huono')), false)
+  const plain = await run('create', { name: 'tavallinen' })
+  assert.deepEqual(await engine.execute({ v: 1, op: 'policy', project: plain.project.id }), { mode: 'review', push: false })
+  // Nothing of this is in the project, so no change set can alter it.
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['.git', 'example.js'])
 })

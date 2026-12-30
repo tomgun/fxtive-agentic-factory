@@ -328,11 +328,16 @@ test('the way of working is chosen per project outside the project: review by de
   // The same look does not confirm a later state, and with nothing new nothing is pushed.
   await assert.rejects(run('push', { id: chat.id, confirm: seen.token }), /Lähtevä sisältö muuttui|Ei puskettavaa/)
   assert.equal((await run('push', { id: chat.id })).commits.length, 0)
+  // With the permission standing, the next proposal's branch leaves by itself with its pull request. Nothing else does.
+  let auto = await run('new')
+  auto = await run('delegate', { id: auto.id, rev: auto.rev, model: 'vm-fable', text: 'Vaihda luku', dir: path.join(home, 'w3') })
+  assert.match(auto.body.at(-1).text, /Katselmointihaara fxtive\/tehtava-[\s\S]*\nPushattu origin \(.*\) · PR avattu: https:\/\/github\.com\/oma\/repo\/pull\/8$/)
+  assert.deepEqual([there('refs/heads/fxtive/tehtava-' + auto.id), asked.length, asked[1].branch], [git(dir, 'rev-parse', 'fxtive/tehtava-' + auto.id).stdout.trim(), 2, 'fxtive/tehtava-' + auto.id])
   // Without a conversation it is the checked-out branch.
   const whole = await run('push')
   // A branch the remote does not have yet is told as new, also when its commits are already there under another branch.
   assert.deepEqual([whole.branch, whole.fresh, (await run('push', { id: chat.id })).fresh], [main, true, false])
-  assert.deepEqual([whole.pr, asked.length], [false, 1])
+  assert.deepEqual([whole.pr, asked.length], [false, 2])
   // Direct: no branch is made for the next proposal. Taking the permission away stops a push at once.
   assert.deepEqual(await run('policy', { mode: 'direct', push: false }), { mode: 'direct', push: false })
   await assert.rejects(run('push', { confirm: whole.token }), /ei ole annettu push-lupaa/)

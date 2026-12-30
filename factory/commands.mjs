@@ -397,6 +397,18 @@ export function createEngine({
     ensure(a.push === undefined || typeof a.push === 'boolean', 'Push-lupa on true tai false.')
     return { mode: a.mode ?? was.mode, push: a.push ?? was.push }
   }
+  // Sends what was looked at, and opens the pull request of a conversation's branch beside it.
+  // The push stands whatever happens to the pull request: a refusal there is told beside it.
+  const deliver = (p, out, c) => {
+    const news = out.fresh || out.commits.length > 0
+    const sent = news ? vcs.push(p.root, out.remote, out.branch, out.tip) : { ok: true, lines: [] }
+    ensure(sent.ok, 'Push ei onnistunut: ' + sent.note)
+    const done = { pushed: news ? out.commits.length : 0, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines }
+    if (!c) return done
+    const ids = [...new Set((openScope(c) || []).map((r) => r.split('/')[0]))].sort()
+    const asked = vcs.request(p.root, { branch: out.branch, title: (c.title || 'Fxtive-ehdotus').split('\n')[0], body: 'Fxtiven ehdotus katselmoitavaksi. Ei vielä testattu eikä tallennettu Fxtivessä.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '') })
+    return { ...done, ...(asked?.url ? { pr: asked } : asked?.note ? { prNote: asked.note } : {}) }
+  }
   const reviewBranch = (c) => 'fxtive/tehtava-' + String(c.id).replace(/[^\w-]/g, '').slice(0, 40)
   // The criteria of a task that has not been closed since they were named.
   const openScope = (c) => (c.body.findLastIndex((m) => m.scope) > c.body.findLastIndex((m) => m.done) ? scopeOf(c) : [])
@@ -465,17 +477,8 @@ export function createEngine({
       const token = sum(['push', p.id, out.remote, out.url, out.branch, out.tip, out.fresh, out.commits.map((c) => c.id), pr])
       if (a.confirm === undefined) return { ...out, pr, token }
       ensure(a.confirm === token, 'Lähtevä sisältö muuttui. Katso se uudelleen.')
-      const news = out.fresh || out.commits.length > 0
-      ensure(news || pr, 'Ei puskettavaa.')
-      const sent = news ? vcs.push(p.root, out.remote, out.branch, out.tip) : { ok: true, lines: [] }
-      ensure(sent.ok, 'Push ei onnistunut: ' + sent.note)
-      const done = { pushed: news ? out.commits.length : 0, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines }
-      if (!pr) return done
-      // The push stands whatever happens to the pull request: a refusal there is told beside it.
-      const c = db.get(p, a.id)
-      const ids = [...new Set((openScope(c) || []).map((r) => r.split('/')[0]))].sort()
-      const asked = vcs.request(p.root, { branch: out.branch, title: (c.title || 'Fxtive-ehdotus').split('\n')[0], body: 'Fxtiven ehdotus katselmoitavaksi. Ei vielä testattu eikä tallennettu Fxtivessä.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '') })
-      return { ...done, ...(asked?.url ? { pr: asked } : asked?.note ? { prNote: asked.note } : {}) }
+      ensure(out.fresh || out.commits.length > 0 || pr, 'Ei puskettavaa.')
+      return deliver(p, out, pr ? db.get(p, a.id) : undefined)
     }
     if (a.op === 'server') {
       // The project's own server, started by the person's own command inside a virtual machine from
@@ -1437,6 +1440,18 @@ export function createEngine({
               line = (await action({ v: protocol, op: 'branch', project: p.id, id: c.id })).lines[0]
             } catch (e) {
               line = e.message === 'Projekti ei ole Git-repo.' ? '' : 'Katselmointihaaraa ei syntynyt: ' + e.message
+            }
+            // With the person's standing permission the branch goes to their remote at once, with its
+            // pull request. Only this branch of Fxtive's own: any other push is looked at and confirmed.
+            if (line && !line.startsWith('Katselmointihaaraa ei') && policyOf(p).push && vcs.outgoing && vcs.push) {
+              try {
+                const out = vcs.outgoing(p.root, reviewBranch(c))
+                ensure(out && !out.note, out?.note || 'Projekti ei ole Git-repo.')
+                const sent = deliver(p, out, vcs.request ? db.get(p, c.id) : undefined)
+                line += '\nPushattu ' + sent.remote + ' (' + sent.url + ')' + (sent.pr ? ' · PR ' + (sent.pr.existing ? 'on jo auki: ' : 'avattu: ') + sent.pr.url : sent.prNote ? ' · PR:ää ei avattu: ' + sent.prNote : '')
+              } catch (e) {
+                line += '\nHaaraa ei pushattu: ' + e.message
+              }
             }
             if (line) db.amend(p, c.id, (now) => now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: line }))
           }

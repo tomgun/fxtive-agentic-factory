@@ -1043,6 +1043,52 @@ test('review comments send the worker back into the same copy, and the new round
   assert.equal(chat.body.filter((m) => m.batch && !m.superseded).length, 1)
 })
 
+test('a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched', async (t) => {
+  let release, started
+  const { run, file, p, db } = setup(t, {
+    history: true,
+    edit: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir) => {
+      started()
+      await new Promise((done) => (release = done))
+      fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7')
+      return { ok: true, stopped: '', summary: 'Muutin luvun.' }
+    },
+  })
+  const ids = async () => (await run('list')).chats.map((c) => c.id).sort()
+  let a = await run('new'),
+    b = await run('new')
+  a = await run('rename', { id: a.id, rev: a.rev, title: 'Kokeilu' })
+  // While work runs in the conversation it stays.
+  const up = new Promise((done) => (started = done))
+  b = await run('delegate', { id: b.id, rev: b.rev, model: 'vm-fable', text: 'Vaihda luku', background: true })
+  await up
+  const held = await run('erase', { id: b.id, rev: b.rev }).catch((e) => e)
+  release()
+  assert.match(held.message || '', /Vastaus on kesken/)
+  for (let i = 0; i < 200 && (b = await run('get', { id: b.id })).busy; i++) await new Promise((r) => setTimeout(r, 5))
+  // First what would go: the name, how much was said and what waits unsaved. Nothing is removed yet.
+  const seen = await run('erase', { id: b.id, rev: b.rev })
+  assert.deepEqual([seen.title, seen.messages, seen.open, seen.removed], ['Uusi keskustelu', 3, 1, undefined])
+  assert.deepEqual(await ids(), [a.id, b.id].sort())
+  await assert.rejects(run('erase', { id: b.id, rev: b.rev, confirm: 'muu' }), /Keskustelu muuttui/)
+  // A conversation that changed after it was shown is shown again.
+  await assert.rejects(run('erase', { id: a.id, rev: a.rev, confirm: seen.token }), /Keskustelu muuttui/)
+  const stale = await run('erase', { id: a.id, rev: a.rev })
+  a = await run('rename', { id: a.id, rev: a.rev, title: 'Kokeilu 2' })
+  await assert.rejects(run('erase', { id: a.id, rev: a.rev, confirm: stale.token }), /Keskustelu muuttui/)
+  assert.deepEqual(await ids(), [a.id, b.id].sort())
+  // The confirmed one goes, with its unsaved proposal. The other conversation and the project stay.
+  assert.deepEqual(await run('erase', { id: b.id, rev: b.rev, confirm: seen.token }), { removed: true })
+  assert.deepEqual(await ids(), [a.id])
+  await assert.rejects(run('get', { id: b.id }))
+  assert.equal(db.get(p, a.id).title, 'Kokeilu 2')
+  assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 42')
+  const plain = setup(t)
+  await assert.rejects(plain.run('erase', {}), /estetty/)
+})
+
 test('waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run', async (t) => {
   const hour = 3600000
   const log = [],

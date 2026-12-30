@@ -1441,6 +1441,8 @@ function render() {
         ? 'Tallennettu'
         : 'Paikallinen'
   for (const id of ['rename', 'archive', 'export']) $(id).hidden = !c || c.busy
+  $('archiveWord').textContent = c?.archived ? 'Palauta' : 'Arkistoi'
+  $('erase').hidden = !c || c.busy || !conf.operations.includes('erase')
   $('busy').hidden = !c?.busy
   $('send').disabled = !!(c?.busy || c?.archived || waiting)
   $('scroll').scrollTop = $('scroll').scrollHeight
@@ -1483,6 +1485,29 @@ $('archive').onclick = async () => {
   arch = !!c.archived
   render()
   await refresh()
+}
+// A conversation goes for good only after the person saw what goes with it.
+$('erase').onclick = async () => {
+  const x = await api('erase')
+  dialog(
+    'Poista keskustelu',
+    el('p', 'Keskustelu ”' + x.title + '” poistetaan pysyvästi: ' + x.messages + (x.messages === 1 ? ' viesti.' : ' viestiä.') + ' Poistoa ei voi kumota.'),
+    ...(x.open ? [el('p', 'Keskustelussa on ' + x.open + (x.open === 1 ? ' tallentamaton muutosehdotus. Se poistuu' : ' tallentamatonta muutosehdotusta. Ne poistuvat') + ' keskustelun mukana, eikä mitään tallenneta projektiin.', 'warning')] : []),
+    ...(x.saved ? [el('p', 'Projektiin jo tallennetut muutokset pysyvät, mutta niitä ei voi enää kumota tästä keskustelusta.', 'warning')] : []),
+    el('small', 'Projektin tiedostoihin ei kosketa. Jos haluat vain piilottaa keskustelun, arkistoi se.'),
+  )
+  action(
+    'Poista pysyvästi',
+    async () => {
+      await api('erase', { confirm: x.token })
+      close()
+      arch = false
+      show(null)
+      await refresh()
+      toast('Keskustelu poistettu.')
+    },
+    true,
+  )
 }
 $('export').onclick = () => {
   dialog(

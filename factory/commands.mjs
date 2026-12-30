@@ -65,6 +65,7 @@ const history = [
   'pin',
   'rename',
   'archive',
+  'erase',
   'fork',
   'stop',
   'preview',
@@ -1322,6 +1323,21 @@ export function createEngine({
     }
     ensure(!running.has(c.id), 'Vastaus on kesken')
     ensure(c.rev === a.rev, 'Keskustelu muuttui. Lataa se uudelleen.')
+    if (a.op === 'erase') {
+      // A conversation goes for good, so what goes with it is shown first and exactly that is
+      // confirmed. The project's files are not touched, and what was saved from it stays saved.
+      const open = c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length
+      const token = sum([c.id, c.rev])
+      if (a.confirm === undefined) return { title: c.title, messages: c.body.length, open, saved: c.body.filter((m) => m.batch?.applied).length, token }
+      ensure(a.confirm === token, 'Keskustelu muuttui. Katso se uudelleen.')
+      db.remove(p, c.id)
+      // Its review branch showed a proposal that no longer exists.
+      if (open && vcs?.review)
+        try {
+          vcs.drop?.(p.root, reviewBranch(c))
+        } catch {}
+      return { removed: true }
+    }
     if (a.op === 'quota') {
       ensure(Number.isInteger(a.amount) && a.amount >= 0 && a.amount <= 12)
       c.quota = used(c) + a.amount

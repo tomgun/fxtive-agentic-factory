@@ -4778,6 +4778,49 @@
           "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
         }
       ]
+    },
+    {
+      "id": "FX-CHAT-02",
+      "must": "Keskustelun voi poistaa pysyvästi. Ensin näytetään, mitä poistuu: nimi, viestien määrä, tallentamattomien muutosehdotusten määrä ja projektiin jo tallennettujen muutosten määrä. Poisto tapahtuu vain täsmälleen näytetyn tilan vahvisteella: sen jälkeen muuttunut keskustelu näytetään uudelleen. Keskustelua, jossa työ on kesken, ei poisteta. Vain nimetty keskustelu poistuu: muut keskustelut ja projektin tiedostot pysyvät ennallaan, ja poistetun keskustelun avoimen ehdotuksen katselmointihaara poistetaan. Selaimessa arkistointipainike kertoo sanalla, mitä se tekee, ja poistolla on oma painikkeensa.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/store.mjs",
+        "factory/web/app.js",
+        "factory/web/index.html"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+      ],
+      "mutations": [
+        {
+          "id": "M-ERASESEEN",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.confirm === token, 'Keskustelu muuttui. Katso",
+          "after": "ensure(true, 'Keskustelu muuttui. Katso",
+          "test": "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+        },
+        {
+          "id": "M-ERASEREV",
+          "file": "factory/commands.mjs",
+          "before": "const token = sum([c.id, c.rev])",
+          "after": "const token = sum([c.id])",
+          "test": "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+        },
+        {
+          "id": "M-ERASEOPEN",
+          "file": "factory/commands.mjs",
+          "before": "const open = c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length\n      const token",
+          "after": "const open = 0\n      const token",
+          "test": "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+        },
+        {
+          "id": "M-ERASEONE",
+          "file": "factory/store.mjs",
+          "before": "'DELETE FROM chats WHERE project=? AND id=?').run(p.id, id).changes === 1",
+          "after": "'DELETE FROM chats WHERE project=?').run(p.id).changes >= 1",
+          "test": "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+        }
+      ]
     }
   ]
 }

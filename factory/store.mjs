@@ -50,6 +50,8 @@ export function store(file) {
     save,
     amend,
     close: () => db.close(),
+    // One conversation, gone for good.
+    remove: (p, id) => ensure(db.prepare('DELETE FROM chats WHERE project=? AND id=?').run(p.id, id).changes === 1, 'Keskustelua ei löydy.'),
     // Every conversation of one project, gone for good. Returns how many there were.
     drop: (p) => Number(db.prepare('DELETE FROM chats WHERE project=?').run(p.id).changes),
     list(p) {

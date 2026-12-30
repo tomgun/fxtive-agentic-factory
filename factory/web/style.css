@@ -1643,3 +1643,19 @@ dialog.wide #buttons {
   padding: 4px 10px;
   font-size: 12px;
 }
+
+/* The archive action says what it does. On a narrow screen the icon alone is left. */
+#archive {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+#erase {
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  #archiveWord {
+    display: none;
+  }
+}

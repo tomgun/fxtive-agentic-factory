@@ -4695,6 +4695,89 @@
           "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
         }
       ]
+    },
+    {
+      "id": "FX-WORK-05",
+      "must": "Agenttityötä odottavat tehtävät (keskustelut, joiden hyväksytyt kriteerit ovat toteuttamatta) voi antaa agentille peräkkäin yhdellä käynnistyksellä. Käynnistys vaatii täsmälleen näytetyn tehtävälistan vahvisteen, toimii vain virtuaalikoneen mallilla, ajaa enintään 10 tehtävää ja vain yhden ajon projektia kohti kerrallaan. Jokainen tehtävä on sama agenttityö kuin yksin aloitettuna: tulos jää ehdotuksena omaan keskusteluunsa, eikä ajo testaa, tallenna tai hyväksy mitään. Ajo päättyy, kun tehtävät loppuvat, katto täyttyy, tehtävä epäonnistuu, jää kesken tai ei tuota muutosta, käyttäjä pysäyttää ajon (käynnissä oleva tehtävä keskeytyy eikä tuo mitään) tai palvelun viimeisin oma ilmoitus näyttää viiden tunnin rajasta käytetyn vähintään 80 % tai viikon rajasta vähintään 90 %. Epäonnistunutta tehtävää ei yritetä uudelleen eikä sen jälkeisiä aloiteta. Ajon tila ja päättymisen syy ovat luettavissa.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+      ],
+      "mutations": [
+        {
+          "id": "M-SERIESCAP",
+          "file": "factory/commands.mjs",
+          "before": "if (now.done.length >= max) {",
+          "after": "if (false) {",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESSEEN",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.confirm === (await view()).token, 'Tehtävälista",
+          "after": "ensure(true, 'Tehtävälista",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESFAIL",
+          "file": "factory/commands.mjs",
+          "before": "if (note) {",
+          "after": "if (false) {",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESFIVE",
+          "file": "factory/commands.mjs",
+          "before": "(told?.reported?.five ?? 0) >= 0.8",
+          "after": "(told?.reported?.five ?? 0) >= 8",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESWEEK",
+          "file": "factory/commands.mjs",
+          "before": "(told?.reported?.week ?? 0) >= 0.9",
+          "after": "(told?.reported?.week ?? 0) >= 9",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESABORT",
+          "file": "factory/commands.mjs",
+          "before": "running.get(st.current)?.abort()",
+          "after": "undefined",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESHALT",
+          "file": "factory/commands.mjs",
+          "before": "st.halt = true",
+          "after": "st.halt = false",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESTEN",
+          "file": "factory/commands.mjs",
+          "before": "max >= 1 && max <= 10,",
+          "after": "max >= 1 && max <= 100,",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESONE",
+          "file": "factory/commands.mjs",
+          "before": "ensure(!st?.active, 'Ajo on jo",
+          "after": "ensure(true, 'Ajo on jo",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        },
+        {
+          "id": "M-SERIESVM",
+          "file": "factory/commands.mjs",
+          "before": "ensure(models.includes(a.model) && /^vm-/.test(a.model),",
+          "after": "ensure(true,",
+          "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        }
+      ]
     }
   ]
 }

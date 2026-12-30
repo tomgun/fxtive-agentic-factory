@@ -772,7 +772,13 @@ async function homeView() {
   } catch {
     return $('home').replaceChildren()
   }
+  // The tasks that wait for agent work, and the latest run of them in a row.
+  let s
+  try {
+    if (conf.operations.includes('series')) s = await api('series')
+  } catch {}
   if (c || p.id !== pid) return
+  clearTimeout(seriesTimer)
   $('homeName').textContent = x.name
   $('subtitle').textContent = x.about || (x.tasks.length ? '' : 'Kerro omin sanoin, mitä haluat rakentaa.')
   const go = step
@@ -836,6 +842,25 @@ async function homeView() {
     parts.push(list)
   }
   if (x.running.length) parts.push(el('p', 'Käynnissä: ' + x.running.map((r) => r.title).join(', '), 'running'))
+  // Waiting tasks in a row: one start the person confirms. While it runs the view follows it.
+  if (s?.run?.active) {
+    const row = el('p', 'Peräkkäinen ajo käynnissä: tehtävä ' + (s.run.done.length + 1) + ', enintään ' + s.run.max + '. ', 'running series')
+    row.append(
+      btn('Pysäytä ajo', async () => {
+        await api('series', { stop: true })
+        homeView()
+      }),
+    )
+    parts.push(row)
+    seriesTimer = setTimeout(() => !c && p.id === pid && homeView(), 5000)
+  } else {
+    if (s?.run) {
+      const row = el('p', 'Edellinen peräkkäinen ajo: agentille annettiin ' + s.run.done.length + (s.run.done.length === 1 ? ' tehtävä. ' : ' tehtävää. ') + s.run.stopped + ' ', 'running series')
+      for (const d of s.run.done) row.append(btn((d.ok ? 'Ehdotus: ' : 'Kesken: ') + d.title, () => openChat(d.chat)), ' ')
+      parts.push(row)
+    }
+    if (s?.queue.length >= 2) parts.push(btn('Tee odottavat tehtävät peräkkäin (' + s.queue.length + ')', () => seriesDialog(s), 'resume'))
+  }
   // Picking up where the person left off, when that is not already named above.
   const last = chats.find((t) => !t.archived)
   if (last && !x.waiting.some((w) => w.action.chat === last.id)) parts.push(btn('Jatka keskustelua: ' + last.title, () => openChat(last.id), 'resume'))
@@ -2297,6 +2322,33 @@ async function adoptDialog() {
       },
       true,
     )
+}
+// Every task that waits for agent work, one after another on one start. The person sees the list,
+// what ends the run and that nothing is saved by it.
+let seriesTimer
+function seriesDialog(s) {
+  const model = conf.models.includes(conf.roles?.work) && conf.roles.work.startsWith('vm-') ? conf.roles.work : conf.models.find((x) => x.startsWith('vm-'))
+  const max = Math.min(s.cap, s.queue.length)
+  const list = el('ul')
+  list.id = 'serieslist'
+  for (const q of s.queue.slice(0, max)) list.append(el('li', q.title + ' · ' + q.ids.join(', ') + (q.later ? ' (ensimmäinen erä: ' + q.later + ' vaatimusta jää myöhempään ajoon)' : '')))
+  dialog(
+    'Tee odottavat tehtävät peräkkäin',
+    el('p', 'Agentti (' + (names[model] || model) + ') tekee tehtävät yksi kerrallaan virtuaalikoneessa, kunkin omassa työkopiossaan projektin tallennetusta tilasta, enintään 20 vuoroa ja 15 minuuttia tehtävää kohti. Jokainen tulos jää ehdotuksena omaan keskusteluunsa odottamaan, että testaat ja hyväksyt sen. Ajo ei tallenna mitään projektiin.'),
+    list,
+    ...(s.queue.length > max ? [el('p', 'Yhdellä käynnistyksellä ajetaan enintään ' + s.cap + ' tehtävää. Loput ' + (s.queue.length - max) + ' jäävät odottamaan.', 'warning')] : []),
+    el('p', 'Ajo päättyy, kun tehtävät loppuvat, jokin tehtävä epäonnistuu tai jää kesken, pysäytät ajon, tai tilauksen viiden tunnin rajasta on käytetty 80 % tai viikon rajasta 90 %. Rajatieto on palvelun viimeisin ilmoitus: agenttityö ei itse päivitä sitä, joten pitkä ajo voi kuluttaa enemmän kuin luku näyttää.', 'warning'),
+    el('small', 'Tehtävät eivät näe toistensa tuloksia. Jos kaksi muuttaa samaa tiedostoa, jälkimmäisen tallennus voi pysähtyä ja tehtävä pitää antaa uudelleen.'),
+  )
+  action(
+    'Aloita ajo',
+    async () => {
+      await api('series', { model, confirm: s.token, max })
+      close()
+      homeView()
+    },
+    true,
+  )
 }
 // Agent work on accepted criteria, in the background. The person sees the task, the limits and what
 // it costs, and may allow one continuation after the five-hour limit resets. Nothing is allowed by default.

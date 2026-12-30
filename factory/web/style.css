@@ -1631,3 +1631,15 @@ dialog.wide #buttons {
     font-size: 16px;
   }
 }
+
+/* A run of waiting tasks in a row: its state in a sentence, with the tasks one press away. */
+#home .series {
+  margin: 0;
+  font-size: 13px;
+  line-height: 2;
+}
+#home .series button {
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  font-size: 12px;
+}

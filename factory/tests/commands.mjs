@@ -1040,6 +1040,109 @@ test('review comments send the worker back into the same copy, and the new round
   assert.equal(chat.body.filter((m) => m.batch && !m.superseded).length, 1)
 })
 
+test('waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run', async (t) => {
+  const hour = 3600000
+  const log = [],
+    seen = []
+  let act = () => {},
+    started
+  const { run, file, p, db } = setup(t, {
+    history: true,
+    edit: true,
+    models: ['manual', 'vm-fable'],
+    meter: { read: () => log, add: (e) => log.push(e) },
+    work: async (model, prompt, dir, limits, signal) => {
+      seen.push(prompt)
+      started?.()
+      await act(dir, signal)
+      fs.writeFileSync(path.join(dir, 'made' + seen.length + '.js'), 'export const n = ' + seen.length + '\n')
+      return { ok: true, stopped: '', summary: 'Tehty.' }
+    },
+  })
+  // A task that waits for work: a conversation whose accepted criteria are not yet worked on.
+  const task = async (id) => {
+    const chat = await run('new')
+    const c = db.get(p, chat.id)
+    c.body.push({ role: 'note', model: 'manual', text: 'Tehtävän kriteerit: ' + id + '/C-1', at: Date.now(), scope: [id + '/C-1'] })
+    db.save(c)
+    return chat.id
+  }
+  const ended = async () => {
+    let v
+    for (let i = 0; i < 400 && (v = await run('series')).run?.active; i++) await new Promise((r) => setTimeout(r, 5))
+    return v
+  }
+  const open = async (id) => (await run('get', { id })).body.filter((m) => m.batch && !m.batch.applied).length
+  const a = await task('REQ-1'),
+    b = await task('REQ-2'),
+    c = await task('REQ-3')
+  let view = await run('series')
+  assert.deepEqual([view.queue.map((q) => q.chat).sort(), view.run], [[a, b, c].sort(), undefined])
+  assert.deepEqual(view.queue.find((q) => q.chat === b).ids, ['REQ-2'])
+  // Only the list that was shown starts, only in the virtual machine and never past ten tasks.
+  await assert.rejects(run('series', { model: 'vm-fable', confirm: 'muu' }), /Tehtävälista muuttui/)
+  await assert.rejects(run('series', { model: 'manual', confirm: view.token }), /virtuaalikone/)
+  await assert.rejects(run('series', { model: 'vm-fable', confirm: view.token, max: 11 }), /enintään 10/)
+  assert.equal(seen.length, 0)
+  // The cap of this start ends the run with the rest still waiting.
+  const first = await run('series', { model: 'vm-fable', confirm: view.token, max: 2 })
+  assert.equal(first.run.active, true)
+  await assert.rejects(run('series', { model: 'vm-fable', confirm: view.token }), /Ajo on jo käynnissä/)
+  view = await ended()
+  assert.deepEqual([seen.length, view.run.done.map((d) => d.ok), view.queue.length], [2, [true, true], 1])
+  assert.match(view.run.stopped, /Katto täyttyi: 2 tehtävää/)
+  assert.match(seen[0], /Toteuta hyväksytyt vaatimukset REQ-\d\./)
+  // Every result waits as a proposal in its own conversation. The project is as it was.
+  for (const d of view.run.done) assert.equal(await open(d.chat), 1)
+  assert.deepEqual([fs.readFileSync(file, 'utf8'), fs.readdirSync(p.root)], ['const number = 42', ['example.js']])
+  // The next start takes what is left and says when nothing waits any more.
+  await run('series', { model: 'vm-fable', confirm: view.token })
+  view = await ended()
+  assert.deepEqual([seen.length, view.queue.length, view.run.done.length], [3, 0, 1])
+  assert.match(view.run.stopped, /Kaikki odottavat tehtävät on annettu/)
+  // A task that fails ends the run: the ones after it are not started.
+  const d = await task('REQ-4'),
+    e = await task('REQ-5')
+  act = () => {
+    throw Error('VM ei vastaa')
+  }
+  view = await run('series')
+  await run('series', { model: 'vm-fable', confirm: view.token })
+  view = await ended()
+  assert.deepEqual([seen.length, view.run.done.map((x) => x.ok), view.queue.length], [4, [false], 2])
+  assert.match(view.run.stopped, /Pysähtyi tehtävään .*VM ei vastaa/)
+  // A stop ends the task that runs, brings nothing in and starts nothing more.
+  let release
+  act = () => new Promise((done) => (release = done))
+  const up = new Promise((done) => (started = done))
+  await run('series', { model: 'vm-fable', confirm: view.token })
+  await up
+  assert.equal((await run('series', { stop: true })).run.active, true)
+  release()
+  view = await ended()
+  assert.deepEqual([seen.length, view.run.done.map((x) => x.ok), view.queue.length], [5, [false], 2])
+  assert.match(view.run.stopped, /Pysäytit ajon/)
+  assert.equal((await open(d)) + (await open(e)), 0)
+  // The subscription's own latest report decides before every task: five hours 80 % or the week 90 % used starts nothing.
+  act = () => {}
+  started = undefined
+  const told = (five, week) => log.push({ at: Date.now(), provider: 'claude', probe: true, reported: { status: 'allowed', five: { used: five, resets: Date.now() + hour }, week: { used: week, resets: Date.now() + 100 * hour } } })
+  for (const [five, week, words] of [[0.8, 0.1, /viiden tunnin rajasta on käytetty 80 %/], [0.1, 0.9, /viikon rajasta on käytetty 90 %/]]) {
+    told(five, week)
+    await run('series', { model: 'vm-fable', confirm: view.token })
+    view = await ended()
+    assert.deepEqual([seen.length, view.run.done.length], [5, 0])
+    assert.match(view.run.stopped, words)
+  }
+  told(0.79, 0.89)
+  await run('series', { model: 'vm-fable', confirm: view.token, max: 1 })
+  view = await ended()
+  assert.deepEqual([seen.length, view.run.done.map((x) => x.ok)], [6, [true]])
+  // Without agent work there is nothing to run in a row.
+  const plain = setup(t, { history: true, edit: true, models: ['manual', 'vm-fable'] })
+  await assert.rejects(plain.run('series'), /estetty/)
+})
+
 test('a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached', async (t) => {
   const seen = []
   let act = () => {}

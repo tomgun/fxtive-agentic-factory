@@ -174,7 +174,7 @@ export function createEngine({
     ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land'] : []),
     ...(db && edit && vcs?.review ? ['branch'] : []),
     ...(plans ? ['plan'] : []),
-    ...(db && edit && work ? ['delegate'] : []),
+    ...(db && edit && work ? ['delegate', 'series'] : []),
     ...(db && edit && create ? ['create'] : []),
     ...(db && edit && retire ? ['remove'] : []),
     ...(db && media ? ['shot'] : []),
@@ -186,7 +186,9 @@ export function createEngine({
   ]
   const running = new Map(),
     pending = new Map(),
-    lastRun = new Map()
+    lastRun = new Map(),
+    // The latest run of waiting tasks in a row, per project, for as long as this process lives.
+    series = new Map()
   let closed = false
   // One server for trying a project out, per project, for as long as this process lives.
   const serving = new Map()
@@ -1169,6 +1171,104 @@ export function createEngine({
         unswept: sweepsOf(p).length ? unswept(p).length : 0,
       })
     }
+    if (a.op === 'series') {
+      // The tasks that wait for work are given to the worker one after another on one start the
+      // person confirms. Each is the same agent work as when started alone: its result waits as a
+      // proposal in its own conversation, and nothing here verifies, saves or approves anything.
+      const waits = async () =>
+        (await action({ v: protocol, op: 'home', project: p.id })).waiting
+          .filter((w) => w.action.do === 'work')
+          .map((w) => ({ chat: w.action.chat, title: w.title, ids: [...new Set(w.action.criteria.map((r) => r.split('/')[0]))], later: w.action.later || 0 }))
+      const view = async () => {
+        const queue = await waits(),
+          st = series.get(p.id)
+        return { queue, token: sum(queue.map((q) => [q.chat, q.ids])), cap: 10, ...(st ? { run: { active: st.active, at: st.at, max: st.max, current: st.current, done: st.done, stopped: st.stopped } } : {}) }
+      }
+      const st = series.get(p.id)
+      if (a.stop === true) {
+        // A stop ends the task that runs, which brings nothing in, and nothing more is started.
+        if (st?.active) {
+          st.halt = true
+          running.get(st.current)?.abort()
+        }
+        return view()
+      }
+      if (a.confirm === undefined && a.model === undefined) return view()
+      ensure(models.includes(a.model) && /^vm-/.test(a.model), 'Agenttityö tehdään vain virtuaalikoneessa. Käynnistä valinnalla --vm.')
+      const max = a.max ?? 10
+      ensure(Number.isInteger(max) && max >= 1 && max <= 10, 'Yhdellä käynnistyksellä ajetaan enintään 10 tehtävää.')
+      ensure(!st?.active, 'Ajo on jo käynnissä.')
+      ensure(a.confirm === (await view()).token, 'Tehtävälista muuttui. Katso se uudelleen.')
+      const now = { active: true, at: Date.now(), max, current: null, done: [], stopped: '', halt: false }
+      series.set(p.id, now)
+      const pct = (x) => Math.round(x * 100) + ' %'
+      const loop = async () => {
+        try {
+          for (;;) {
+            if (now.halt || closed) {
+              now.stopped = 'Pysäytit ajon.'
+              break
+            }
+            if (now.done.length >= max) {
+              now.stopped = 'Katto täyttyi: ' + max + (max === 1 ? ' tehtävä.' : ' tehtävää.')
+              break
+            }
+            // The provider's own latest figures decide before every task. They are only as new as
+            // the last call that reported them.
+            const told = meter ? usageState(meter.read(), 'claude', limits.claude, Date.now()) : undefined
+            if (told?.state === 'over') {
+              now.stopped = 'Tilauksen claude raja on täynnä.'
+              break
+            }
+            if ((told?.reported?.five ?? 0) >= 0.8) {
+              now.stopped = 'Tilauksen viiden tunnin rajasta on käytetty ' + pct(told.reported.five) + '. Uutta tehtävää ei aloiteta.'
+              break
+            }
+            if ((told?.reported?.week ?? 0) >= 0.9) {
+              now.stopped = 'Tilauksen viikon rajasta on käytetty ' + pct(told.reported.week) + '. Uutta tehtävää ei aloiteta.'
+              break
+            }
+            const next = (await waits())[0]
+            if (!next) {
+              now.stopped = now.done.length ? 'Kaikki odottavat tehtävät on annettu.' : 'Odottavia tehtäviä ei ole.'
+              break
+            }
+            now.current = next.chat
+            const before = db.get(p, next.chat)
+            let note = ''
+            try {
+              const chat = await action({ v: protocol, op: 'delegate', project: p.id, id: next.chat, rev: before.rev, model: a.model, changes: next.ids, text: 'Toteuta hyväksytyt vaatimukset ' + next.ids.join(', ') + '.', dir: p.root.replace(/[\\/]+$/, '') + '-tyo-' + Date.now().toString(36) + '-' + (now.done.length + 1) })
+              const fresh = chat.body.slice(before.body.length)
+              const bad = fresh.find((m) => m.role === 'error' || (m.model === 'työkopio' && !m.batch) || m.partial)
+              note = bad ? bad.text.split('\n').at(bad.partial ? -1 : 0) : fresh.some((m) => m.batch) ? '' : 'Tekijä ei muuttanut mitään.'
+            } catch (e) {
+              note = e.message
+            }
+            now.current = null
+            now.done.push({ chat: next.chat, title: next.title, ids: next.ids, ok: !note, ...(note ? { note } : {}) })
+            if (now.halt || closed) continue
+            if (note) {
+              now.stopped = 'Pysähtyi tehtävään ' + next.title + ': ' + note
+              break
+            }
+          }
+        } catch (e) {
+          now.stopped = 'Ajo keskeytyi: ' + e.message
+        } finally {
+          now.current = null
+          now.active = false
+        }
+      }
+      if (waitForReply) await loop()
+      else {
+        const key = 'series ' + p.id
+        pending.set(
+          key,
+          loop().finally(() => pending.delete(key)),
+        )
+      }
+      return view()
+    }
     if (a.op === 'list') return { chats: db ? db.list(p) : [], ...list(p) }
     if (a.op === 'find') return db.search(p, a.query)
     if (a.op === 'read') return read(p, a.name)
@@ -1414,7 +1514,7 @@ export function createEngine({
               : '\n\nTyö päättyi kesken (vuororaja tai virhe). Työkopiossa voi olla keskeneräisiä muutoksia.'
           let unchanged = false
           db.amend(p, c.id, (now) => {
-            now.body.push({ role: 'assistant', model: a.model, text: (String(result.summary || '').trim() || 'Tekijä ei palauttanut yhteenvetoa.') + how, at: Date.now() })
+            now.body.push({ role: 'assistant', model: a.model, text: (String(result.summary || '').trim() || 'Tekijä ei palauttanut yhteenvetoa.') + how, at: Date.now(), ...(result.ok ? {} : { partial: true }) })
             try {
               // A named requirement the worker never created opens nothing.
               const known = profile(project(made.dir)).requirements

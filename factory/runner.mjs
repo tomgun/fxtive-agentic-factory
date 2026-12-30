@@ -47,7 +47,7 @@ const answers = (port) =>
 /**
  * @param {{ bin: string, ports: [number, number], minutes?: number, wait?: number, forward?: (port: number) => { remote?: string, notes: string[] } }} o
  */
-export function createRunner({ bin, ports, minutes = 120, wait = 60000, forward }) {
+export function createRunner({ bin, ports, minutes = 10080, wait = 60000, forward }) {
   const taken = new Set()
   return {
     async start({ source, command, guest }) {

@@ -246,7 +246,7 @@ esac
 		func() { vmRun("x", "suhteellinen", 4180, 3000, 30) },
 		func() { vmRun("x", t.TempDir(), 80, 3000, 30) },
 		func() { vmRun("x", t.TempDir(), 4180, 0, 30) },
-		func() { vmRun("x", t.TempDir(), 4180, 3000, 241) },
+		func() { vmRun("x", t.TempDir(), 4180, 3000, 10081) },
 		func() { vmStop("eng-probe1") },
 		func() { vmStop("../x") },
 	} {

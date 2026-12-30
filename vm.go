@@ -218,9 +218,9 @@ except Exception:
 
 // vmRun starts the project's own server inside a VM whose only share is a throwaway copy, and
 // publishes one guest port on the host's loopback. The command is the operator's, never a model's.
-// It ends by itself after the given minutes, when the command exits or when the VM is stopped.
+// It ends by itself after the given minutes (at most a week), when the command exits or when the VM is stopped.
 func vmRun(command, workdir string, host, guest, minutes int) {
-	need(host >= 1024 && host <= 65535 && guest >= 1 && guest <= 65535 && minutes >= 1 && minutes <= 240, "Rajat: isännän portti 1024–65535, vieraan portti 1–65535 ja 1–240 minuuttia")
+	need(host >= 1024 && host <= 65535 && guest >= 1 && guest <= 65535 && minutes >= 1 && minutes <= 10080, "Rajat: isännän portti 1024–65535, vieraan portti 1–65535 ja 1–10080 minuuttia")
 	need(len(command) >= 1 && len(command) <= 2000 && !strings.ContainsRune(command, 0), "Virheellinen käynnistyskomento")
 	actual, e := filepath.EvalSymlinks(workdir)
 	info, statErr := os.Stat(workdir)

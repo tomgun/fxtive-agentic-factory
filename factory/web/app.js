@@ -939,7 +939,7 @@ async function serverDialog(x, pick) {
     local.href = 'http://127.0.0.1:' + r.port + '/'
     local.target = '_blank'
     local.rel = 'noopener'
-    const rows = [el('p', 'Palvelin on käynnissä: ' + (r.from ? 'työkopio ' + r.from + ', muutoksia ei ole tallennettu.' : 'projektin tallennettu tila.') + ' Se sammuu itsestään ' + r.minutes + ' minuutin kuluttua käynnistyksestä.'), local]
+    const rows = [el('p', 'Palvelin on käynnissä: ' + (r.from ? 'työkopio ' + r.from + ', muutoksia ei ole tallennettu.' : 'projektin tallennettu tila.') + ' Se pysyy käynnissä, kunnes pysäytät sen tai Fxtive suljetaan, enintään ' + (r.minutes >= 2880 ? Math.round(r.minutes / 1440) + ' vuorokautta.' : r.minutes + ' minuuttia.')), local]
     if (r.remote) {
       const far = el('a', 'Avaa etänä: ' + r.remote, 'tryout')
       far.href = r.remote

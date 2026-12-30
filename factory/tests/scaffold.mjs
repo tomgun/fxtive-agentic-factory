@@ -23,6 +23,8 @@ test('fxtive new makes the smallest project the engine accepts, invents nothing 
   // Since 29.12.2026 a new project is also a Git repository. Nothing else is added.
   assert.deepEqual(fs.readdirSync(dir).sort(), ['.git', 'AGENTS.md', 'README.md', 'fxtive.tests.json', 'package.json'])
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).name, 'oma-peli')
+  // The project's own instructions do not forbid the browser the isolated worker is given for looking at its result.
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /browser/i)
   // The same readers the engine uses take it as it is, and the start view asks for the first request.
   const p = project(dir)
   assert.doesNotThrow(() => profile(p))

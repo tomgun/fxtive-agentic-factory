@@ -133,17 +133,18 @@ function build(edits, inputs, p, tests, open = [], wide = false) {
     }
     if (Object.hasOwn(e, 'create')) {
       const text = e.create
+      // The common refusal is said with its reason: a test or protected file nobody named a requirement for.
+      ensure(!isLocked(file, tests) || open.includes(file), 'Uusi tiedosto ei kelpaa: ' + file + ' on testi tai suojattu tiedosto. Sellaisen saa lisätä vain nimetylle vaatimukselle.')
       ensure(
         before === undefined &&
           after === undefined &&
           !groups.has(file) &&
-          (!isLocked(file, tests) || open.includes(file)) &&
           typeof text === 'string' &&
           text.trim() &&
           !text.includes('\0') &&
           text.isWellFormed() &&
           Buffer.byteLength(text) <= 128000,
-        'Uusi tiedosto ei kelpaa.',
+        'Uusi tiedosto ei kelpaa: ' + file,
       )
       absent(p, file)
       groups.set(file, { text })

@@ -912,8 +912,8 @@
         {
           "id": "M-NEWLOCK",
           "file": "factory/batch.mjs",
-          "before": "          (!isLocked(file, tests) || open.includes(file)) &&\n          typeof text",
-          "after": "          typeof text",
+          "before": "ensure(!isLocked(file, tests) || open.includes(file), 'Uusi tiedosto ei kelpaa: '",
+          "after": "ensure(true, 'Uusi tiedosto ei kelpaa: '",
           "test": "factory/tests/workflow.mjs#creation never replaces or deletes a file the user wrote and stays inside unprotected project paths"
         },
         {

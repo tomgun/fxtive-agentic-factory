@@ -4,4 +4,4 @@ Prefer pure functions, explicit immutable types, small cohesive modules and earl
 No casts to silence errors, new dependencies, test exceptions, I/O or global state.
 Add minimal boundary cases that distinguish the old and new behavior.
 If a product decision, auth requirement or interface is missing, ask and stop.
-Do not access a browser, network, credentials, CI, release tools or Git.
+Do not access the network, credentials, CI, release tools or Git.

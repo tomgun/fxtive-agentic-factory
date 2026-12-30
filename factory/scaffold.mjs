@@ -14,7 +14,7 @@ export function skeleton(name) {
       'Keep the rules of the product in small pure functions under src/, apart from input, output and the user interface.\n' +
       'Tests use node:test in tests/*.test.mjs. No new dependencies without a decision by the user.\n' +
       'Add minimal boundary cases. If a product decision is missing, ask and stop.\n' +
-      'Do not access a browser, network, credentials, CI, release tools or Git.\n',
+      'Do not access the network, credentials, CI, release tools or Git.\n',
     'package.json': JSON.stringify({ name: name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'projekti', private: true, type: 'module', engines: { node: '>=24' }, scripts: { test: 'node --test tests/*.test.mjs' } }, null, 2) + '\n',
     'fxtive.tests.json': JSON.stringify({ schema: 1, node: [], minTests: 1 }) + '\n',
   }

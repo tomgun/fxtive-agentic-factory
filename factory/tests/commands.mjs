@@ -958,6 +958,8 @@ test('delegated work runs in a fresh copy within limits and comes back only as p
   assert.deepEqual([seen[0].model, seen[0].limits], ['fable', { turns: 20, minutes: 15 }])
   assert.match(seen[0].prompt, /Vaihda luku/)
   assert.match(seen[0].prompt, /REQ-1/)
+  assert.match(seen[0].prompt, /Start the name of each test you add/)
+  assert.doesNotMatch(seen[0].prompt, /Do not add or change test files/)
   // The worker is told the rules the import enforces, with the size limit that is in force.
   assert.match(seen[0].prompt, /new asset files \(pictures, .*at most 100 MiB each\)/)
   assert.match(seen[0].prompt, /A browser is installed .* screenshots into fxtive-shots\/ here/)
@@ -972,7 +974,8 @@ test('delegated work runs in a fresh copy within limits and comes back only as p
   assert.ok(!fs.existsSync(path.join(seen[0].dir, '.git')))
   act = (dir) => fs.writeFileSync(path.join(dir, 'example.test.js'), 'export {}\n')
   await give()
-  assert.match(chat.body.at(-1).text, /Tuonti ei onnistunut/)
+  // What is refused is named with its reason, in words a person can act on.
+  assert.match(chat.body.at(-1).text, /Tuonti ei onnistunut: Uusi tiedosto ei kelpaa: example\.test\.js on testi tai suojattu tiedosto\. Sellaisen saa lisätä vain nimetylle vaatimukselle\./)
   assert.equal(chat.body.at(-1).batch, undefined)
   act = () => {
     throw Error('VM ei vastaa')
@@ -1164,6 +1167,9 @@ test('a message goes straight to the isolated worker, which reads the project it
   assert.deepEqual([seen[0].had, chat.body.at(-1).role, chat.body.at(-1).text, chat.body.some((m) => m.batch)], [['example.js'], 'assistant', 'Luku on 42.', false])
   assert.match(seen[0].prompt, /If it only asks or discusses, change no file[\s\S]*Message:\nMikä luku tiedostossa on\?$/)
   assert.doesNotMatch(seen[0].prompt, /Earlier in the conversation/)
+  // Without a named requirement a test file is refused on the way back, so the worker is told not to write one.
+  assert.match(seen[0].prompt, /Do not add or change test files/)
+  assert.doesNotMatch(seen[0].prompt, /Start the name of each test you add/)
   assert.deepEqual([chat.body.find((m) => m.role === 'user').files, chat.used], [[], 1])
   // Nothing changed, so the copy has done its work and is gone with its remembered start.
   assert.deepEqual(copies(), [])

@@ -105,9 +105,9 @@ function taskFor(text, ids, context, fileLimit) {
     (ids.length
       ? '. One exception, for these requirements named by the user: ' +
         ids.join(', ') +
-        '. Put their tests in a new test file, and add that file to "node" and to their "requirements" entry in fxtive.tests.json. Change an existing test file only when fxtive.tests.json already links it to one of them. Never change fxtive.requirements.json, and never remove or weaken any other entry: a result that does is refused whole.'
-      : '. If the task cannot be done without changing a test, stop and say which requirement is affected.') +
-    ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file". Write each test name out as one plain string, never built in a loop or from variables, and give every criterion you were asked to cover a test of its own.' +
+        '. Put their tests in a new test file, and add that file to "node" and to their "requirements" entry in fxtive.tests.json. Change an existing test file only when fxtive.tests.json already links it to one of them. Never change fxtive.requirements.json, and never remove or weaken any other entry: a result that does is refused whole.' +
+        ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file". Write each test name out as one plain string, never built in a loop or from variables, and give every criterion you were asked to cover a test of its own.'
+      : '. Do not add or change test files: a test comes with a requirement the person names, and a result that holds one is refused whole. If the change ought to have a test, say so in your summary. If the task cannot be done without changing a test, stop and say which requirement is affected.') +
     ' Finish with a short summary of what you changed and what you could not verify, written in the language of the task for a person who does not read code.' +
     (context ? '\n\nRequirements in force. Treat as fixed limits, not as text to edit:\n' + context : '') +
     '\n\nTask:\n' +

@@ -386,6 +386,17 @@ Operaattorin ensimmäinen oma kokeilu selaimesta (`~/code/fxtive-projects/browse
 - **Rajat:** oikeaa ajoa virtuaalikoneessa ei ole tehty. Selainkoe ei kata osiota (koe ajaa ilman agenttia). Rajatieto vanhenee ajon aikana, koska agenttityö ei tuota palvelun ilmoitusta: pitkä ajo voi kuluttaa enemmän kuin luku näyttää, ja todellinen pysäyttäjä on silloin palvelun oma kieltäytyminen. Ajon tila on vain käynnissä olevan palvelimen muistissa; tulokset säilyvät keskusteluissa. Yli 8 vaatimuksen tehtävästä ajetaan vain ensimmäinen erä. Tehtävät eivät näe toistensa tuloksia. Päätteessä komentoa ei ole.
 - **Buutin jälkeen 31.12.2026:** työpuu oli puhdas ja kaikki commitoitu, `fxtive doctor` käyttövalmis. `fxtive serve` ei ole käynnissä: operaattori käynnistää sen itse (uusi ohjelma on rakennettu, `./dev build`). Docker Desktop ei ollut käynnissä buutin jälkeen; ylläpitäjä käynnisti sen integraatiotarkistusta varten. Ensimmäinen `./dev check` kaatui siihen, että uusi rivi toisti vanhan mutaation M-VMONLY kohdan; korjattu kirjoittamalla ehto eri muotoon.
 
+## Valmistunut 31.12.2026 · operaattorin ensimmäinen oikea viesti agentille selaimesta (Fable, macOS arm64) · FX-WORK-04, FX-EDIT-04, FX-SETUP-03
+
+Operaattori lähetti selaimesta projektissa `browser-3d-effects` viestin "vaihda taustaväri tummansiniseksi". Polku toimi oikeassa virtuaalikoneessa ensimmäistä kertaa: ei esikatselua, ei liitteitä, agentti vastasi alle minuutissa selkeällä yhteenvedolla. Tuonti kuitenkin hylättiin.
+
+- **Vika 1, korjattu:** ilman nimettyä vaatimusta tehtävänanto neuvoi nimeämään lisätyt testit, vaikka tuonti hylkää uuden testitiedoston. Agentti kirjoitti testit ja koko tulos hylättiin. Nyt tehtävänanto kieltää testitiedostot ilman nimettyä vaatimusta ja pyytää sanomaan yhteenvedossa, jos muutos kaipaisi testin; testien nimeämisohje annetaan vain nimetyille vaatimuksille.
+- **Vika 2, korjattu:** "Uusi tiedosto ei kelpaa" nimeää nyt tiedoston ja, kun syy on testi tai suojattu tiedosto, sanoo sen (M-NEWLOCK osoittaa uuteen kohtaan).
+- **Vika 3, korjattu uusille projekteille:** `fxtive new` -pohjan ja `starter/`-kansion `AGENTS.md` kielsi selaimen, joten agentti ei ottanut kuvakaappauksia. Operaattorin olemassa olevassa projektissa rivi on yhä; ylläpitäjä ei muokannut sitä.
+- **Tarkistettu:** testit ensin (kolme epäonnistui), `./dev quick` selainkokeineen, `./dev check` (kaikki 459 mutaatiota kaadettu), Python-tarkistukset, Docker-integraatio.
+- **Operaattorin päätettävä:** saako vapaa viesti (ilman nimettyä vaatimusta) tuoda uusia testitiedostoja. Nyt ei (FX-EDIT-07), joten vapaan viestin muutos tulee ilman testejä. Vaihtoehdot: pidetään näin; tuodaan toteutus ja jätetään testit pois kertoen siitä; tai sallitaan uudet testitiedostot vapaalle viestille.
+- **Operaattorin havainnot samalla, kirjattu:** agenttiajon vaiheita ei voi seurata (vain loppuyhteenveto palaa; ROADMAP F8); keskustelua ei voi poistaa ja arkistointi on vaikea löytää (seuraava tehtävä).
+
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 
 1. TEHTY 29.12.2026 (operaattori): tunnus luotu ja tallennettu avainnippuun kohteeseen `claude-code-oauth-token`. Profiilin siirto tunnukseen on ylläpitäjän työ, kesken.

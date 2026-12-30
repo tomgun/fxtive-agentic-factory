@@ -12,6 +12,7 @@ import {
   widened,
   configName,
   workCopy,
+  dropCopy,
   workTree,
   baseOf,
   redStage,
@@ -1311,7 +1312,16 @@ export function createEngine({
       }
       const text = revise ? 'Katselmoinnin kommentit:\n' + a.comments.map((k) => '- ' + (k.file ? k.file + (k.line ? ':' + k.line : '') + ' · ' : '') + k.text.trim()).join('\n') : a.text
       const origin = revise ? c.body.find((m) => m.work?.dir === prior.work.dir && !m.review) : undefined
-      const order = revise
+      // The message as the task: the worker reads the project itself and decides whether it is a
+      // question or a change. What was said before is given shortened, so that it can follow.
+      const talk = a.talk === true
+      ensure(a.talk === undefined || (typeof a.talk === 'boolean' && !(talk && (revise || (a.changes || []).length))), 'Tuntematon valinta.')
+      const before = talk
+        ? c.body.filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim() && !m.batch).slice(-6).map((m) => (m.role === 'user' ? 'Person: ' : 'Assistant: ') + m.text.trim().replace(/\s+/g, ' ').slice(0, 600)).join('\n')
+        : ''
+      const order = talk
+        ? 'The person wrote the message below in a conversation about this project. Read the files you need yourself. If it only asks or discusses, change no file and give the answer as your summary. If it asks for a change, make it here.' + (before ? '\n\nEarlier in the conversation:\n' + before : '') + '\n\nMessage:\n' + text
+        : revise
         ? 'A reviewer read your earlier changes, which are already in this copy. Make the corrections the comments ask for and leave the rest as it is. Line numbers refer to the files as you left them.\n' + text + '\n\nOriginal task:\n' + (origin?.text || '')
         : text
       const { turns = 20, minutes = 15, changes = prior?.work.changes || [] } = a
@@ -1402,6 +1412,7 @@ export function createEngine({
             : result.stopped === 'time'
               ? '\n\nAikaraja täyttyi. Työkopiossa voi olla keskeneräisiä muutoksia.'
               : '\n\nTyö päättyi kesken (vuororaja tai virhe). Työkopiossa voi olla keskeneräisiä muutoksia.'
+          let unchanged = false
           db.amend(p, c.id, (now) => {
             now.body.push({ role: 'assistant', model: a.model, text: (String(result.summary || '').trim() || 'Tekijä ei palauttanut yhteenvetoa.') + how, at: Date.now() })
             try {
@@ -1429,9 +1440,13 @@ export function createEngine({
                 now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Katselmointikierros ' + n + ': ' + (changed.length ? 'muuttui ' + changed.join(', ') : 'tekijä ei muuttanut ehdotusta') + ' · ennallaan ' + same + (same === 1 ? ' tiedosto' : ' tiedostoa') + (dropped.length ? ' · pois jäi ' + dropped.join(', ') : '') + '.' })
               }
             } catch (e) {
-              now.body.push({ role: 'assistant', model: 'työkopio', text: 'Tuonti ei onnistunut: ' + e.message + ' Työkopio on kansiossa ' + made.dir, at: Date.now() })
+              // A message that was only answered has nothing to bring, and that is no failure.
+              unchanged = talk && e.message === 'Työkopio ei sisällä muutoksia.'
+              if (!unchanged) now.body.push({ role: 'assistant', model: 'työkopio', text: 'Tuonti ei onnistunut: ' + e.message + ' Työkopio on kansiossa ' + made.dir, at: Date.now() })
             }
           })
+          // An answer that changed nothing leaves no copy behind. A copy the person named is theirs.
+          if (unchanged && a.dir === undefined && result.ok) dropCopy(p, made.dir)
           // Reviewed work: the proposal is on its branch as soon as it is there. A branch that cannot
           // be made is told, and the proposal stays as it is.
           if (vcs?.review && prefs && policyOf(p).mode === 'review' && db.get(p, c.id).body.some((m) => m.batch && !m.batch.applied && !m.superseded)) {

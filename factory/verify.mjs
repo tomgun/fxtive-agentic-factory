@@ -198,6 +198,17 @@ export function workCopy(p, target) {
   remember(dir, data)
   return { dir, files: data.size, digest }
 }
+/** Removes a copy that workCopy made beside the project, with its remembered start. Anything else is left alone. */
+export function dropCopy(p, dir) {
+  const at = path.resolve(String(dir))
+  const base = at + '.fxtive-base.json'
+  if (path.dirname(at) !== path.dirname(p.root) || at === p.root || !path.basename(at).startsWith(p.name + '-tyo-')) return false
+  const s = fs.lstatSync(at, { throwIfNoEntry: false })
+  if (!s?.isDirectory() || !fs.lstatSync(base, { throwIfNoEntry: false })?.isFile()) return false
+  fs.rmSync(at, { recursive: true, force: true })
+  fs.rmSync(base, { force: true })
+  return true
+}
 // For trusted local work: a Git worktree on its own branch, with the same remembered start.
 // The worker there can reach the repository's history and branches, unlike in a plain copy.
 export function workTree(p, target, branch) {

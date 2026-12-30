@@ -1039,3 +1039,51 @@ test('review comments send the worker back into the same copy, and the new round
   assert.match(chat.body.at(-1).text, /Tuonti ei onnistunut/)
   assert.equal(chat.body.filter((m) => m.batch && !m.superseded).length, 1)
 })
+
+test('a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached', async (t) => {
+  const seen = []
+  let act = () => {}
+  const { run, file, home } = setup(t, {
+    history: true,
+    edit: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir) => {
+      seen.push({ prompt, dir, had: fs.readdirSync(dir).sort() })
+      act(dir)
+      return { ok: true, stopped: '', summary: 'Luku on 42.' }
+    },
+  })
+  const copies = () => fs.readdirSync(home).filter((n) => n !== 'project').sort()
+  let chat = await run('new')
+  const say = async (text, extra = {}) => (chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text, talk: true, ...extra }))
+  // A question: the worker gets the whole project to read and the message as it was written. Its answer is the reply.
+  await say('Mikä luku tiedostossa on?')
+  assert.deepEqual([seen[0].had, chat.body.at(-1).role, chat.body.at(-1).text, chat.body.some((m) => m.batch)], [['example.js'], 'assistant', 'Luku on 42.', false])
+  assert.match(seen[0].prompt, /If it only asks or discusses, change no file[\s\S]*Message:\nMikä luku tiedostossa on\?$/)
+  assert.doesNotMatch(seen[0].prompt, /Earlier in the conversation/)
+  assert.deepEqual([chat.body.find((m) => m.role === 'user').files, chat.used], [[], 1])
+  // Nothing changed, so the copy has done its work and is gone with its remembered start.
+  assert.deepEqual(copies(), [])
+  // The next message carries what was said before, shortened, so the worker can follow the conversation.
+  act = (dir) => fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 43')
+  await say('Nosta sitä yhdellä. ' + 'x'.repeat(900))
+  assert.match(seen[1].prompt, /Earlier in the conversation:\nPerson: Mikä luku tiedostossa on\?\nAssistant: Luku on 42\.\n\nMessage:\nNosta sitä yhdellä\./)
+  // A change is a proposal like any other: the project is as it was, and the copy stays for trying and review.
+  const open = chat.body.filter((m) => m.batch)
+  assert.deepEqual([open.length, open[0].batch.changes.map((f) => f.name), fs.readFileSync(file, 'utf8'), copies().length], [1, ['example.js'], 'const number = 42', 2])
+  // A long message of an earlier turn is cut, and only the latest turns are carried.
+  act = () => {}
+  chat = await run('quota', { id: chat.id, rev: chat.rev, amount: 8 })
+  for (let i = 0; i < 4; i++) await say('Kysymys ' + i)
+  const told = seen.at(-1).prompt.split('Earlier in the conversation:\n')[1].split('\n\nMessage:')[0].split('\n')
+  assert.deepEqual([told.length, told.every((l) => l.length <= 620), told.some((l) => l.includes('Mikä luku'))], [6, true, false])
+  const cut = seen[2].prompt.split('Earlier in the conversation:\n')[1].split('\n\nMessage:')[0].split('\n').find((l) => l.includes('Nosta sitä'))
+  assert.equal(cut.length, 'Person: '.length + 600)
+  // The plain choice cannot be combined with named requirements or a review round, and is nothing but true or false.
+  await assert.rejects(say('x', { changes: ['R-1'] }), /Tuntematon valinta/)
+  await assert.rejects(say('x', { talk: 'kyllä' }), /Tuntematon valinta/)
+  await assert.rejects(run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', talk: true, comments: [{ text: 'x' }] }), /Tuntematon valinta/)
+  // A copy the person named is theirs and is never removed.
+  await say('Vielä yksi kysymys', { dir: path.join(home, 'oma') })
+  assert.ok(copies().includes('oma'))
+})

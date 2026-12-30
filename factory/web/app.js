@@ -1659,6 +1659,30 @@ async function submit(repair = null, stage) {
       c = fresh
       drafts.delete(p.id)
     }
+    // With an isolated worker at hand the message goes straight to it: it reads the project itself,
+    // answers or proposes a change, and nothing is picked, attached or previewed here. A message
+    // written while its proposal is open is a comment on that proposal, in the same copy.
+    const worker = conf.operations.includes('delegate') && (conf.models.includes(conf.roles?.work) && conf.roles.work.startsWith('vm-') ? conf.roles.work : conf.models.find((x) => x.startsWith('vm-')))
+    if (worker && repair == null && !stage && mode === 'auto' && !selected.size) {
+      const review = text.length <= 1000 && c.body.some((m) => m.batch && !m.batch.applied && !m.superseded && m.model === 'työkopio')
+      const go = async (over) => {
+        const chat = await api('delegate', { model: worker, background: true, ...(review ? { comments: [{ text }] } : { text, talk: true }), ...(over ? { over: true } : {}) })
+        $('text').value = ''
+        $('dock').classList.remove('open')
+        drafts.delete(chat.id)
+        if ($('modal').open) close()
+        show(chat)
+      }
+      try {
+        await go(false)
+      } catch (e) {
+        if (!/raja on täynnä/.test(e.message)) throw e
+        // A full subscription: the person may still start this one work.
+        dialog('Tilauksen raja', el('p', e.message, 'warning'))
+        action('Lähetä silti', () => go(true), true)
+      }
+      return
+    }
     // Without a selection of their own the user still expects the model to read the project:
     // the local search picks the files and the preview shows them, each one removable.
     const own = repair != null || mode === 'search' ? [] : [...selected].map((name) => ({ name, ...ranges.get(name) }))

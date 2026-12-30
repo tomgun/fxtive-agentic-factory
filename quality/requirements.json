@@ -4646,6 +4646,55 @@
           "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
         }
       ]
+    },
+    {
+      "id": "FX-WORK-04",
+      "must": "Viestin voi lähettää sellaisenaan eristetylle agentille, joka lukee projektin tiedostot itse virtuaalikoneessa: käyttäjän ei tarvitse valita, liittää eikä tuntea tiedostoja, eikä viestiin liitetä mitään. Agentti saa viestin ja enintään kuusi edeltävää viestiä kukin enintään 600 merkkiin lyhennettynä. Pelkkä vastaus tulee keskusteluun agentin vastauksena ilman muutosjoukkoa ja ilman virheilmoitusta, ja sen kertakäyttöinen työkopio poistetaan; käyttäjän itse nimeämää kansiota ei poisteta. Muutos palaa tavallisena ehdotuksena, jota mikään ei kirjoita projektiin ennen testejä ja hyväksyntää. Valintaa ei voi yhdistää nimettyihin vaatimuksiin eikä katselmointikierrokseen. Selaimessa oletustyötapa käyttää tätä polkua aina, kun agentti on käytettävissä, ja avoimen agenttiehdotuksen aikana kirjoitettu viesti menee kommenttina samaan työkopioon.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/verify.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+      ],
+      "mutations": [
+        {
+          "id": "M-TALKANSWER",
+          "file": "factory/commands.mjs",
+          "before": "unchanged = talk && e.message ===",
+          "after": "unchanged = false && e.message ===",
+          "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        },
+        {
+          "id": "M-TALKNOCOPY",
+          "file": "factory/commands.mjs",
+          "before": "if (unchanged && a.dir === undefined && result.ok) dropCopy",
+          "after": "if (false && a.dir === undefined && result.ok) dropCopy",
+          "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        },
+        {
+          "id": "M-TALKRECENT",
+          "file": "factory/commands.mjs",
+          "before": "&& !m.batch).slice(-6).map(",
+          "after": "&& !m.batch).slice(-60).map(",
+          "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        },
+        {
+          "id": "M-TALKSHORT",
+          "file": "factory/commands.mjs",
+          "before": "replace(/\\s+/g, ' ').slice(0, 600)",
+          "after": "replace(/\\s+/g, ' ').slice(0, 6000)",
+          "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        },
+        {
+          "id": "M-TALKALONE",
+          "file": "factory/commands.mjs",
+          "before": "&& !(talk && (revise || (a.changes || []).length)))",
+          "after": "&& true)",
+          "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        }
+      ]
     }
   ]
 }

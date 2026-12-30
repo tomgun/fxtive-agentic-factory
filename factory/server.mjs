@@ -16,7 +16,7 @@ import { createIn, retireDir } from './scaffold.mjs'
 import { answer, hostOk, copies } from './preview.mjs'
 import { wanted, plan } from './tailnet.mjs'
 import { createRunner } from './runner.mjs'
-import { commit, review, drop, outgoing, push } from './vcs.mjs'
+import { commit, review, drop, outgoing, push, request } from './vcs.mjs'
 process.umask(0o077)
 // One command: without a project on the command line the settings file says what to open and how.
 // With one, the command line decides and the file only adds roles, limits and the limit policy.
@@ -195,7 +195,7 @@ const engine = createEngine({
   runner,
   prefs: projectPrefs(path.join(dir, 'projects')),
   plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
-  vcs: { commit, review, drop, outgoing, push },
+  vcs: { commit, review, drop, outgoing, push, request },
   operator: userInfo().username,
   async authenticate() {
     const d = fs.mkdtempSync(path.join(tmpdir(), 'fx-auth-'))

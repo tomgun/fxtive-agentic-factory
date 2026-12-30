@@ -131,3 +131,27 @@ export function push(root, remote, branch, tip, env = {}) {
   if (r.status !== 0) return { note: said(r) }
   return { ok: true, lines: plain(r.stderr || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12).map((l) => l.slice(0, 300)) }
 }
+/**
+ * Opens a pull request for a review branch that is already at GitHub, with the person's own GitHub
+ * tool and login: one fixed command, and one that is open already is only pointed to. Elsewhere
+ * than GitHub nothing is done. The base is the checked-out branch.
+ * @param {{ branch: string, title: string, body: string }} ask
+ * @returns {{ url: string, existing?: true } | { note: string } | undefined}
+ */
+export function request(root, ask, env = {}) {
+  if (!inside(root, env)) return undefined
+  const remotes = run(root, ['remote'], env).stdout.split('\n').filter(safe)
+  const remote = remotes.includes('origin') ? 'origin' : remotes.length === 1 ? remotes[0] : ''
+  if (!remote || !/^(https:\/\/([^/@]*@)?|git@|ssh:\/\/git@)github\.com[:/]/.test(run(root, ['remote', 'get-url', '--push', remote], env).stdout.trim())) return undefined
+  const base = run(root, ['symbolic-ref', '-q', '--short', 'HEAD'], env).stdout.trim()
+  const title = plain(String(ask.title ?? '')).split('\n')[0].trim().slice(0, 120)
+  if (!own(ask.branch) || !safe(base) || !title) return { note: 'Virheellinen PR-pyyntö.' }
+  const gh = (args) => spawnSync('gh', args, { cwd: root, encoding: 'utf8', timeout: 60000, env: { ...process.env, ...env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } })
+  const link = (r) => /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/m.exec(r.stdout || '')?.[0]
+  const seen = gh(['pr', 'view', ask.branch, '--json', 'url', '--jq', '.url'])
+  if (seen.error) return { note: 'GitHubin gh-komentoa ei löytynyt tai se ei käynnistynyt. PR:n voi avata itse GitHubissa.' }
+  if (seen.status === 0 && link(seen)) return { url: link(seen), existing: true }
+  const made = gh(['pr', 'create', '--head', ask.branch, '--base', base, '--title', title, '--body', plain(String(ask.body ?? '')).slice(0, 4000)])
+  if (made.status !== 0 || !link(made)) return { note: said(made) }
+  return { url: link(made) }
+}

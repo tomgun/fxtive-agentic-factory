@@ -460,13 +460,22 @@ export function createEngine({
       const out = vcs.outgoing(p.root, a.id === undefined ? undefined : reviewBranch(db.get(p, a.id)))
       ensure(out, 'Projekti ei ole Git-repo.')
       ensure(!out.note, out.note)
-      const token = sum(['push', p.id, out.remote, out.url, out.branch, out.tip, out.fresh, out.commits.map((c) => c.id)])
-      if (a.confirm === undefined) return { ...out, token }
+      // The branch of a conversation gets its pull request with the same confirmation. A plain push never does.
+      const pr = a.id !== undefined && Boolean(vcs.request)
+      const token = sum(['push', p.id, out.remote, out.url, out.branch, out.tip, out.fresh, out.commits.map((c) => c.id), pr])
+      if (a.confirm === undefined) return { ...out, pr, token }
       ensure(a.confirm === token, 'Lähtevä sisältö muuttui. Katso se uudelleen.')
-      ensure(out.fresh || out.commits.length, 'Ei puskettavaa.')
-      const sent = vcs.push(p.root, out.remote, out.branch, out.tip)
+      const news = out.fresh || out.commits.length > 0
+      ensure(news || pr, 'Ei puskettavaa.')
+      const sent = news ? vcs.push(p.root, out.remote, out.branch, out.tip) : { ok: true, lines: [] }
       ensure(sent.ok, 'Push ei onnistunut: ' + sent.note)
-      return { pushed: out.commits.length, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines }
+      const done = { pushed: news ? out.commits.length : 0, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines }
+      if (!pr) return done
+      // The push stands whatever happens to the pull request: a refusal there is told beside it.
+      const c = db.get(p, a.id)
+      const ids = [...new Set((openScope(c) || []).map((r) => r.split('/')[0]))].sort()
+      const asked = vcs.request(p.root, { branch: out.branch, title: (c.title || 'Fxtive-ehdotus').split('\n')[0], body: 'Fxtiven ehdotus katselmoitavaksi. Ei vielä testattu eikä tallennettu Fxtivessä.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '') })
+      return { ...done, ...(asked?.url ? { pr: asked } : asked?.note ? { prNote: asked.note } : {}) }
     }
     if (a.op === 'server') {
       // The project's own server, started by the person's own command inside a virtual machine from

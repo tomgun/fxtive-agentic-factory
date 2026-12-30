@@ -4519,7 +4519,7 @@
     },
     {
       "id": "FX-GIT-03",
-      "must": "Projektin työtapa on käyttäjän oma valinta, joka tehdään projektia luotaessa ja jota voi muuttaa myöhemmin: katselmoitu (oletus) tai kokeileva, ja erikseen lupa puskea etärepoon (oletus: ei). Valinta säilytetään projektin ulkopuolella, joten mikään muutosjoukko ei voi muuttaa sitä. Katselmoidussa työtavassa agentin ehdotus viedään heti saapuessaan omalle haaralleen fxtive/tehtava-TUNNUS projektin kansiota muuttamatta; kokeilevassa haaraa ei tehdä. Push on mahdollinen vain luvan ollessa voimassa ja kaksivaiheisesti: ensin näytetään etärepo, haara ja lähtevät commitit mitään lähettämättä tai hakematta, ja vahvistus lähettää täsmälleen näytetyn commitin. Katselun jälkeen muuttunut tila vaatii uuden katselun. Pushia ei koskaan pakoteta, etärepon historiaa ei ylikirjoiteta eikä haaroja poisteta, osoitteeseen kirjoitettua salasanaa ei näytetä, ja etärepo on käyttäjän itse määrittämä: Fxtive ei luo eikä valitse sitä. Luvan poistaminen estää pushin heti.",
+      "must": "Projektin työtapa on käyttäjän oma valinta, joka tehdään projektia luotaessa ja jota voi muuttaa myöhemmin: katselmoitu (oletus) tai kokeileva, ja erikseen lupa puskea etärepoon (oletus: ei). Valinta säilytetään projektin ulkopuolella, joten mikään muutosjoukko ei voi muuttaa sitä. Katselmoidussa työtavassa agentin ehdotus viedään heti saapuessaan omalle haaralleen fxtive/tehtava-TUNNUS projektin kansiota muuttamatta; kokeilevassa haaraa ei tehdä. Push on mahdollinen vain luvan ollessa voimassa ja kaksivaiheisesti: ensin näytetään etärepo, haara ja lähtevät commitit mitään lähettämättä tai hakematta, ja vahvistus lähettää täsmälleen näytetyn commitin. Katselun jälkeen muuttunut tila vaatii uuden katselun. Pushia ei koskaan pakoteta, etärepon historiaa ei ylikirjoiteta eikä haaroja poisteta, osoitteeseen kirjoitettua salasanaa ei näytetä, ja etärepo on käyttäjän itse määrittämä: Fxtive ei luo eikä valitse sitä. Luvan poistaminen estää pushin heti. Kun keskustelun katselmointihaara pusketaan GitHubissa olevaan etärepoon, samalla vahvistuksella avataan PR käyttäjän omalla gh-kirjautumisella yhdellä kiinteällä komennolla: kanta on valittu haara, otsikko keskustelun otsikko. Jo auki olevaan PR:ään vain viitataan, tavallinen haaran push ei avaa PR:ää, muualla kuin GitHubissa työkalua ei kutsuta, ja PR:n epäonnistuminen kerrotaan pushin rinnalla perumatta sitä. Agentti ei näe GitHubia eikä tunnuksia.",
       "files": [
         "factory/vcs.mjs",
         "factory/commands.mjs",
@@ -4529,7 +4529,8 @@
       ],
       "tests": [
         "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does",
-        "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look",
+        "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
       ],
       "mutations": [
         {
@@ -4608,6 +4609,34 @@
           "before": " || !/^[0-9a-f]{40}$/.test(String(tip)))",
           "after": ")",
           "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+        },
+        {
+          "id": "M-PRPLAIN",
+          "file": "factory/commands.mjs",
+          "before": "const pr = a.id !== undefined && Boolean(vcs.request)",
+          "after": "const pr = Boolean(vcs.request)",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-PRONCE",
+          "file": "factory/vcs.mjs",
+          "before": "if (seen.status === 0 && link(seen)) return",
+          "after": "if (false) return",
+          "test": "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
+        },
+        {
+          "id": "M-PRBRANCH",
+          "file": "factory/vcs.mjs",
+          "before": "if (!own(ask.branch) || !safe(base) || !title)",
+          "after": "if (!safe(base) || !title)",
+          "test": "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
+        },
+        {
+          "id": "M-PRGITHUB",
+          "file": "factory/vcs.mjs",
+          "before": "if (!remote || !/^(https:",
+          "after": "if (!remote || false && !/^(https:",
+          "test": "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
         }
       ]
     }

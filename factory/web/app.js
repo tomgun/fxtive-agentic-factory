@@ -1082,14 +1082,25 @@ async function pushDialog(whole) {
     'Push etärepoon',
     el('p', 'Haara ' + x.branch + ' → ' + x.remote + ' (' + x.url + ')' + (x.fresh ? ' · uusi haara etärepossa' : '')),
     none ? el('p', 'Ei puskettavaa: etärepossa on jo sama tila.') : el('pre', x.commits.map((k) => k.id + '  ' + k.subject).join('\n') + (x.more ? '\n…' : '')),
+    ...(x.pr ? [el('p', 'Samalla avataan PR GitHubiin, ellei se ole jo auki (oma gh-kirjautumisesi).')] : []),
     el('small', 'Fxtive ei koskaan pakota pushia eikä poista haaroja. Käytössä ovat oman Git-asennuksesi tunnukset.'),
   )
-  if (none) return action('Sulje', close)
+  if (none && !x.pr) return action('Sulje', close)
   action(
-    'Puske ' + (x.commits.length || 'haara'),
+    none ? 'Avaa PR' : 'Puske ' + (x.commits.length || 'haara') + (x.pr ? ' ja avaa PR' : ''),
     async () => {
       const done = await api('push', { ...(whole ? { id: undefined, rev: undefined } : {}), confirm: x.token })
-      dialog('Pushattu', el('p', 'Haara ' + done.branch + ' on etärepossa ' + done.remote + '.'), ...(done.lines.length ? [el('pre', done.lines.join('\n'))] : []))
+      const more = []
+      if (done.pr) {
+        const a = el('a', done.pr.url)
+        a.href = done.pr.url
+        a.target = '_blank'
+        a.rel = 'noopener'
+        const row = el('p', done.pr.existing ? 'PR on jo auki: ' : 'PR avattu: ')
+        row.append(a)
+        more.push(row)
+      } else if (done.prNote) more.push(el('p', 'PR:ää ei avattu: ' + done.prNote))
+      dialog('Pushattu', el('p', 'Haara ' + done.branch + ' on etärepossa ' + done.remote + '.'), ...more, ...(done.lines.length ? [el('pre', done.lines.join('\n'))] : []))
       action('Sulje', close)
     },
     true,

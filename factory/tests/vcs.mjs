@@ -5,7 +5,7 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { commit, start, review, drop, outgoing, push } from '../vcs.mjs'
+import { commit, start, review, drop, outgoing, push, request } from '../vcs.mjs'
 import { project } from '../project.mjs'
 import { store } from '../store.mjs'
 import { trustStore, projectPrefs } from '../ledger.mjs'
@@ -269,7 +269,8 @@ test('the way of working is chosen per project outside the project: review by de
   const p = project(dir)
   const db = store(':memory:')
   const prefs = projectPrefs(path.join(home, 'asetukset'))
-  const made = []
+  const made = [],
+    asked = []
   const options = {
     projects: [p],
     db,
@@ -289,7 +290,7 @@ test('the way of working is chosen per project outside the project: review by de
     },
     root: home,
   }
-  const engine = createEngine({ ...options, vcs: { commit, review, drop, outgoing, push } })
+  const engine = createEngine({ ...options, vcs: { commit, review, drop, outgoing, push, request: (root, ask) => (asked.push(ask), { url: 'https://github.com/oma/repo/pull/8' }) } })
   const bare = createEngine({ ...options, projects: [p], vcs: { commit, review, drop } })
   t.after(async () => {
     await engine.close()
@@ -322,6 +323,8 @@ test('the way of working is chosen per project outside the project: review by de
   await assert.rejects(run('push', { id: chat.id, confirm: 'väärä' }), /Lähtevä sisältö muuttui/)
   const sent = await run('push', { id: chat.id, confirm: seen.token })
   assert.deepEqual([sent.pushed, there('refs/heads/' + branch)], [2, seen.tip])
+  // The pull request is opened with the confirmed push of a conversation's branch, and never for a plain push.
+  assert.deepEqual([seen.pr, sent.pr, asked.length, asked[0].branch, asked[0].title], [true, { url: 'https://github.com/oma/repo/pull/8' }, 1, branch, 'Uusi keskustelu'])
   // The same look does not confirm a later state, and with nothing new nothing is pushed.
   await assert.rejects(run('push', { id: chat.id, confirm: seen.token }), /Lähtevä sisältö muuttui|Ei puskettavaa/)
   assert.equal((await run('push', { id: chat.id })).commits.length, 0)
@@ -329,6 +332,7 @@ test('the way of working is chosen per project outside the project: review by de
   const whole = await run('push')
   // A branch the remote does not have yet is told as new, also when its commits are already there under another branch.
   assert.deepEqual([whole.branch, whole.fresh, (await run('push', { id: chat.id })).fresh], [main, true, false])
+  assert.deepEqual([whole.pr, asked.length], [false, 1])
   // Direct: no branch is made for the next proposal. Taking the permission away stops a push at once.
   assert.deepEqual(await run('policy', { mode: 'direct', push: false }), { mode: 'direct', push: false })
   await assert.rejects(run('push', { confirm: whole.token }), /ei ole annettu push-lupaa/)
@@ -347,4 +351,42 @@ test('the way of working is chosen per project outside the project: review by de
   assert.deepEqual(await engine.execute({ v: 1, op: 'policy', project: plain.project.id }), { mode: 'review', push: false })
   // Nothing of this is in the project, so no change set can alter it.
   assert.deepEqual(fs.readdirSync(dir).sort(), ['.git', 'example.js'])
+})
+
+test('a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub', (t) => {
+  const home = tmp(t)
+  const dir = path.join(home, 'projekti'),
+    bin = path.join(home, 'bin'),
+    log = path.join(home, 'gh.log')
+  fs.mkdirSync(dir)
+  fs.mkdirSync(bin)
+  // A stand-in for the GitHub tool: it writes down what it was asked and answers like the real one.
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "' + log + '"\nif [ "$2" = view ]; then [ -f "' + home + '/on" ] && echo https://github.com/oma/repo/pull/7 && exit 0; exit 1; fi\n[ -f "' + home + '/rikki" ] && echo "pull request create failed" >&2 && exit 1\necho "Creating pull request"\necho https://github.com/oma/repo/pull/8\n', { mode: 0o755 })
+  const env = { PATH: bin + ':' + process.env.PATH }
+  const ask = { branch: 'fxtive/tehtava-1', title: 'Otsikko\ntoinen rivi', body: 'Vaatimukset: R-1' }
+  assert.equal(request(dir, ask, env), undefined)
+  repo(dir)
+  fs.writeFileSync(path.join(dir, 'a.txt'), '1\n')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'alku')
+  const main = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()
+  // Somewhere else than GitHub nothing is asked of the tool.
+  git(dir, 'remote', 'add', 'origin', path.join(home, 'muu.git'))
+  assert.equal(request(dir, ask, env), undefined)
+  assert.equal(fs.existsSync(log), false)
+  git(dir, 'remote', 'set-url', 'origin', 'git@github.com:oma/repo.git')
+  for (const bad of [{ ...ask, branch: 'main' }, { ...ask, branch: '--web' }, { ...ask, title: '' }]) assert.match(request(dir, bad, env).note, /Virheellinen/, JSON.stringify(bad))
+  assert.equal(fs.existsSync(log), false)
+  const made = request(dir, ask, env)
+  assert.deepEqual(made, { url: 'https://github.com/oma/repo/pull/8' })
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['pr view fxtive/tehtava-1 --json url --jq .url', 'pr create --head fxtive/tehtava-1 --base ' + main + ' --title Otsikko --body Vaatimukset: R-1'])
+  // One that is open already is only pointed to.
+  fs.writeFileSync(path.join(home, 'on'), '')
+  assert.deepEqual(request(dir, ask, env), { url: 'https://github.com/oma/repo/pull/7', existing: true })
+  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').length, 3)
+  // A refusal is told and nothing else is tried. Without the tool the person is told what is missing.
+  fs.rmSync(path.join(home, 'on'))
+  fs.writeFileSync(path.join(home, 'rikki'), '')
+  assert.match(request(dir, ask, env).note, /pull request create failed/)
+  assert.match(request(dir, ask, { PATH: path.dirname(spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim()) + ':' + home }).note, /gh/)
 })

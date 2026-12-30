@@ -108,7 +108,7 @@ function taskFor(text, ids, context, fileLimit) {
         ids.join(', ') +
         '. Put their tests in a new test file, and add that file to "node" and to their "requirements" entry in fxtive.tests.json. Change an existing test file only when fxtive.tests.json already links it to one of them. Never change fxtive.requirements.json, and never remove or weaken any other entry: a result that does is refused whole.' +
         ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file". Write each test name out as one plain string, never built in a loop or from variables, and give every criterion you were asked to cover a test of its own.'
-      : '. Do not add or change test files: a test comes with a requirement the person names, and a result that holds one is refused whole. If the change ought to have a test, say so in your summary. If the task cannot be done without changing a test, stop and say which requirement is affected.') +
+      : '. One exception: when you change behaviour that a test can check, write its tests first, in a new test file, and add that file to "node" in fxtive.tests.json. Change nothing else in fxtive.tests.json and add no "requirements" entry. The new tests must fail before your change and pass after it; a new test that already passes is refused. Write each test name out as one plain string. Never change an existing test file: a result that does is refused whole. If the task cannot be done without changing an existing test, stop and say which requirement is affected.') +
     ' Finish with a short summary of what you changed and what you could not verify, written in the language of the task for a person who does not read code.' +
     (context ? '\n\nRequirements in force. Treat as fixed limits, not as text to edit:\n' + context : '') +
     '\n\nTask:\n' +
@@ -247,7 +247,7 @@ export function createEngine({
       p,
       copy,
       cfg.locked,
-      ids.length ? [...open, configName] : [],
+      ids.length || open.length ? [...open, configName] : [],
       base,
       assetCaps,
     )
@@ -279,7 +279,7 @@ export function createEngine({
     // The operator named these requirements before the work. Only their tests may change.
     if (acceptance) acceptance.accept = ids
     const from = c.body.length
-    add(acceptance, 'Hyväksymisehdon muutos (' + ids.join(', ') + ')')
+    add(acceptance, ids.length ? 'Hyväksymisehdon muutos (' + ids.join(', ') + ')' : 'Uudet testit')
     add(work, 'Muutosjoukko')
     if (kept.length) c.body.at(-1).shots = kept
     // A copy beside the project can be opened in the preview before its changes are saved.

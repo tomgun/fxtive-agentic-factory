@@ -9,7 +9,7 @@
 Yhden kehittäjän paikallinen työkalu MacBookille ja Linuxille. Ei pakollista VPS:ää, Isolagentia, GitHubia tai tietokantaa projektin tarkistamiseen. Tavoite on pitää mallikutsut ja konteksti pieninä ja siirtää laadunvarmistus deterministisiin tarkistuksiin. Fable ja Codex voivat vuorotella ylläpitäjänä tässä repossa. Älä avaa tätä kansiota Fxtiven tuotantoprojektiksi.
 
 - Aloitus ja komennot ovat ALOITA-0.12.md:ssä. Katso tarpeen mukaan ARCHITECTURE.md ja quality/requirements.json. Työpuu ja viimeisimmät testit kertovat ajantasaisen tilanteen.
-- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 103 vaatimusta ja 464 mutaatiota.
+- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 103 vaatimusta ja 465 mutaatiota.
 - 0.12 lisää päätteen, Codex-sovittimen, ylläpitokomennot, suoran vaikutushaun ja agenttien yhteisen jatkon. Claude Code ja Codex on testattu simuloiduilla vastauksilla. Aito kirjautuminen, käyttörajat, macOS ja Docker vaativat kohdeympäristön kokeen.
 - Suosi itsenäisesti loppuun vietyjä, testattavia muutoksia ja lyhyttä raporttia. Älä rakenna ylimääräistä agenttien arviointisilmukkaa.
 
@@ -410,6 +410,14 @@ Operaattori lähetti selaimesta projektissa `browser-3d-effects` viestin "vaihda
 - Tarkistettu: testi ensin, selainkoe tarkistaa tekstin muodon, `./dev quick`, `./dev check` (kaikki 464 mutaatiota kaadettu), Python-tarkistukset, Docker-integraatio.
 - Operaattorin pyynnöstä projektin `browser-3d-effects` `AGENTS.md`:stä poistettu selainkielto (commitoimaton muutos hänen repossaan). Sama rivi on yhä projektissa `retkipeli` ja vanhoissa työkopioissa; niihin ei koskettu.
 - **Operaattorin päätökset 31.12.2026:** (1) vapaa viesti saa tuoda uusia testitiedostoja, testit kirjoitetaan ennen toteutusta ("testit ovat tärkeitä ja suositeltava tehdä ennen toteutusta"); (2) sen jälkeen viesti kirjataan luonnosvaatimukseksi, mutta niin, ettei se sekoita käyttäjää ja että prosessi ja tietomalli pysyvät selkeinä; Codexilta pyydetty näkemys (yksi kutsu, `gpt-6.3-astra` high, keksitty kuvaus).
+
+## Valmistunut 31.12.2026 · vapaa viesti testit edellä (Fable, macOS arm64) · FX-EDIT-07, FX-WORK-04
+
+- **Operaattorin päätös 31.12.2026, tarkoituksellinen rajamuutos:** työ ilman nimettyä vaatimusta (vapaa viesti, `/delegate` ilman tunnisteita, `/candidate` ilman tunnisteita) saa tuoda uusia testitiedostoja. Ne lisätään testiprofiilin listaan `node` linkittämättä mihinkään vaatimukseen, tulevat omana ensin hyväksyttävänä muutosjoukkonaan (Uudet testit) ja niiden pitää epäonnistua nykyisellä koodilla, kuten nimetyn vaatimuksen testien. Ennallaan: olemassa olevaa testiä ei voi muuttaa ilman nimettyä vaatimusta, profiilia ei voi heikentää eikä linkkejä muuttaa.
+- Agentin tehtävänanto ilman nimettyä vaatimusta: testit ensin uuteen tiedostoon, tiedosto listaan `node`, testien pitää epäonnistua ennen muutosta. Aamun korjaus (testit kielletty vapaassa viestissä) korvautui tällä.
+- **Tarkistettu:** testi ensin (kolme epäonnistui), M-FREEFRESH, `./dev quick` selainkokeineen, `./dev check` (kaikki 465 mutaatiota kaadettu), Python-tarkistukset, Docker-integraatio. Oikeaa agenttiajoa uudella tehtävänannolla ei ole tehty.
+- **Rajat:** uudet testit eivät linkity vaatimukseen, joten ne eivät näy osoitettuina kriteereinä. Testi, joka kaatuu tuontivirheeseen (toteutustiedosto puuttuu), lasketaan epäonnistuneeksi: se ei todista, että testi mittaa oikeaa asiaa (Codexin huomio). Lähtötason omaavassa projektissa tallennus vaatii yhä nimetyn, hyväksytyn kriteerin (M-NOREQ), joten vapaan viestin muutosta ei siellä voi tallentaa ennen luonnosvaatimuksen askelta.
+- **Seuraava: viesti luonnosvaatimukseksi (operaattorin pyyntö, "tarkkana").** Codexin näkemys (yksi kutsu): agentti muotoilee vaatimuksen ja kriteerit datana, työkalu omistaa tunnisteet, tarkistuksen ja elinkaaren; yksi luonnos yhtä muutosta kohti, kysymys ei luo mitään, hyväksytyn vaatimuksen virheenkorjaus linkittyy olemassa olevaan kriteeriin; luonnos näkyy yhtenä rivinä muutosehdotuksen yhteydessä (muokkaa, hylkää); tallentamaton luonnos ei mene rekisteriin; tallennus ei koskaan hyväksy vaatimusta itsestään. Ylläpitäjän suunnitelma ja operaattorin päätettävät kohdat on esitetty operaattorille keskustelussa 31.12.2026; toteutus odottaa vastausta.
 
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 

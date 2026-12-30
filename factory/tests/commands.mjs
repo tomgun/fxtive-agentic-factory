@@ -673,6 +673,69 @@ test('the project\'s own server is started by the person\'s saved command from t
   await engine.close()
   assert.deepEqual(stops, [1, 2, 3])
 })
+test('work without a named requirement may bring new test files, first and failing on the old code, and never touches an existing test, a link or the rest of the profile', async (t) => {
+  const { run, home, p } = setup(t, { history: true, edit: true, allowNode: true })
+  const write = (dir, name, text) => fs.writeFileSync(path.join(dir, name), text)
+  const check = (name, want) =>
+    `import {test} from 'node:test';import assert from 'node:assert/strict';import {${name}} from './${name}.mjs';test('${name}',()=>assert.equal(${name},${want}))\n`
+  const base = { schema: 1, node: ['other.test.mjs'], minTests: 1, requirements: { 'REQ-2': ['other.test.mjs'] } }
+  write(p.root, 'other.mjs', 'export const other = 1\n')
+  write(p.root, 'other.test.mjs', check('other', 1))
+  write(p.root, 'fxtive.tests.json', JSON.stringify(base))
+  const copy = path.join(home, 'copy')
+  const fresh = (profile) => {
+    fs.rmSync(copy, { recursive: true, force: true })
+    fs.cpSync(p.root, copy, { recursive: true })
+    write(copy, 'bonus.mjs', 'export const bonus = 5\n')
+    write(copy, 'bonus.test.mjs', check('bonus', 5))
+    write(copy, 'fxtive.tests.json', JSON.stringify({ ...base, ...profile }))
+  }
+  const wider = { node: ['other.test.mjs', 'bonus.test.mjs'] }
+  let chat = await run('new')
+  const take = () => run('candidate', { id: chat.id, rev: chat.rev, dir: copy })
+  // Only a new file may join the selection. Nothing is linked, removed or weakened, and no existing test changes.
+  for (const attack of [
+    { node: ['bonus.test.mjs'] },
+    { ...wider, minTests: 0 },
+    { ...wider, node: ['other.test.mjs', 'bonus.test.mjs', 'other.mjs'] },
+    { ...wider, requirements: { 'REQ-2': ['other.test.mjs', 'bonus.test.mjs'] } },
+    { ...wider, requirements: { ...base.requirements, 'REQ-3': ['bonus.test.mjs'] } },
+  ]) {
+    fresh(attack)
+    await assert.rejects(take(), /Testiprofiili|testiprofiili/, JSON.stringify(attack))
+  }
+  fresh(wider)
+  write(copy, 'other.test.mjs', check('other', 'other'))
+  await assert.rejects(take(), /toteutustiedosto/)
+  // A new test that the selection does not name would never run, so it is refused with what to do.
+  fresh({})
+  await assert.rejects(take(), /Uusi tiedosto ei kelpaa: bonus\.test\.mjs on testi tai suojattu tiedosto\. Lisää uusi testitiedosto testiprofiilin fxtive\.tests\.json listaan node/)
+  // The tests come first as their own change set and must fail on the code as it is. Then the implementation.
+  fresh(wider)
+  chat = await take()
+  assert.deepEqual(
+    chat.body.map((m) => [m.batch.accept, m.batch.changes.map((f) => f.name)]),
+    [[[], ['bonus.test.mjs', 'fxtive.tests.json']], [undefined, ['bonus.mjs']]],
+  )
+  assert.match(chat.body[0].text, /^Uudet testit työkopiosta/)
+  const step = async (op, index, extra = {}) =>
+    (chat = await run(op, { id: chat.id, rev: chat.rev, index, digest: chat.body[index].batch.id, ...extra }))
+  await step('verify', 0)
+  assert.deepEqual(chat.body[0].report.stages.map((s) => s.ok), [true, true])
+  await step('apply', 0)
+  await step('verify', 1)
+  await step('apply', 1)
+  const whole = await run('verify')
+  assert.deepEqual([whole.ok, whole.stages[0].count], [true, 2])
+  // A new test that already passes shows nothing: it is not accepted as a test written first.
+  fs.rmSync(copy, { recursive: true, force: true })
+  fs.cpSync(p.root, copy, { recursive: true })
+  write(copy, 'again.test.mjs', check('other', 1).replace("test('other'", "test('again'"))
+  write(copy, 'fxtive.tests.json', JSON.stringify({ ...base, node: ['other.test.mjs', 'bonus.test.mjs', 'again.test.mjs'] }))
+  chat = await take()
+  await step('verify', chat.body.length - 1)
+  assert.equal(chat.body.at(-1).report.ok, false)
+})
 test('tests added by a work copy never run without the explicit permission to run project code', async (t) => {
   const { run, home, p } = setup(t, { history: true, edit: true })
   const copy = path.join(home, 'copy')
@@ -962,7 +1025,7 @@ test('delegated work runs in a fresh copy within limits and comes back only as p
   assert.match(seen[0].prompt, /Vaihda luku/)
   assert.match(seen[0].prompt, /REQ-1/)
   assert.match(seen[0].prompt, /Start the name of each test you add/)
-  assert.doesNotMatch(seen[0].prompt, /Do not add or change test files/)
+  assert.doesNotMatch(seen[0].prompt, /write its tests first, in a new test file/)
   // The worker is told the rules the import enforces, with the size limit that is in force.
   assert.match(seen[0].prompt, /new asset files \(pictures, .*at most 100 MiB each\)/)
   assert.match(seen[0].prompt, /A browser is installed .* screenshots into fxtive-shots\/ here/)
@@ -978,7 +1041,7 @@ test('delegated work runs in a fresh copy within limits and comes back only as p
   act = (dir) => fs.writeFileSync(path.join(dir, 'example.test.js'), 'export {}\n')
   await give()
   // What is refused is named with its reason, in words a person can act on.
-  assert.match(chat.body.at(-1).text, /Tuonti ei onnistunut: Uusi tiedosto ei kelpaa: example\.test\.js on testi tai suojattu tiedosto\. Sellaisen saa lisätä vain nimetylle vaatimukselle\./)
+  assert.match(chat.body.at(-1).text, /Tuonti ei onnistunut: Uusi tiedosto ei kelpaa: example\.test\.js on testi tai suojattu tiedosto\. Lisää uusi testitiedosto testiprofiilin fxtive\.tests\.json listaan node/)
   assert.equal(chat.body.at(-1).batch, undefined)
   act = () => {
     throw Error('VM ei vastaa')
@@ -1217,7 +1280,8 @@ test('a message goes straight to the isolated worker, which reads the project it
   assert.match(seen[0].prompt, /If it only asks or discusses, change no file[\s\S]*Message:\nMikä luku tiedostossa on\?$/)
   assert.doesNotMatch(seen[0].prompt, /Earlier in the conversation/)
   // Without a named requirement a test file is refused on the way back, so the worker is told not to write one.
-  assert.match(seen[0].prompt, /Do not add or change test files/)
+  assert.match(seen[0].prompt, /write its tests first, in a new test file, and add that file to "node" in fxtive\.tests\.json/)
+  assert.match(seen[0].prompt, /must fail before your change and pass after it/)
   assert.doesNotMatch(seen[0].prompt, /Start the name of each test you add/)
   assert.deepEqual([chat.body.find((m) => m.role === 'user').files, chat.used], [[], 1])
   // Nothing changed, so the copy has done its work and is gone with its remembered start.

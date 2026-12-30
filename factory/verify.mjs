@@ -120,7 +120,8 @@ export function widened(old, next, ids, existing) {
   )
   // A work copy cannot yet bring tests of another framework: that selection must stay as it is.
   ensure(old.python.length === next.python.length && old.python.every((n) => next.python.includes(n)), 'Python-testien valintaa ei voi muuttaa työkopiosta.')
-  const open = opened(next, ids)
+  // Without a named requirement only new test files may join the selection, linked to nothing.
+  const open = ids.length ? opened(next, ids) : next.node.filter((n) => !old.node.includes(n))
   for (const [id, names] of Object.entries(next.requirements)) {
     const before = old.requirements[id] || []
     ensure(

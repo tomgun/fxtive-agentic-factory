@@ -1006,7 +1006,7 @@
     },
     {
       "id": "FX-EDIT-07",
-      "must": "Työkopion tuonti saa lisätä uuden testitiedoston ja laajentaa testiprofiilia vain operaattorin nimeämälle vaatimukselle. Profiilista ei voi poistaa testiä tai linkkiä, vähimmäismäärää ei voi laskea, eikä olemassa olevaa testiä voi linkittää uuteen vaatimukseen. Tuodun profiilin testejä ei ajeta ilman suorituslupaa.",
+      "must": "Työkopion tuonti saa lisätä uuden testitiedoston ja laajentaa testiprofiilia. Nimetylle vaatimukselle uusi testi linkitetään siihen. Ilman nimettyä vaatimusta (operaattorin päätös 31.12.2026) tuonti saa lisätä testiprofiilin valintaan vain uusia testitiedostoja, joita ei linkitetä mihinkään vaatimukseen: ne tulevat omana, ensin hyväksyttävänä muutosjoukkonaan, ja niiden pitää epäonnistua nykyisellä koodilla. Olemassa olevaa testiä ei voi muuttaa ilman nimettyä vaatimusta, johon se on linkitetty. Profiilista ei voi poistaa testiä tai linkkiä, vähimmäismäärää ei voi laskea, eikä olemassa olevaa testiä voi linkittää uuteen vaatimukseen. Uusi testitiedosto, jota valinta ei nimeä, hylätään ohjeen kanssa. Tuodun profiilin testejä ei ajeta ilman suorituslupaa.",
       "files": [
         "factory/verify.mjs",
         "factory/batch.mjs",
@@ -1015,7 +1015,8 @@
       ],
       "tests": [
         "factory/tests/commands.mjs#a named new requirement may add its own test file and widen the profile, never remove, relink or weaken existing checks",
-        "factory/tests/commands.mjs#tests added by a work copy never run without the explicit permission to run project code"
+        "factory/tests/commands.mjs#tests added by a work copy never run without the explicit permission to run project code",
+        "factory/tests/commands.mjs#work without a named requirement may bring new test files, first and failing on the old code, and never touches an existing test, a link or the rest of the profile"
       ],
       "mutations": [
         {
@@ -1045,6 +1046,13 @@
           "before": "    ensure(!next.node.length || allowNode, 'Projektin Node-testit tarvitsevat --node-tests-valinnan.')\n",
           "after": "",
           "test": "factory/tests/commands.mjs#tests added by a work copy never run without the explicit permission to run project code"
+        },
+        {
+          "id": "M-FREEFRESH",
+          "file": "factory/verify.mjs",
+          "before": "next.node.filter((n) => !old.node.includes(n))",
+          "after": "next.node",
+          "test": "factory/tests/commands.mjs#work without a named requirement may bring new test files, first and failing on the old code, and never touches an existing test, a link or the rest of the profile"
         }
       ]
     },

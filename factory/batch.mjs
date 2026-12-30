@@ -134,7 +134,7 @@ function build(edits, inputs, p, tests, open = [], wide = false) {
     if (Object.hasOwn(e, 'create')) {
       const text = e.create
       // The common refusal is said with its reason: a test or protected file nobody named a requirement for.
-      ensure(!isLocked(file, tests) || open.includes(file), 'Uusi tiedosto ei kelpaa: ' + file + ' on testi tai suojattu tiedosto. Sellaisen saa lisätä vain nimetylle vaatimukselle.')
+      ensure(!isLocked(file, tests) || open.includes(file), 'Uusi tiedosto ei kelpaa: ' + file + ' on testi tai suojattu tiedosto. Lisää uusi testitiedosto testiprofiilin fxtive.tests.json listaan node. Olemassa olevaa testiä saa muuttaa vain nimetylle vaatimukselle.')
       ensure(
         before === undefined &&
           after === undefined &&

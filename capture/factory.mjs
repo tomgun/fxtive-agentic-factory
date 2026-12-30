@@ -618,6 +618,8 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#chats button').length === 2)
   // A program rebuilt while this server runs is told in the view, without a reload.
   assert.equal(await q('#stale').isVisible(), false)
+  // The build that runs and when the server started are in sight.
+  assert.match(await q('#build').textContent(), /^Versio rakennettu \d+\.\d+\. klo \d+\.\d\d · käynnistetty \d+\.\d+\. klo \d+\.\d\d$/)
   utimesSync(bin, new Date(), new Date())
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await q('#stale').waitFor({ state: 'visible' })

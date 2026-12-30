@@ -151,6 +151,8 @@ export function createEngine({
   preview,
   // Tells whether a newer build of the program exists than the one that is running.
   stale,
+  // Which build runs and since when, in milliseconds: { built, started }. Only passed on to the interfaces.
+  build,
   // Starts a project's own server for trying it out, in isolation: { start({ source, command, guest }), copies?(p) }.
   runner,
   // The person's settings for one project, outside the project: { load(p), save(p, o), drop(p) }.
@@ -425,7 +427,7 @@ export function createEngine({
     ensure(a && (a.v === undefined || a.v === protocol), 'Tuntematon protokollaversio.')
     ensure(operations.includes(a.op), 'Tuntematon tai estetty komento.')
     if (a.op === 'init')
-      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}), ...(preview ? { preview } : {}), assets: assetCaps, stale: Boolean(stale?.()) }
+      return { protocol, operations, projects, models, labels, roles, onLimit, edit: !!db && edit, allowNode, allowPython, history: !!db, ...(operations.includes('create') ? { root } : {}), ...(preview ? { preview } : {}), assets: assetCaps, ...(build ? { build } : {}), stale: Boolean(stale?.()) }
     if (a.op === 'create') {
       // The running list grows, so the project is there without a restart. A refused creation leaves it as it was.
       const chosen = a.mode !== undefined || a.push !== undefined ? policyFrom(a, { mode: 'review', push: false }) : undefined

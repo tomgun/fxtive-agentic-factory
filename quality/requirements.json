@@ -1663,7 +1663,7 @@
     },
     {
       "id": "FX-HOME-02",
-      "must": "Käyttöliittymä saa tiedon, kun ohjelmasta on rakennettu uudempi versio kuin se, jota käynnissä oleva palvelin ajaa, ja näyttää siitä huomautuksen pääsarakkeessa ilman sivun latausta, myös kapealla näytöllä.",
+      "must": "Käyttöliittymä saa tiedon, kun ohjelmasta on rakennettu uudempi versio kuin se, jota käynnissä oleva palvelin ajaa, ja näyttää siitä huomautuksen pääsarakkeessa ilman sivun latausta, myös kapealla näytöllä. Käyttöliittymä saa myös tiedon siitä, milloin käynnissä oleva ohjelma on rakennettu ja milloin palvelin käynnistettiin, ja selain näyttää ne sivupalkissa.",
       "files": [
         "factory/commands.mjs",
         "factory/server.mjs",
@@ -1679,6 +1679,13 @@
           "file": "factory/commands.mjs",
           "before": "stale: Boolean(stale?.()) }",
           "after": "stale: false }",
+          "test": "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
+        },
+        {
+          "id": "M-BUILDTOLD",
+          "file": "factory/commands.mjs",
+          "before": "...(build ? { build } : {}), stale:",
+          "after": "stale:",
           "test": "factory/tests/commands.mjs#the project's own server is started by the person's saved command from the saved state or a work copy, one at a time, and stopped on request"
         }
       ]

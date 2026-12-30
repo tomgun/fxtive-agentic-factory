@@ -1659,3 +1659,11 @@ dialog.wide #buttons {
     display: none;
   }
 }
+
+/* The build that runs, small under the sidebar's last button. */
+#build {
+  display: block;
+  padding: 6px 4px 0;
+  font-size: 11px;
+  color: var(--muted);
+}

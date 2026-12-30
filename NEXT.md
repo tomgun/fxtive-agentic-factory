@@ -9,7 +9,7 @@
 Yhden kehittäjän paikallinen työkalu MacBookille ja Linuxille. Ei pakollista VPS:ää, Isolagentia, GitHubia tai tietokantaa projektin tarkistamiseen. Tavoite on pitää mallikutsut ja konteksti pieninä ja siirtää laadunvarmistus deterministisiin tarkistuksiin. Fable ja Codex voivat vuorotella ylläpitäjänä tässä repossa. Älä avaa tätä kansiota Fxtiven tuotantoprojektiksi.
 
 - Aloitus ja komennot ovat ALOITA-0.12.md:ssä. Katso tarpeen mukaan ARCHITECTURE.md ja quality/requirements.json. Työpuu ja viimeisimmät testit kertovat ajantasaisen tilanteen.
-- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 103 vaatimusta ja 463 mutaatiota.
+- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 103 vaatimusta ja 464 mutaatiota.
 - 0.12 lisää päätteen, Codex-sovittimen, ylläpitokomennot, suoran vaikutushaun ja agenttien yhteisen jatkon. Claude Code ja Codex on testattu simuloiduilla vastauksilla. Aito kirjautuminen, käyttörajat, macOS ja Docker vaativat kohdeympäristön kokeen.
 - Suosi itsenäisesti loppuun vietyjä, testattavia muutoksia ja lyhyttä raporttia. Älä rakenna ylimääräistä agenttien arviointisilmukkaa.
 
@@ -403,6 +403,13 @@ Operaattori lähetti selaimesta projektissa `browser-3d-effects` viestin "vaihda
 - **Tehty:** moottorin komento `erase`: ensin katsaus (nimi, viestien määrä, tallentamattomat ehdotukset, tallennetut muutokset), sitten poisto täsmälleen näytetyn tilan vahvisteella. Kesken olevaa työtä sisältävää keskustelua ei poisteta. Avoimen ehdotuksen katselmointihaara poistetaan. Selaimessa otsikkorivillä painike Poista, ja arkistointipainikkeessa lukee Arkistoi tai Palauta (kännykän leveydellä vain kuvake).
 - **Tarkistettu:** testi ensin, 4 mutaatiota, selainkoe poistaa arkistoidun haaran ja tarkistaa listan, otsikkorivi katsottu kuvista 1200 ja 390 px leveydellä. `./dev quick`, `./dev check` (103 vaatimusta, kaikki 463 mutaatiota kaadettu), Python-tarkistukset, Docker-integraatio. Ensimmäinen `./dev check` hylkäsi kaksi uutta mutaatiota muodon vuoksi (testi kaatui virheeseen eikä väitteeseen); ne kirjoitettiin uudelleen.
 - **Rajat:** poistetun keskustelun tallennettuja muutoksia ei voi enää kumota Fxtivestä (Git-historia säilyy). Keskustelun työkopiot jäävät levylle. Pushattua haaraa tai PR:ää ei poisteta etärepossa. Päätteessä komentoa ei ole.
+
+## Valmistunut 31.12.2026 · versiotieto selaimessa (Fable, macOS arm64) · FX-HOME-02
+
+- Operaattorin pyyntö. Sivupalkin alareunassa lukee, milloin käynnissä oleva ohjelma on rakennettu ja milloin palvelin käynnistettiin (`init` kenttä `build: { built, started }`, palvelin antaa ohjelmatiedoston muutosajan käynnistyshetkellä). Rakennustunnistetta (commit) ei ole ohjelmassa, joten näytetään aika.
+- Tarkistettu: testi ensin, selainkoe tarkistaa tekstin muodon, `./dev quick`, `./dev check` (kaikki 464 mutaatiota kaadettu), Python-tarkistukset, Docker-integraatio.
+- Operaattorin pyynnöstä projektin `browser-3d-effects` `AGENTS.md`:stä poistettu selainkielto (commitoimaton muutos hänen repossaan). Sama rivi on yhä projektissa `retkipeli` ja vanhoissa työkopioissa; niihin ei koskettu.
+- **Operaattorin päätökset 31.12.2026:** (1) vapaa viesti saa tuoda uusia testitiedostoja, testit kirjoitetaan ennen toteutusta ("testit ovat tärkeitä ja suositeltava tehdä ennen toteutusta"); (2) sen jälkeen viesti kirjataan luonnosvaatimukseksi, mutta niin, ettei se sekoita käyttäjää ja että prosessi ja tietomalli pysyvät selkeinä; Codexilta pyydetty näkemys (yksi kutsu, `gpt-6.3-astra` high, keksitty kuvaus).
 
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 

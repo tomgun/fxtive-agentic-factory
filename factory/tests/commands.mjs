@@ -631,6 +631,9 @@ test('the project\'s own server is started by the person\'s saved command from t
   assert.equal((await aged.run('init')).stale, false)
   newer = true
   assert.deepEqual([(await aged.run('init')).stale, (await closed.run('init')).stale], [true, false])
+  // Which build runs and since when is told as it was given, so a person can see it without guessing.
+  const dated = setup(t, { history: true, build: { built: 5000, started: 9000 } })
+  assert.deepEqual([(await dated.run('init')).build, (await closed.run('init')).build], [{ built: 5000, started: 9000 }, undefined])
   assert.ok((await run('init')).operations.includes('server'))
   // Nothing runs and nothing is saved yet. Without a command there is nothing to start.
   assert.deepEqual(await run('server'), { running: null, saved: null, copies: [] })

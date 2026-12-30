@@ -168,9 +168,12 @@ const stale = () => {
     return false
   }
 }
+// Which build this server runs and when it started, for the interfaces to show.
+const build = { built, started: Date.now() }
 const engine = createEngine({
   projects,
   stale,
+  build,
   retire,
   preview: settings?.preview,
   assets: settings?.assets,

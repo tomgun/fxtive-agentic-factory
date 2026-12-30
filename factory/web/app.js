@@ -2548,6 +2548,10 @@ async function init() {
   $('devserver').hidden = !conf.operations.includes('server')
   $('policy').hidden = !conf.operations.includes('policy')
   $('stale').hidden = !conf.stale
+  // Which build this is and since when it has run, so an old server is seen at a glance.
+  const when = (at) => new Date(at).toLocaleDateString('fi-FI', { day: 'numeric', month: 'numeric' }) + ' klo ' + new Date(at).toLocaleTimeString('fi-FI', { hour: 'numeric', minute: '2-digit' })
+  $('build').hidden = !conf.build?.built
+  if (conf.build?.built) $('build').textContent = 'Versio rakennettu ' + when(conf.build.built) + ' · käynnistetty ' + when(conf.build.started)
   for (const item of conf.projects) $('projects').add(option(item.id, item.name))
   // The web searcher is not a model to talk to: it is used by the search step alone.
   for (const m of conf.models) if (m !== 'web') $('model').add(option(m, names[m]))

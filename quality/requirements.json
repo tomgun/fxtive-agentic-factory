@@ -5265,7 +5265,7 @@
     },
     {
       "id": "FX-WORK-07",
-      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen. Vapaasta viestistä alkava uusi työ ei ala huomaamatta, kun toisessa arkistoimattomassa keskustelussa on tallentamaton työkopion muutos: käyttäjälle nimetään se keskustelu ja kerrotaan, ettei uusi työ näkisi sitä, eikä tekijää käynnistetä eikä kutsua kuluteta ennen kuin käyttäjä päättää aloittaa erikseen. Vaihtoehtoisesti uusi työ voi jatkaa toisen keskustelun tallentamattoman agentin muutoksen päältä: työkopio alkaa projektista sellaisena kuin se olisi sen muutoksen kanssa, ehdotus on tavallinen ehdotus tallennettua projektia vasten ja sisältää molemmat, ja sen tallennus merkitsee toisen keskustelun ehdotuksen tallennetuksi vain, jos se on yhä täsmälleen se, joka otettiin mukaan. Nimetyn vaatimuksen työn päältä ei jatketa toisesta keskustelusta. Muutoksen, jota käyttäjä ei halua, voi hylätä poistamatta keskustelua: ensin näytetään täsmälleen, mitä hylätään, ja vahvistuksen jälkeen avoimet muutosjoukot suljetaan hylätyiksi merkittyinä ja niiden työkopio ja paikallinen katselmointihaara poistetaan; projekti ja keskustelun viestit jäävät ennalleen. Kun projektissa ei ole yhtään ajettavaa testiä, tallennuksen pysähdys kertoo syyn ja miten jatketaan. Sekä hylkäys että keskustelun poisto kertovat ennen vahvistusta kahtena luettelona, mitä poistetaan ja mitä ei: erityisesti sen, että jo etärepoon pushattu haara ja sen pull request eivät poistu Fxtivestä käsin.",
+      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen. Vapaasta viestistä alkava uusi työ ei ala huomaamatta, kun toisessa arkistoimattomassa keskustelussa on tallentamaton työkopion muutos: käyttäjälle nimetään se keskustelu ja kerrotaan, ettei uusi työ näkisi sitä, eikä tekijää käynnistetä eikä kutsua kuluteta ennen kuin käyttäjä päättää aloittaa erikseen. Vaihtoehtoisesti uusi työ voi jatkaa toisen keskustelun tallentamattoman agentin muutoksen päältä: työkopio alkaa projektista sellaisena kuin se olisi sen muutoksen kanssa, ehdotus on tavallinen ehdotus tallennettua projektia vasten ja sisältää molemmat, ja sen tallennus merkitsee toisen keskustelun ehdotuksen tallennetuksi vain, jos se on yhä täsmälleen se, joka otettiin mukaan. Nimetyn vaatimuksen työn päältä ei jatketa toisesta keskustelusta. Muutoksen, jota käyttäjä ei halua, voi hylätä poistamatta keskustelua: ensin näytetään täsmälleen, mitä hylätään, ja vahvistuksen jälkeen avoimet muutosjoukot suljetaan hylätyiksi merkittyinä ja niiden työkopio ja paikallinen katselmointihaara poistetaan; projekti ja keskustelun viestit jäävät ennalleen. Kun projektissa ei ole yhtään ajettavaa testiä, tallennuksen pysähdys kertoo syyn ja miten jatketaan. Sekä hylkäys että keskustelun poisto kertovat ennen vahvistusta kahtena luettelona, mitä poistetaan ja mitä ei: erityisesti sen, että jo etärepoon pushattu haara ja sen pull request eivät poistu Fxtivestä käsin. Hylkäys ja keskustelun poisto ovat myös päätteessä (`/discard`, `/erase`) samoin luetteloin ja selvällä kyllä-vahvistuksella.",
       "files": [
         "factory/commands.mjs",
         "factory/verify.mjs",
@@ -5278,7 +5278,8 @@
         "factory/tests/commands.mjs#a new piece of work does not start silently beside unsaved work of another conversation: the person is told it would not see that work, and decides",
         "factory/tests/commands.mjs#new work can continue on top of the unsaved change of another conversation: its proposal then holds both, and saving it settles the other one",
         "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping",
-        "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look",
+        "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays"
       ],
       "mutations": [
         {
@@ -5385,20 +5386,36 @@
           "before": "...(whole ? [] : ['Keskustelu ja sen viestit']),",
           "after": "",
           "test": "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping"
+        },
+        {
+          "id": "M-TERMFATE",
+          "file": "factory/terminal.mjs",
+          "before": "          x.keeps.forEach((r) => say('  - ' + r))\n",
+          "after": "",
+          "test": "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays"
+        },
+        {
+          "id": "M-TERMASK",
+          "file": "factory/terminal.mjs",
+          "before": "if ((await ask((what === 'discard' ? 'Hylkää muutos?' : 'Poista keskustelu pysyvästi?') + ' kyllä > ')) !== 'kyllä') {",
+          "after": "if (false) {",
+          "test": "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays"
         }
       ]
     },
     {
       "id": "FX-BOARD-01",
-      "must": "Työtaulu näyttää jokaisen vielä työtä vaativan hyväksytyn vaatimuksen ja jokaisen tehtävän korttina täsmälleen yhdessä sarakkeessa sen mukaan, missä työ on: Aloittamatta, Jonossa, Työn alla, Katselmoitavana tai Tallennettu. Sama asia säilyttää tunnisteensa sarakkeesta toiseen, jotta käyttöliittymä voi näyttää sen liikkuvan. Aloittamattoman vaatimuksen voi siirtää jonoon keskustelua avaamatta, painikkeella tai vetämällä: syntyy sama tehtävä kuin keskustelusta, täsmälleen vielä osoittamattomille kriteereille, ja jonosta pois otettu tehtävä arkistoidaan eikä poisteta. Siirto ei käynnistä mitään: jonon ajo vahvistetaan erikseen, se ottaa pisimpään odottaneen tehtävän ensin, eikä mikään tallennu itsestään. Luonnos vain lasketaan, arkistoitu tehtävä ei pidä vaatimusta varattuna, eikä taulu muuta projektia tai hyväksyntöjä.",
+      "must": "Työtaulu näyttää jokaisen vielä työtä vaativan hyväksytyn vaatimuksen ja jokaisen tehtävän korttina täsmälleen yhdessä sarakkeessa sen mukaan, missä työ on: Aloittamatta, Jonossa, Työn alla, Katselmoitavana tai Tallennettu. Sama asia säilyttää tunnisteensa sarakkeesta toiseen, jotta käyttöliittymä voi näyttää sen liikkuvan. Aloittamattoman vaatimuksen voi siirtää jonoon keskustelua avaamatta, painikkeella tai vetämällä: syntyy sama tehtävä kuin keskustelusta, täsmälleen vielä osoittamattomille kriteereille, ja jonosta pois otettu tehtävä arkistoidaan eikä poisteta. Siirto ei käynnistä mitään: jonon ajo vahvistetaan erikseen, se ottaa pisimpään odottaneen tehtävän ensin, eikä mikään tallennu itsestään. Luonnos vain lasketaan, arkistoitu tehtävä ei pidä vaatimusta varattuna, eikä taulu muuta projektia tai hyväksyntöjä. Sama taulu on päätteessä riveinä moottorin antamana (`/board`, `/board queue`, `/board unqueue`), jono numeroituna ajojärjestyksessä.",
       "files": [
         "factory/home.mjs",
         "factory/commands.mjs",
-        "factory/web/app.js"
+        "factory/web/app.js",
+        "factory/terminal.mjs"
       ],
       "tests": [
         "factory/tests/home.mjs#the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves",
-        "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were"
+        "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were",
+        "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays"
       ],
       "mutations": [
         {
@@ -5477,6 +5494,13 @@
           "before": "await action({ v: protocol, op: 'archive', project: p.id, id: c.id, rev: c.rev })",
           "after": "db.remove(p, c.id)",
           "test": "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were"
+        },
+        {
+          "id": "M-BOARDLINESQ",
+          "file": "factory/home.mjs",
+          "before": "(col.id === 'queued' ? i + 1 + '. ' : '')",
+          "after": "''",
+          "test": "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays"
         }
       ]
     }

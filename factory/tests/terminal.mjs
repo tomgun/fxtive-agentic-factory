@@ -359,3 +359,39 @@ test('the project view in the terminal: an idea in one line, the Next list in th
   assert.deepEqual(fs.readdirSync(root).sort(), ['fxtive.requirements.json', 'src'])
   assert.deepEqual(fs.readdirSync(path.join(home, '.fxtive', 'plan')).length, 1)
 })
+
+test('the terminal has the work board and the two ways to drop work, in the engine\'s own words: what is queued, what goes and what stays', (t) => {
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-boardterm-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const root = path.join(home, 'retki')
+  const put = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
+    fs.writeFileSync(path.join(root, name), text)
+  }
+  put('src/kartta.mjs', 'export const reitti = 1\n')
+  put('fxtive.requirements.json', JSON.stringify({ schema: 1, project: 'retki', requirements: [{ id: 'R-1', text: 'Kartta näyttää reitin.', criteria: [{ id: 'C-1', text: 'Reitti piirtyy.', checks: [] }] }, { id: 'R-2', text: 'Reppu painaa.', criteria: [{ id: 'C-1', text: 'Paino lasketaan.', checks: [] }] }] }))
+  const session = (lines) => {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../terminal.mjs', import.meta.url)), '--edit', root], { env: { HOME: home, PATH: home }, encoding: 'utf8', input: lines.join('\n') + '\n/quit\n', timeout: 30000 })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  }
+  let out = session(['/req baseline', 'kyllä', '/board', '/board queue R-2', '/board queue R-1', '/board queue R-9', '/board unqueue 1', '/board'])
+  // The same board as anywhere: columns in order, with what each card is.
+  assert.match(out, /Työtaulu\nAloittamatta \(2\)\n  R-1  Kartta näyttää reitin\. · 1 kriteeri osoittamatta\n  R-2  Reppu painaa\. · 1 kriteeri osoittamatta\nJonossa \(0\)\nTyön alla \(0\)\nKatselmoitavana \(0\)\nTallennettu \(0\)/)
+  // The queue is numbered in the order it will be taken, and a number takes a task back.
+  assert.match(out, /Jonossa \(2\)\n  1\. R-2  Reppu painaa\.\n  2\. R-1  Kartta näyttää reitin\./)
+  assert.match(out, /Virhe: Valitse kortti sarakkeesta Aloittamatta\./)
+  assert.match(out.slice(out.lastIndexOf('Työtaulu')), /^Työtaulu\nAloittamatta \(1\)\n  R-2  Reppu painaa\. · 1 kriteeri osoittamatta\nJonossa \(1\)\n  1\. R-1  Kartta näyttää reitin\./)
+  // Dropping work: nothing to drop is said, and a conversation goes only after what goes and what stays was shown and a plain yes.
+  put('../kopio/src/kartta.mjs', 'export const reitti = 2\n')
+  put('../kopio/fxtive.requirements.json', fs.readFileSync(path.join(root, 'fxtive.requirements.json'), 'utf8'))
+  out = session(['/discard', '/new', '/candidate ' + path.join(home, 'kopio'), '/discard', 'ei', '/discard', 'kyllä', '/log', '/erase', 'ei', '/erase', 'kyllä', '/log'])
+  assert.match(out, /Virhe: .*(ei ole avoimia muutosjoukkoja|Aloita keskustelu)/)
+  assert.match(out, /Poistetaan:\n  - Tallentamaton muutosehdotus: 1 tiedosto \(src\/kartta\.mjs\)\nEi poisteta:\n  - Projektin tiedostot: niihin ei kosketa\n  - Keskustelu ja sen viestit\n/)
+  assert.match(out, /Peruttu\. Mitään ei hylätty\./)
+  assert.match(out, /Hylkäsit muutoksen: 1 tiedosto\. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen\./)
+  assert.match(out, /Poistetaan:\n  - Keskustelu ja sen \d+ viestiä, pysyvästi\nEi poisteta:\n  - Projektin tiedostot: niihin ei kosketa\n/)
+  assert.match(out, /Peruttu\. Keskustelu on tallessa\./)
+  assert.match(out, /Keskustelu poistettu\./)
+  assert.equal(fs.readFileSync(path.join(root, 'src/kartta.mjs'), 'utf8'), 'export const reitti = 1\n')
+})

@@ -2,7 +2,7 @@
 import { project, list, read, readAsset, ensure, hash, assetLimits } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
-import { home, board } from './home.mjs'
+import { home, board, boardLines } from './home.mjs'
 import { change as changePlan, view as planView, lines as planLines } from './plan.mjs'
 import { mutants } from './mutants.mjs'
 import {
@@ -743,7 +743,7 @@ export function createEngine({
         })
         // The queue is shown in the order the run of tasks takes it: the one queued first is first.
         made.columns[1].cards.reverse()
-        return { ...made, can: { queue: Boolean(edit), start: operations.includes('series') }, ...(st ? { run: { active: st.active, current: st.current, done: st.done.length, stopped: st.stopped } } : {}) }
+        return { ...made, lines: boardLines(made), can: { queue: Boolean(edit), start: operations.includes('series') }, ...(st ? { run: { active: st.active, current: st.current, done: st.done.length, stopped: st.stopped } } : {}) }
       }
       if (a.queue !== undefined) {
         ensure(edit && typeof a.queue === 'string' && view().columns[0].cards.some((x) => x.key === a.queue), 'Valitse kortti sarakkeesta Aloittamatta.')

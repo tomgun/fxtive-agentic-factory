@@ -36,6 +36,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /input · näytä viimeksi mallille lähtenyt koko syöte
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N | stale] · /repair N · /apply N · /undo N · /plan (projektin ominaisuudet, ideat ja Seuraavaksi-lista; /plan help) · /idea TEKSTI · /next · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
+/board näyttää työtaulun (/board queue R-1 · /board unqueue NUMERO) · /discard hylkää avoimen muutoksen · /erase poistaa keskustelun. Molemmat näyttävät ensin, mitä poistetaan ja mitä ei.
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
@@ -834,6 +835,47 @@ async function main() {
           }
           notes.rows.forEach((k, i) => say(i + 1 + '.', k.file ? k.file + (k.line ? ':' + k.line : '') + ' ·' : '(yleinen) ·', k.text))
           say(notes.rows.length ? 'Lähetä agentille: /review send · tyhjennä: /review clear' : 'Ei kommentteja. /review [TIEDOSTO[:RIVI]] KOMMENTTI · tiedostot: ' + ([...names].join(', ') || '(ei avointa muutosjoukkoa)'))
+          continue
+        }
+        if (op === '/board') {
+          // The work board, as the engine gives it. Queueing makes a task and starts nothing.
+          const [sub, ref] = arg.split(/\s+/)
+          let x
+          if (!arg) x = await api('board')
+          else if (sub === 'queue' && ref) x = await api('board', { queue: ref })
+          else if (sub === 'unqueue' && ref) {
+            const now = await api('board')
+            const card = now.columns[1].cards[Number(ref) - 1] || now.columns[1].cards.find((k) => k.ids.includes(ref))
+            ensure(card, 'Valitse kortti sarakkeesta Jonossa.')
+            x = await api('board', { unqueue: card.chat })
+          } else ensure(false, 'Käyttö: /board · /board queue R-1 · /board unqueue NUMERO')
+          x.lines.forEach((line) => say(line))
+          if (x.run?.active) say('Jono on käynnissä: ' + x.run.done + ' tehtävää tehty.')
+          continue
+        }
+        if (op === '/discard' || op === '/erase') {
+          // Dropping work: first what goes and what stays, in the engine's own words, then a plain yes.
+          ensure(edit, 'Käynnistä valinnalla --edit.')
+          ensure(chat, 'Aloita keskustelu tai avaa se ensin.')
+          const what = op.slice(1)
+          const x = await api(what)
+          say('Poistetaan:')
+          x.removes.forEach((r) => say('  - ' + r))
+          say('Ei poisteta:')
+          x.keeps.forEach((r) => say('  - ' + r))
+          if ((await ask((what === 'discard' ? 'Hylkää muutos?' : 'Poista keskustelu pysyvästi?') + ' kyllä > ')) !== 'kyllä') {
+            say(what === 'discard' ? 'Peruttu. Mitään ei hylätty.' : 'Peruttu. Keskustelu on tallessa.')
+            continue
+          }
+          if (what === 'discard') {
+            chat = await api('discard', { confirm: x.token })
+            say(chat.body.at(-1).text)
+          } else {
+            await api('erase', { confirm: x.token })
+            chat = undefined
+            files = []
+            say('Keskustelu poistettu.')
+          }
           continue
         }
         if (op === '/land') {

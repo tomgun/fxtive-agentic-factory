@@ -181,3 +181,14 @@ export function board({ requirements = [], criteria = [], chats = [] }) {
   const titles = { todo: 'Aloittamatta', queued: 'Jonossa', running: 'Työn alla', review: 'Katselmoitavana', saved: 'Tallennettu' }
   return { columns: Object.keys(titles).map((id) => ({ id, title: titles[id], cards: columns[id] })), drafts: requirements.filter((r) => r.intent === 'draft').length }
 }
+// The board as lines of text, for an interface without columns. The queue is numbered in the order
+// it is taken, so a task in it can be named by its number.
+export function boardLines(b) {
+  const out = ['Työtaulu']
+  for (const col of b.columns) {
+    out.push(col.title + ' (' + col.cards.length + ')')
+    col.cards.forEach((k, i) => out.push('  ' + (col.id === 'queued' ? i + 1 + '. ' : '') + (k.ids.length ? k.ids.join(', ') + '  ' : '') + k.title + (col.id === 'todo' ? ' · ' + k.open + (k.open === 1 ? ' kriteeri osoittamatta' : ' kriteeriä osoittamatta') : col.id === 'review' ? ' · odottaa tallennustasi' : '')))
+  }
+  if (b.drafts) out.push('Luonnoksia, joita ei voi vielä toteuttaa: ' + b.drafts + '.')
+  return out
+}

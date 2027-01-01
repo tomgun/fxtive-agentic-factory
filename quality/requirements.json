@@ -5519,6 +5519,58 @@
           "test": "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays"
         }
       ]
+    },
+    {
+      "id": "FX-GIT-04",
+      "must": "Projektin eron haaraan tai commitiin voi katsoa lukemalla Gitiä: ensin muuttuneet tiedostot lisättyine ja poistettuine riveineen, sitten yhden tiedoston rivit. Vertailukohta on oletuksena haara, jolta repo alkoi, tai käyttäjän nimeämä haara; ilman toista kohtaa verrataan projektin kansiota sellaisena kuin se nyt on. Mitään ei haeta, vaihdeta, kirjoiteta eikä ajeta: repon asetuksissa nimettyä vertailuohjelmaa ei käytetä, vertailukohdaksi kelpaa vain selvästi nimetty olemassa oleva haara tai commit, ja näkyviin tulevat vain tiedostot, jotka Fxtive muutenkin lukisi. Sama tulos on moottorin riveinä päätteessä (`/diff`) ja selaimessa.",
+      "files": [
+        "factory/vcs.mjs",
+        "factory/commands.mjs",
+        "factory/project.mjs",
+        "factory/terminal.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/vcs.mjs#the project is compared with a branch by reading Git only: which files differ and how one of them differs, never a file Fxtive does not read, and nothing is changed",
+        "factory/tests/terminal.mjs#the terminal shows how the project differs from a branch: the files, then one file's lines, in the engine's own rows"
+      ],
+      "mutations": [
+        {
+          "id": "M-CMPPRIVATE",
+          "file": "factory/vcs.mjs",
+          "before": ".filter((f) => readable(f.name)).sort(",
+          "after": ".sort(",
+          "test": "factory/tests/vcs.mjs#the project is compared with a branch by reading Git only: which files differ and how one of them differs, never a file Fxtive does not read, and nothing is changed"
+        },
+        {
+          "id": "M-CMPREF",
+          "file": "factory/vcs.mjs",
+          "before": "const ref = (x) => safe(x) && run(",
+          "after": "const ref = (x) => run(",
+          "test": "factory/tests/vcs.mjs#the project is compared with a branch by reading Git only: which files differ and how one of them differs, never a file Fxtive does not read, and nothing is changed"
+        },
+        {
+          "id": "M-CMPFILE",
+          "file": "factory/vcs.mjs",
+          "before": "readable(file) && !file.startsWith('-')",
+          "after": "!file.startsWith('-')",
+          "test": "factory/tests/vcs.mjs#the project is compared with a branch by reading Git only: which files differ and how one of them differs, never a file Fxtive does not read, and nothing is changed"
+        },
+        {
+          "id": "M-CMPTARGET",
+          "file": "factory/vcs.mjs",
+          "before": "...(target === undefined ? [] : [target])]",
+          "after": "]",
+          "test": "factory/tests/vcs.mjs#the project is compared with a branch by reading Git only: which files differ and how one of them differs, never a file Fxtive does not read, and nothing is changed"
+        },
+        {
+          "id": "M-CMPROWS",
+          "file": "factory/commands.mjs",
+          "before": "x.files.map((f) => '  ' + f.name + '  +' + f.added + ' −' + f.removed)",
+          "after": "x.files.map((f) => '  ' + f.name)",
+          "test": "factory/tests/terminal.mjs#the terminal shows how the project differs from a branch: the files, then one file's lines, in the engine's own rows"
+        }
+      ]
     }
   ]
 }

@@ -880,6 +880,38 @@ function fate(x) {
   }
   return [list('Poistetaan', x.removes, 'goes'), list('Ei poisteta', x.keeps, 'stays')]
 }
+// How the project differs from a branch: the files first, then one file's lines. Read from Git by
+// the engine; nothing here changes anything.
+async function compareDialog(base, file) {
+  let x
+  try {
+    x = await api('compare', { ...(base ? { base } : {}), ...(file ? { file } : {}) })
+  } catch (e) {
+    return toast(e.message)
+  }
+  const pick = el('select')
+  pick.setAttribute('aria-label', 'Haara, johon verrataan')
+  pick.append(...x.branches.map((b) => option(b, b)))
+  pick.value = x.base
+  pick.onchange = () => compareDialog(pick.value)
+  const head = el('div', null, 'cmphead')
+  head.append(el('span', 'Projektin kansio nyt verrattuna haaraan'), pick)
+  const parts = [head]
+  if (x.lines) {
+    const pre = el('pre', null, 'source')
+    for (const l of x.lines) pre.append(el('div', l.text || ' ', l.kind === 'plus' ? 'plus' : l.kind === 'minus' ? 'minus' : l.kind === 'hunk' ? 'hunk' : ''))
+    parts.push(btn('‹ Kaikki muuttuneet tiedostot', () => compareDialog(x.base), 'ghost'), el('b', x.file), x.lines.length ? pre : el('p', 'Ei eroja tässä tiedostossa.', 'pnone'), ...(x.more ? [el('small', 'Ero jatkuu. Näytetään 2000 ensimmäistä riviä.')] : []))
+  } else if (!x.files.length) parts.push(el('p', 'Ei eroja: projektin kansio vastaa haaraa ' + x.base + '.', 'pnone'))
+  else
+    for (const f of x.files) {
+      const row = el('div', null, 'cmprow')
+      row.append(btn(f.name, () => compareDialog(x.base, f.name), 'plink'), el('small', '+' + f.added + ' −' + f.removed))
+      parts.push(row)
+    }
+  parts.push(el('small', 'Vertailu lukee Gitiä eikä muuta mitään. Mukana ovat commitoidut muutokset ja seurattujen tiedostojen tallentamattomat muokkaukset, eivät uudet seuraamattomat tiedostot.'))
+  dialog('Erot · ' + p.name, ...parts)
+  $('modal').classList.add('wide')
+}
 // Throwing an agent's change away: first exactly what goes, then one confirmation. The conversation stays.
 async function discardDialog() {
   const x = await api('discard')
@@ -2312,6 +2344,7 @@ $('settings').onclick = () => {
 }
 $('plan').onclick = () => planDialog()
 $('board').onclick = () => boardDialog()
+$('diffs').onclick = () => compareDialog()
 $('overview').onclick = async () => {
   const x = await api('status')
   dialog(
@@ -2866,6 +2899,7 @@ async function init() {
   $('work').hidden = !conf.operations.includes('candidate')
   $('plan').hidden = !conf.operations.includes('plan')
   $('board').hidden = !conf.operations.includes('board')
+  $('diffs').hidden = !conf.operations.includes('compare')
   $('newproject').hidden = !conf.operations.includes('create')
   $('tryout').hidden = !conf.preview
   $('dropproject').hidden = !conf.operations.includes('remove')

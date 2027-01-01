@@ -1,5 +1,5 @@
 // Application commands. No HTTP, SQLite, provider or process-launch imports.
-import { project, list, read, readAsset, ensure, hash, assetLimits } from './project.mjs'
+import { project, list, read, readAsset, ensure, hash, assetLimits, readable, ignoredPath } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
 import { home, board, boardLines } from './home.mjs'
@@ -204,6 +204,7 @@ export function createEngine({
     ...(plans ? ['plan'] : []),
     ...(atlas ? ['atlas'] : []),
     ...(db && trust ? ['board'] : []),
+    ...(vcs?.compare ? ['compare'] : []),
     ...(db && edit && work ? ['delegate', 'series'] : []),
     ...(db && edit && create ? ['create'] : []),
     ...(db && edit && retire ? ['remove'] : []),
@@ -728,6 +729,20 @@ export function createEngine({
       const { t, candidate, decision } = judge(p)
       const max = Number.isInteger(a.max) ? Math.min(20000, Math.max(500, a.max)) : 6000
       return brief({ refs: a.refs, decision, register: candidate.register, baseline: t.baseline, max })
+    }
+    if (a.op === 'compare') {
+      // How the project differs from a branch, read from Git alone. Nothing is changed, and only
+      // files Fxtive reads are named. The same rows serve an interface that only prints.
+      const x = vcs.compare(p.root, { base: a.base, target: a.target, file: a.file, readable: (name) => readable(name) && !ignoredPath(p, name) })
+      ensure(x, 'Projekti ei ole Git-repo.')
+      ensure(!x.note, x.note)
+      const head = 'Vertailu: ' + (x.target ?? 'projektin kansio nyt') + ' verrattuna haaraan ' + x.base
+      return {
+        ...x,
+        rows: x.lines
+          ? [head + ' · ' + x.file, ...(x.lines.length ? x.lines.map((l) => l.text) : ['Ei eroja tässä tiedostossa.']), ...(x.more ? ['… ero jatkuu, näytetään 2000 ensimmäistä riviä.'] : [])]
+          : [head, ...(x.files.length ? x.files.map((f) => '  ' + f.name + '  +' + f.added + ' −' + f.removed) : ['Ei eroja.']), 'Haarat: ' + x.branches.join(', ')],
+      }
     }
     if (a.op === 'board') {
       // The work board: where every requirement and task stands, and two arrangements the person

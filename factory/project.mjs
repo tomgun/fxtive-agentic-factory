@@ -104,6 +104,8 @@ export function ignoredPath(p, name) {
   }
   return false
 }
+/** Whether a path is one Fxtive would read or carry at all, by its name alone. */
+export const readable = (name) => typeof name === 'string' && (textName.test(name) || assetName.test(name)) && name.split('/').every(safe)
 export function list(p) {
   const files = [],
     assets = []

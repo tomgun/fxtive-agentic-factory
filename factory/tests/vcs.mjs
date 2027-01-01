@@ -5,8 +5,8 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { commit, start, review, drop, outgoing, push, request, has } from '../vcs.mjs'
-import { project } from '../project.mjs'
+import { commit, start, review, drop, outgoing, push, request, has, compare } from '../vcs.mjs'
+import { project, readable } from '../project.mjs'
 import { store } from '../store.mjs'
 import { trustStore, projectPrefs } from '../ledger.mjs'
 import { createEngine } from '../commands.mjs'
@@ -445,4 +445,41 @@ test('a pull request is opened for a pushed review branch by one fixed command, 
   fs.writeFileSync(path.join(home, 'rikki'), '')
   assert.match(request(dir, ask, env).note, /pull request create failed/)
   assert.match(request(dir, ask, { PATH: path.dirname(spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim()) + ':' + home }).note, /gh/)
+})
+
+test('the project is compared with a branch by reading Git only: which files differ and how one of them differs, never a file Fxtive does not read, and nothing is changed', async (t) => {
+  const home = tmp(t)
+  const dir = path.join(home, 'projekti')
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true })
+  assert.equal(compare(dir), undefined)
+  repo(dir)
+  const put = (name, text) => fs.writeFileSync(path.join(dir, name), text)
+  put('src/a.mjs', 'export const a = 1\nexport const b = 2\n')
+  put('README.md', '# Projekti\n')
+  put('secrets.json', '{"avain":"x"}\n')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'alku')
+  const main = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()
+  git(dir, 'checkout', '-q', '-b', 'tyo')
+  put('src/a.mjs', 'export const a = 1\nexport const b = 3\nexport const c = 4\n')
+  put('src/uusi.mjs', 'export const uusi = 1\n')
+  put('secrets.json', '{"avain":"y"}\n')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'tyo')
+  put('README.md', '# Projekti\n\nKesken.\n')
+  const before = [git(dir, 'status', '--porcelain').stdout, git(dir, 'rev-parse', 'HEAD').stdout]
+  // Against a branch: what is committed here and what is still only in the folder, file by file. A private name is not among them.
+  const whole = compare(dir, { base: main, readable })
+  assert.deepEqual([whole.base, whole.target, whole.branches.sort(), whole.files], [main, null, [main, 'tyo'].sort(), [{ name: 'README.md', added: 2, removed: 0 }, { name: 'src/a.mjs', added: 2, removed: 1 }, { name: 'src/uusi.mjs', added: 1, removed: 0 }]])
+  // Without a base it is the branch the repository started on, when that can be told.
+  assert.equal(compare(dir, { readable }).base, main)
+  // One file: its changed lines, marked, and nothing of another file.
+  const one = compare(dir, { base: main, file: 'src/a.mjs', readable })
+  assert.deepEqual(one.lines.filter((l) => /^[+-]/.test(l.text) ).map((l) => [l.kind, l.text]), [['minus', '-export const b = 2'], ['plus', '+export const b = 3'], ['plus', '+export const c = 4']])
+  assert.equal(one.lines.some((l) => /uusi|README/.test(l.text)), false)
+  // Two branches against each other leave the folder out.
+  assert.deepEqual(compare(dir, { base: main, target: 'tyo', readable }).files.map((f) => f.name), ['src/a.mjs', 'src/uusi.mjs'])
+  // Only a plainly named branch or commit that exists, and only a file Fxtive reads.
+  for (const bad of [{ base: '--output=/tmp/x' }, { base: 'puuttuu' }, { base: main + '~0' }, { base: main, target: 'tyo@{0}' }, { base: main, target: '-p' }, { base: main, file: 'secrets.json' }, { base: main, file: '../ulos.mjs' }, { base: main, file: '--help.mjs' }]) assert.ok(compare(dir, { ...bad, readable }).note, JSON.stringify(bad))
+  assert.deepEqual([git(dir, 'status', '--porcelain').stdout, git(dir, 'rev-parse', 'HEAD').stdout], before)
 })

@@ -176,6 +176,36 @@ export function push(root, remote, branch, tip, env = {}) {
   return { ok: true, lines: plain(r.stderr || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12).map((l) => l.slice(0, 300)) }
 }
 /**
+ * How the project differs from a branch or commit, by reading Git alone: nothing is checked out,
+ * fetched or written, and no diff program named in the repository's settings is run. Without a
+ * target the folder as it is now is compared, so unsaved edits of tracked files count and new
+ * untracked files do not. Only files Fxtive would read are named.
+ * @param {(name: string) => boolean} readable
+ * @returns {{ base: string, target: string | null, branches: string[], files: { name: string, added: number, removed: number }[], lines?: { kind: string, text: string }[], more?: boolean } | { note: string } | undefined}
+ */
+export function compare(root, { base, target, file, readable = () => true } = {}, env = {}) {
+  if (!inside(root, env)) return undefined
+  const branches = run(root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], env).stdout.split('\n').filter(safe)
+  // The branch the repository started on, when the person named none.
+  const first = base ?? (branches.includes('main') ? 'main' : branches.includes('master') ? 'master' : branches[0])
+  const ref = (x) => safe(x) && run(root, ['rev-parse', '--verify', '-q', x + '^{commit}'], env).status === 0
+  if (!first || !ref(first)) return { note: 'Vertailukohtaa ei ole: ' + plain(String(first ?? '')).slice(0, 80) }
+  if (target !== undefined && !ref(target)) return { note: 'Vertailukohtaa ei ole: ' + plain(String(target)).slice(0, 80) }
+  if (file !== undefined && !(typeof file === 'string' && readable(file) && !file.startsWith('-') && !file.split('/').includes('..'))) return { note: 'Tiedostoa ei voi verrata.' }
+  const ends = [first, ...(target === undefined ? [] : [target])]
+  const fixed = ['-c', 'core.quotepath=off', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames']
+  const counted = run(root, [...fixed, '--numstat', ...ends, '--'], env)
+  if (counted.status !== 0) return { note: said(counted) }
+  const files = counted.stdout.split('\n').filter(Boolean).map((l) => l.split('\t')).map(([a, r, name]) => ({ name, added: Number(a) || 0, removed: Number(r) || 0 })).filter((f) => readable(f.name)).sort((x, y) => (x.name < y.name ? -1 : 1))
+  const out = { base: first, target: target ?? null, branches, files }
+  if (file === undefined) return out
+  const shown = run(root, [...fixed, '--unified=3', ...ends, '--', file], env)
+  if (shown.status !== 0) return { note: said(shown) }
+  const rows = shown.stdout.split('\n').filter((l, i) => i > 3 || !/^(diff --git|index |--- |\+\+\+ |new file|deleted file)/.test(l)).filter((l) => !/^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode)/.test(l))
+  if (rows.at(-1) === '') rows.pop()
+  return { ...out, file, lines: rows.slice(0, 2000).map((l) => ({ kind: l.startsWith('+') ? 'plus' : l.startsWith('-') ? 'minus' : l.startsWith('@@') ? 'hunk' : 'same', text: plain(l).slice(0, 400) })), ...(rows.length > 2000 ? { more: true } : {}) }
+}
+/**
  * Opens a pull request for a review branch that is already at GitHub, with the person's own GitHub
  * tool and login: one fixed command, and one that is open already is only pointed to. Elsewhere
  * than GitHub nothing is done. The base is the checked-out branch.

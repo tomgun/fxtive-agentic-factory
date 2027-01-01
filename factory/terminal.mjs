@@ -11,7 +11,7 @@ import { emptyPlan, valid } from './plan.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
 import { readSettings, chatArgs } from './settings.mjs'
-import { commit, review, drop, has } from './vcs.mjs'
+import { commit, review, drop, has, compare } from './vcs.mjs'
 import { screen } from './screen.mjs'
 import { prose as shaped } from './tui.mjs'
 process.umask(0o077)
@@ -38,6 +38,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N | stale] · /repair N · /apply N · /undo N · /plan (projektin ominaisuudet, ideat ja Seuraavaksi-lista; /plan help) · /idea TEKSTI · /next · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /board näyttää työtaulun (/board queue R-1 · /board unqueue NUMERO) · /discard hylkää avoimen muutoksen · /erase poistaa keskustelun. Molemmat näyttävät ensin, mitä poistetaan ja mitä ei.
+/diff [HAARA|.] [TIEDOSTO] näyttää, miten projekti eroaa haarasta (oletus: päähaara).
 /view POLKU näyttää tiedoston: Markdownin muotoiltuna, muut rivinumeroin (/view POLKU source näyttää lähteen).
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
@@ -94,7 +95,7 @@ async function main() {
     trust: trustStore(path.join(dir, 'trust')),
     // Pictures are kept here too, so a result brought in the terminal shows them in the browser.
     media: mediaStore(path.join(dir, 'media')),
-    vcs: { commit, review, drop, has },
+    vcs: { commit, review, drop, has, compare },
     plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
     operator: userInfo().username,
   })
@@ -417,6 +418,14 @@ async function main() {
         }
         if (op === '/clear') {
           files = []
+          continue
+        }
+        if (op === '/diff') {
+          // The project against a branch, read from Git. A dot stands for the branch the repository started on.
+          const [base, file, extra] = arg ? arg.split(/\s+/) : []
+          ensure(!extra, 'Käyttö: /diff [HAARA|.] [TIEDOSTO]')
+          const x = await api('compare', { ...(base && base !== '.' ? { base } : {}), ...(file ? { file } : {}) })
+          x.rows.forEach((row) => say(row))
           continue
         }
         if (op === '/view') {

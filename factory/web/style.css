@@ -1870,3 +1870,22 @@ dialog.wide #buttons {
 .mdfile[hidden] {
   display: none;
 }
+
+/* Comparing the project with a branch. */
+.cmphead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cmprow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.source .hunk {
+  color: var(--muted);
+}

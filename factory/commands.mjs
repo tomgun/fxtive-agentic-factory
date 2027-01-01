@@ -465,6 +465,25 @@ export function createEngine({
     const asked = vcs.request(p.root, { branch: out.branch, title: (c.title || 'Fxtive-ehdotus').split('\n')[0], body: 'Fxtiven ehdotus katselmoitavaksi. Ei vielä testattu eikä tallennettu Fxtivessä.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '') })
     return { ...done, ...(asked?.url ? { pr: asked } : asked?.note ? { prNote: asked.note } : {}) }
   }
+  // What the project's files would hold with the open change sets of one conversation on top, in order.
+  const proposedOf = (p, open) => {
+    const texts = new Map()
+    for (const m of open)
+      for (const f of m.batch.changes) {
+        if (f.asset) {
+          ensure(!texts.has(f.name), 'Sisältö ei täsmää')
+          texts.set(f.name, assetBytes(f))
+          continue
+        }
+        const from = texts.has(f.name) ? texts.get(f.name) : f.created ? null : read(p, f.name).text
+        ensure((from === null ? null : hash(from)) === f.original, 'Muutosjoukko ei enää sovi projektin nykyiseen tilaan: ' + f.name)
+        let next = f.removed ? null : (from ?? '')
+        if (!f.removed) for (const part of [...f.parts].sort((x, y) => y.index - x.index)) next = next.slice(0, part.index) + part.after + next.slice(part.index + part.before.length)
+        ensure((next === null ? null : hash(next)) === f.result, 'Sisältö ei täsmää')
+        texts.set(f.name, next)
+      }
+    return texts
+  }
   // The review branch of a conversation. Its name is fixed when the branch is first made, so that
   // renaming the conversation never moves it: the requirement the work is for, the conversation's
   // name and a short mark of the conversation. One made under the older kind of name keeps it.
@@ -929,21 +948,7 @@ export function createEngine({
       const c = upgrade(p, db.get(p, a.id))
       const open = c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded)
       ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
-      const texts = new Map()
-      for (const m of open)
-        for (const f of m.batch.changes) {
-          if (f.asset) {
-            ensure(!texts.has(f.name), 'Sisältö ei täsmää')
-            texts.set(f.name, assetBytes(f))
-            continue
-          }
-          const from = texts.has(f.name) ? texts.get(f.name) : f.created ? null : read(p, f.name).text
-          ensure((from === null ? null : hash(from)) === f.original, 'Muutosjoukko ei enää sovi projektin nykyiseen tilaan: ' + f.name)
-          let next = f.removed ? null : (from ?? '')
-          if (!f.removed) for (const part of [...f.parts].sort((x, y) => y.index - x.index)) next = next.slice(0, part.index) + part.after + next.slice(part.index + part.before.length)
-          ensure((next === null ? null : hash(next)) === f.result, 'Sisältö ei täsmää')
-          texts.set(f.name, next)
-        }
+      const texts = proposedOf(p, open)
       const ids = [...new Set([...(openScope(c) || []), ...open.flatMap((m) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
       const made = vcs.review(p.root, nameBranch(p, c, ids), [...texts].map(([name, text]) => (Buffer.isBuffer(text) ? { name, bytes: text } : { name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 60))
       ensure(made, 'Projekti ei ole Git-repo.')
@@ -1043,6 +1048,33 @@ export function createEngine({
       if (!out.stopped && out.applied.length === open.length) {
         const cleared = clearCopies(p, db.get(p, start.id))
         if (cleared) out.cleared = cleared
+      }
+      // Work that continued on top of another conversation's change has saved that change too. The
+      // other proposal is settled, but only if it is still exactly what was taken along.
+      if (out.applied.length === open.length && !out.stopped) {
+        const here = db.get(p, start.id),
+          absorbed = []
+        const nameOf = (x) => shownTitle(x.title, x.body[0]?.role === 'user' ? x.body[0].text : undefined)
+        for (const w of new Map(here.body.filter((m) => m.work?.onto).map((m) => [m.work.onto.chat, m.work.onto])).values()) {
+          let other
+          try {
+            other = db.get(p, w.chat)
+          } catch {
+            continue
+          }
+          const still = other.body.filter((m) => m.batch && !m.batch.applied && !m.superseded)
+          if (!still.length || !still.every((m) => w.batches.includes(m.batch.id))) continue
+          db.amend(p, other.id, (now) => {
+            for (const m of now.body) if (m.batch && !m.batch.applied && w.batches.includes(m.batch.id)) m.superseded = true
+            now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Tämä muutos tallennettiin keskustelusta "' + nameOf(here) + '", joka jatkoi sen päältä. Täällä ei ole enää tallennettavaa.' })
+          })
+          clearCopies(p, other)
+          try {
+            vcs?.drop?.(p.root, reviewBranch(other))
+          } catch {}
+          absorbed.push(nameOf(other))
+        }
+        if (absorbed.length) out.absorbed = absorbed
       }
       // The decision of the task is never shown without the decision of the whole project beside it.
       if (proof && out.applied.length) out.advice = 'Todistava testi meni läpi heti, joten se ei ole vielä näyttänyt huomaavansa virhettä. Aja rikkomiskoe testattavalle tiedostolle.'
@@ -1566,7 +1598,20 @@ export function createEngine({
       // unsaved in another conversation would not be in it, and the two could not both be saved as
       // they are, so the person is told before anything starts and decides.
       ensure([undefined, true, false].includes(a.apart), 'Tuntematon valinta.')
-      if (talk && a.apart !== true) {
+      // Or the new work continues on top of one such change: its copy then starts from the project
+      // as it would be with that change, and its own proposal holds both.
+      ensure(a.onto === undefined || (typeof a.onto === 'string' && talk), 'Tuntematon valinta.')
+      let onto
+      if (a.onto !== undefined) {
+        let other
+        try {
+          other = upgrade(p, db.get(p, a.onto))
+        } catch {}
+        const waits = other && other.id !== c.id && !other.archived && !running.has(other.id) ? other.body.filter((m) => m.batch && !m.batch.applied && !m.superseded && m.model === 'työkopio') : []
+        ensure(waits.length && !other.body.some((m) => m.work?.changes?.length), 'Valitse keskustelu, jossa on tallentamaton agentin muutos. Nimetyn vaatimuksen työtä jatketaan sen omassa keskustelussa.')
+        onto = { chat: other.id, title: shownTitle(other.title, other.body[0]?.role === 'user' ? other.body[0].text : undefined), batches: waits.map((m) => m.batch.id), over: proposedOf(p, waits) }
+      }
+      if (talk && a.apart !== true && !onto) {
         const others = db.list(p).filter((x) => x.id !== c.id && !x.archived).map((x) => db.get(p, x.id)).filter((x) => x.body.some((m) => m.batch && !m.batch.applied && !m.superseded && m.model === 'työkopio'))
         const names = others.slice(0, 3).map((x) => '"' + shownTitle(x.title, x.body[0]?.role === 'user' ? x.body[0].text : undefined) + '"')
         ensure(!others.length, (others.length === 1 ? 'Keskustelussa ' + names[0] : 'Keskusteluissa ' + names.slice(0, -1).join(', ') + ' ja ' + names.at(-1) + (others.length > 3 ? ' (ja ' + (others.length - 3) + ' muussa)' : '')) + ' on tallentamaton muutos. Uusi työ alkaisi projektin tallennetusta tilasta eikä näkisi sitä. Tallenna tai poista se ensin, tai aloita silti erikseen.')
@@ -1598,7 +1643,7 @@ export function createEngine({
       ensure(allowance()?.state !== 'over' || a.over === true, 'Tilauksen claude raja on täynnä. Agenttityötä ei aloiteta ilman nimenomaista valintaasi.')
       room(c)
       // Without a named folder the copy goes beside the project.
-      const made = revise ? { dir: prior.work.dir } : workCopy(p, a.dir ?? p.root.replace(/[\\/]+$/, '') + '-tyo-' + Date.now().toString(36))
+      const made = revise ? { dir: prior.work.dir } : workCopy(p, a.dir ?? p.root.replace(/[\\/]+$/, '') + '-tyo-' + Date.now().toString(36), onto?.over)
       ensure(!revise || copyThere(made.dir), 'Työkopiota ei enää ole. Pyydä muutos uutena viestinä.')
       if (revise) project(made.dir)
       const frame = changes.length ? brief({ refs: changes, ...(({ t, candidate, decision }) => ({ decision, register: candidate.register, baseline: t.baseline }))(judge(p)) }) : null
@@ -1609,7 +1654,8 @@ export function createEngine({
       }
       // Named after its first message, like any conversation, so it can be found again.
       if (!c.body.length && c.title === 'Uusi keskustelu') c.title = text.trim().split('\n')[0].slice(0, 60)
-      c.body.push({ role: 'user', text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true, changes, ...(a.dir === undefined ? {} : { named: true }) }, ...(revise ? { review: a.comments.map(({ file, line, text }) => ({ file, line, text: text.trim() })) } : {}) })
+      c.body.push({ role: 'user', text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true, changes, ...(a.dir === undefined ? {} : { named: true }), ...(onto ? { onto: { chat: onto.chat, batches: onto.batches } } : {}) }, ...(revise ? { review: a.comments.map(({ file, line, text }) => ({ file, line, text: text.trim() })) } : {}) })
+      if (onto) c.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Tämä työ jatkaa keskustelun "' + onto.title + '" tallentamattoman muutoksen päältä. Ehdotus sisältää myös sen muutokset: kun tallennat tämän, ne tallentuvat samalla.' })
       db.save(c)
       const controller = new AbortController()
       running.set(c.id, controller)

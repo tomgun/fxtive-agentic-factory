@@ -185,7 +185,8 @@ function place(p, target) {
   return dir
 }
 // The files a worker may see: the same set Fxtive reads, never Git data, dotfiles or private names.
-export function workCopy(p, target) {
+// over: contents to lay on top of the project's own, as if the worker had already written them (null removes a file).
+export function workCopy(p, target, over) {
   const dir = place(p, target)
   const { data, digest } = snapshot(p)
   fs.mkdirSync(dir, { mode: 0o700 })
@@ -193,6 +194,15 @@ export function workCopy(p, target) {
     const dest = path.join(dir, name)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     fs.writeFileSync(dest, value, { flag: 'wx' })
+  }
+  for (const [name, value] of over || []) {
+    const dest = path.join(dir, name)
+    ensure(dest.startsWith(dir + '/') && !name.split('/').includes('..'), 'Virheellinen tiedostonimi.')
+    if (value === null) fs.rmSync(dest, { force: true })
+    else {
+      fs.mkdirSync(path.dirname(dest), { recursive: true })
+      fs.writeFileSync(dest, value)
+    }
   }
   // A locked file is read-only for the worker. The import refuses a change to it in any case.
   for (const name of profile(p).explicit) if (data.has(name)) fs.chmodSync(path.join(dir, name), 0o444)

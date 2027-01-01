@@ -1859,9 +1859,18 @@ async function submit(repair = null, stage) {
             action('Lähetä silti', () => attempt({ ...leave, over: true }), true)
           } else if (/on tallentamaton muutos/.test(e.message)) {
             // Work that waits unsaved elsewhere: the new work would not see it. The person decides.
-            dialog('Tallentamaton työ odottaa', el('p', e.message, 'warning'), el('p', 'Suositus: avaa odottava muutos aloitusnäkymästä ja paina Katselmoi ja tallenna kaikki. Sen jälkeen uusi työ jatkaa sen päältä.'))
+            let waits = []
+            try {
+              waits = (await api('home')).waiting.filter((w) => w.action?.do === 'land' && w.action.chat !== c.id).slice(0, 3)
+            } catch {}
+            dialog(
+              'Tallentamaton työ odottaa',
+              el('p', e.message, 'warning'),
+              el('p', 'Kolme tapaa jatkaa: tallenna odottava muutos ensin, jatka sen päältä (uusi ehdotus sisältää silloin myös sen muutokset), tai aloita tallennetusta tilasta erikseen.'),
+            )
             action('Näytä odottavat muutokset', () => (close(), show(null)), true)
-            action('Aloita silti erikseen', () => attempt({ ...leave, apart: true }))
+            for (const w of waits) action('Jatka muutoksen päältä: ' + w.title, () => attempt({ ...leave, onto: w.action.chat }))
+            action('Aloita erikseen tallennetusta tilasta', () => attempt({ ...leave, apart: true }))
           } else throw e
         }
       }
@@ -2384,7 +2393,8 @@ async function landDialog(proof = false) {
             (done.closed ? 'suljettu' : 'avoin') +
             (done.remaining ? ' · ' + done.remaining + ' kriteeriä vielä ilman läpäistyä näyttöä' : '') +
             (done.drafted ? ' · luonnosvaatimus ' + done.drafted.id + ' kirjattu, ei hyväksytty' + (done.drafted.missing.length ? ' (' + done.drafted.missing.length + ' nimettyä testiä ei löytynyt)' : '') : '') +
-            (done.cleared ? ' · työkopio poistettu, koska kaikki siitä on nyt projektissa' : ''),
+            (done.cleared ? ' · työkopio poistettu, koska kaikki siitä on nyt projektissa' : '') +
+            (done.absorbed ? ' · samalla tallentui keskustelun ' + done.absorbed.map((x) => '"' + x + '"').join(', ') + ' muutos' : ''),
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
         ...(done.commit ? [el('small', done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)] : []),

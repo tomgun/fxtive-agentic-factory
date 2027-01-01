@@ -1414,3 +1414,55 @@ test('a new piece of work does not start silently beside unsaved work of another
   third = await say(third, 'Kysymys').catch((e) => e)
   assert.equal(third.body?.at(-1).text, 'Valmis.', third.message)
 })
+
+test('new work can continue on top of the unsaved change of another conversation: its proposal then holds both, and saving it settles the other one', async (t) => {
+  const seen = []
+  const { run, file, home } = setup(t, {
+    history: true,
+    edit: true,
+    allowNode: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir) => {
+      seen.push({ dir, number: fs.readFileSync(path.join(dir, 'example.js'), 'utf8') })
+      const to = /luvuksi (\d+)/.exec(prompt.split('Original task:')[0])
+      if (to) fs.writeFileSync(path.join(dir, 'example.js'), 'const number = ' + to[1])
+      const add = /Lisää tiedosto (\w+)/.exec(prompt)
+      if (add) fs.writeFileSync(path.join(dir, add[1] + '.js'), 'export const x = 1\n')
+      return { ok: true, stopped: '', summary: 'Valmis.' }
+    },
+  })
+  fs.mkdirSync(path.join(home, 'project', 'tests'))
+  fs.writeFileSync(path.join(home, 'project', 'tests', 'ok.test.mjs'), "import { test } from 'node:test'\ntest('ok', () => {})\n")
+  fs.writeFileSync(path.join(home, 'project', 'fxtive.tests.json'), JSON.stringify({ schema: 1, node: ['tests/ok.test.mjs'], minTests: 1 }))
+  const beside = () => fs.readdirSync(home).filter((n) => n !== 'project').sort()
+  const say = async (chat, text, extra = {}) => run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text, talk: true, ...extra })
+  let a = await run('new')
+  a = await say(a, 'Vaihda luvuksi 7')
+  const first = a.body.find((m) => m.batch).batch.id
+  // The new conversation starts from the project as it would be with that change, and says so.
+  let b = await run('new')
+  for (const bad of [{ onto: 'ei-ole' }, { onto: b.id }, { onto: 7 }]) await assert.rejects(say(b, 'x', bad), /Valitse keskustelu, jossa on tallentamaton agentin muutos|Tuntematon valinta/, JSON.stringify(bad))
+  await assert.rejects(run('delegate', { id: b.id, rev: b.rev, model: 'vm-fable', text: 'x', onto: a.id }), /Tuntematon valinta/)
+  b = await say(b, 'Lisää tiedosto extra', { onto: a.id })
+  assert.equal(seen.at(-1).number, 'const number = 7')
+  assert.match(b.body.find((m) => m.role === 'note').text, /Tämä työ jatkaa keskustelun "Vaihda luvuksi 7" tallentamattoman muutoksen päältä\. Ehdotus sisältää myös sen muutokset/)
+  // Its proposal is an ordinary one against the saved project, with the other change in it.
+  const open = b.body.filter((m) => m.batch && !m.superseded)
+  assert.deepEqual([open.flatMap((m) => m.batch.changes.map((f) => f.name)).sort(), fs.readFileSync(file, 'utf8')], [['example.js', 'extra.js'], 'const number = 42'])
+  // Saved: both changes are in the project, and the first conversation's proposal is marked as saved from here, with nothing of it left beside the project.
+  const done = await run('land', { id: b.id, confirm: (await run('land', { id: b.id })).token })
+  assert.deepEqual([done.stopped, done.absorbed, fs.readFileSync(file, 'utf8'), fs.existsSync(path.join(home, 'project', 'extra.js')), beside()], [undefined, ['Vaihda luvuksi 7'], 'const number = 7', true, []])
+  a = await run('get', { id: a.id })
+  assert.deepEqual([a.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length, /Tämä muutos tallennettiin keskustelusta "Lisää tiedosto extra"/.test(a.body.at(-1).text)], [0, true])
+  // A conversation that moved on after the other one started keeps its newer proposal: only what was taken along is settled.
+  let c = await run('new')
+  c = await say(c, 'Vaihda luvuksi 8')
+  let d = await run('new')
+  d = await say(d, 'Lisää tiedosto more', { onto: c.id })
+  c = await run('delegate', { id: c.id, rev: c.rev, model: 'vm-fable', comments: [{ text: 'Vaihda luvuksi 9' }] })
+  const later = await run('land', { id: d.id, confirm: (await run('land', { id: d.id })).token })
+  assert.deepEqual([later.stopped, later.absorbed, fs.readFileSync(file, 'utf8')], [undefined, undefined, 'const number = 8'])
+  c = await run('get', { id: c.id })
+  assert.equal(c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length, 1)
+  assert.ok(first)
+})

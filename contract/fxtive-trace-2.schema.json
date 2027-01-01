@@ -351,6 +351,15 @@
         "debt": {
           "type": "string",
           "description": "Since 2.1. On a criterion: a shortfall accepted as known for now. Its missing or failing evidence warns instead of blocking."
+        },
+        "authoredBy": {
+          "enum": [
+            "human",
+            "agent",
+            "mixed",
+            "unknown"
+          ],
+          "description": "Since 2.3. Optional, on a requirement and on a proposal about a requirement. Who worded this version of the text: a person, a model, or both. Absent means unknown; the producer never derives it from the text or from approval. Approval does not change it, and the value of a proposal does not replace the value of the accepted version before approval. No name, account or session is ever given."
         }
       }
     },

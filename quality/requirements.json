@@ -2474,6 +2474,13 @@
           "before": "if (answer === 'kaikki') select = 'all'",
           "after": "if (answer === 'kaikki') return say((await api('propose', { ...source, select: 'all', edits, confirm: (await api('propose', { ...source, select: 'all', edits })).token })).made.length)",
           "test": "factory/tests/terminal.mjs#terminal /req subcommands draft, link, approve, vouch, propose and close a task, and every write is confirmed first"
+        },
+        {
+          "id": "M-AUTHREPLY",
+          "file": "factory/commands.mjs",
+          "before": "Object.hasOwn(edits, x.key) ? 'mixed' : 'agent'",
+          "after": "'human'",
+          "test": "factory/tests/trace.mjs#a proposal cannot approve itself: a model reply, a read-only session and a project without a baseline"
         }
       ]
     },
@@ -2702,7 +2709,7 @@
     },
     {
       "id": "FX-TRACE-22",
-      "must": "Toiselle työkalulle julkaistut sopimukset ovat koneellisesti todennettavia. fxtive-trace 2.1 lisää versioon 2.0 vain valinnaisia kenttiä (perustelu, laji, tunnettu puute, riippuvuus, kattavuus ja poikkeamien luettelo), validoituu julkaistua skeemaa vasten ja on ilman lisäyksiä täysi 2.0-näkymä. Versio 2.2 lisää yhden valinnaisen juurikentän organization: käyttäjän alue–ominaisuus-jäsennys tallennetuilla tunnisteillaan ja tallennetussa järjestyksessä, väitteenä eikä hyväksyttynä rakenteena. Kenttä puuttuu, kun jäsennystä ei ole tehty; se ei lisää kohteita eikä suhteita eikä muuta yhtään muuta kenttää, nimeäminen ja siirto säilyttävät tunnisteet, ja sama vaatimus voi kuulua useaan ominaisuuteen. Lukija palauttaa erikseen jäsenyyden, jonka vaatimus ei ole näkymän kohde tai kuuluu toiseen projektiin, ja ominaisuuden, jonka aluetta ei ole, ja hylkää toistuvan tunnisteen. Hyväksytty kokonaisuus, uusi luonnos ja muutosehdotus erottuvat version 2.0 kentistä, eikä luonnos lisää mitään hyväksyttyyn kokonaisuuteen. Työhakemiston sisältötunniste on dokumentoitu sääntö, jonka vertailuaineisto sitoo Fxtiven laskennan ja jonka Python-viitetoteutus toistaa. Ehdotusten tuontimuodolla fxtive-proposal 1 on skeema ja esimerkki: lukija tuntee täsmälleen skeeman muutoslajit, toisen työkalun ehdotuksesta ei valita mitään oletuksena, eikä hyväksyntää väittävä kenttä hyväksy mitään.",
+      "must": "Toiselle työkalulle julkaistut sopimukset ovat koneellisesti todennettavia. fxtive-trace 2.1 lisää versioon 2.0 vain valinnaisia kenttiä (perustelu, laji, tunnettu puute, riippuvuus, kattavuus ja poikkeamien luettelo), validoituu julkaistua skeemaa vasten ja on ilman lisäyksiä täysi 2.0-näkymä. Versio 2.2 lisää yhden valinnaisen juurikentän organization: käyttäjän alue–ominaisuus-jäsennys tallennetuilla tunnisteillaan ja tallennetussa järjestyksessä, väitteenä eikä hyväksyttynä rakenteena. Kenttä puuttuu, kun jäsennystä ei ole tehty; se ei lisää kohteita eikä suhteita eikä muuta yhtään muuta kenttää, nimeäminen ja siirto säilyttävät tunnisteet, ja sama vaatimus voi kuulua useaan ominaisuuteen. Lukija palauttaa erikseen jäsenyyden, jonka vaatimus ei ole näkymän kohde tai kuuluu toiseen projektiin, ja ominaisuuden, jonka aluetta ei ole, ja hylkää toistuvan tunnisteen. Hyväksytty kokonaisuus, uusi luonnos ja muutosehdotus erottuvat version 2.0 kentistä, eikä luonnos lisää mitään hyväksyttyyn kokonaisuuteen. Työhakemiston sisältötunniste on dokumentoitu sääntö, jonka vertailuaineisto sitoo Fxtiven laskennan ja jonka Python-viitetoteutus toistaa. Ehdotusten tuontimuodolla fxtive-proposal 1 on skeema ja esimerkki: lukija tuntee täsmälleen skeeman muutoslajit, toisen työkalun ehdotuksesta ei valita mitään oletuksena, eikä hyväksyntää väittävä kenttä hyväksy mitään. Versio 2.3 lisää valinnaisen kentän authoredBy vaatimukselle ja vaatimuksen muutosehdotukselle: kuka muotoili kyseisen tekstiversion (human, agent, mixed). Kenttä viedään vain, kun rekisteri tietää sen; puuttuva tarkoittaa tuntematonta, eikä alkuperää päätellä tekstistä tai hyväksynnästä. Hyväksyntä ei muuta arvoa, ehdotuksen arvo ei korvaa hyväksytyn version arvoa, tuntematon arvo rekisterissä ohitetaan ja nimetään, ja kenttä liittyy sisältötunnisteeseen vain käytettynä. Rekisteriin muotoilija kirjataan, kun vaatimus syntyy tekijän luonnoksesta (FX-WORK-06) tai mallin vastauksen ehdotuksesta; tiedostosta tai toisesta työkalusta tuodun ehdotuksen muotoilijaa ei tiedetä.",
       "files": [
         "factory/trace-view.mjs",
         "factory/trace-propose.mjs",
@@ -2713,11 +2720,14 @@
         "contract/example-proposal.json",
         "contract/fixtures/workdir-digest.json",
         "contract/workdir_digest.py",
-        "checks/test_contract.py"
+        "checks/test_contract.py",
+        "factory/trace-model.mjs",
+        "factory/trace-decide.mjs"
       ],
       "tests": [
         "factory/tests/trace.mjs#contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader",
         "factory/tests/trace.mjs#contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals",
+        "factory/tests/trace.mjs#contract 2.3 says who worded a text version, only when the register knows, apart from approval and for the proposal separately",
         "factory/tests/trace.mjs#the working directory identifier is the published one for every fixture",
         "factory/tests/trace.mjs#a proposal from another tool validates against the published schema, is read as written and gains no authority"
       ],
@@ -2784,6 +2794,27 @@
           "before": "if (new Set(ids).size !== ids.length) throw Error('Sama tunniste on tietonäkymän jäsennyksessä kahdesti.')",
           "after": "",
           "test": "factory/tests/trace.mjs#contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals"
+        },
+        {
+          "id": "M-AUTHDIGEST",
+          "file": "factory/trace-decide.mjs",
+          "before": "...(r.author ? [{ author: r.author }] : []), ",
+          "after": "",
+          "test": "factory/tests/trace.mjs#contract 2.3 says who worded a text version, only when the register knows, apart from approval and for the proposal separately"
+        },
+        {
+          "id": "M-AUTHKNOWN",
+          "file": "factory/trace-model.mjs",
+          "before": "author: authors.includes(text(r.author)) ? text(r.author) : '',",
+          "after": "author: text(r.author),",
+          "test": "factory/tests/trace.mjs#contract 2.3 says who worded a text version, only when the register knows, apart from approval and for the proposal separately"
+        },
+        {
+          "id": "M-AUTHPROPOSAL",
+          "file": "factory/trace-view.mjs",
+          "before": "...(r.proposed?.author ? { authoredBy: r.proposed.author } : {}), ",
+          "after": "",
+          "test": "factory/tests/trace.mjs#contract 2.3 says who worded a text version, only when the register knows, apart from approval and for the proposal separately"
         }
       ]
     },
@@ -4839,7 +4870,7 @@
     },
     {
       "id": "FX-WORK-06",
-      "must": "Työ, jolle ei nimetty vaatimusta, kertoo itse, mitä varten muutos on. Tekijä kirjoittaa työkopioon sivutiedoston fxtive-draft.json: yksi lause ja enintään viisi kriteeriä, kullakin testit, jotka sen osoittavat. Fxtive lukee tiedoston rajattuna datana eikä koskaan tuo sitä projektiin; tiedosto, jota ei voi lukea luonnokseksi, jätetään pois ja se sanotaan. Tekijä ei anna tunnistetta eikä tilaa. Luonnos kulkee toteutuksen muutosjoukon mukana, näkyy sen vieressä ja tallennusikkunassa, ja käyttäjä voi muotoilla tekstin itse (jolloin muotoilijaksi merkitään molemmat; kriteerien määrä säilyy, jotta testit pysyvät omillaan) tai jättää luonnoksen kirjaamatta. Mitään ei kirjoiteta rekisteriin ennen tallennusta: katsominen ei muuta mitään, ja hylätty tai tallentamaton muutos ei jätä luonnosta. Tallennus kirjoittaa luonnoksen rekisteriin Fxtiven antamalla tunnisteella ja linkittää vain testit, jotka ovat silloin olemassa täsmälleen nimetyllä nimellä; puuttuvat nimetään. Tallennus ei hyväksy vaatimusta: se jää luonnokseksi, kunnes käyttäjä hyväksyy sen lähtötasoon erikseen, eikä aiemmin hyväksytty muutu. Projektissa, jolla on hyväksytty lähtötaso, luonnosta kantava muutos saadaan tallentaa ilman nimettyä hyväksyttyä kriteeriä (tarkoituksellinen rajamuutos); ilman luonnosta tai luonnoksen pois jättämisen jälkeen sääntö on ennallaan. Nimetylle vaatimukselle tehty työ ei ota luonnosta.",
+      "must": "Työ, jolle ei nimetty vaatimusta, kertoo itse, mitä varten muutos on. Tekijä kirjoittaa työkopioon sivutiedoston fxtive-draft.json: yksi lause ja enintään viisi kriteeriä, kullakin testit, jotka sen osoittavat. Fxtive lukee tiedoston rajattuna datana eikä koskaan tuo sitä projektiin; tiedosto, jota ei voi lukea luonnokseksi, jätetään pois ja se sanotaan. Tekijä ei anna tunnistetta eikä tilaa. Luonnos kulkee toteutuksen muutosjoukon mukana, näkyy sen vieressä ja tallennusikkunassa, ja käyttäjä voi muotoilla tekstin itse (jolloin muotoilijaksi merkitään molemmat; kriteerien määrä säilyy, jotta testit pysyvät omillaan) tai jättää luonnoksen kirjaamatta. Mitään ei kirjoiteta rekisteriin ennen tallennusta: katsominen ei muuta mitään, ja hylätty tai tallentamaton muutos ei jätä luonnosta. Tallennus kirjoittaa luonnoksen rekisteriin Fxtiven antamalla tunnisteella ja linkittää vain testit, jotka ovat silloin olemassa täsmälleen nimetyllä nimellä; puuttuvat nimetään. Tallennus ei hyväksy vaatimusta: se jää luonnokseksi, kunnes käyttäjä hyväksyy sen lähtötasoon erikseen, eikä aiemmin hyväksytty muutu. Projektissa, jolla on hyväksytty lähtötaso, luonnosta kantava muutos saadaan tallentaa ilman nimettyä hyväksyttyä kriteeriä (tarkoituksellinen rajamuutos); ilman luonnosta tai luonnoksen pois jättämisen jälkeen sääntö on ennallaan. Nimetylle vaatimukselle tehty työ ei ota luonnosta. Rekisteriin kirjattu vaatimus kantaa muotoilijansa: tekijä tai, jos käyttäjä muutti tekstiä, molemmat.",
       "files": [
         "factory/commands.mjs",
         "factory/batch.mjs",
@@ -4903,6 +4934,13 @@
           "id": "M-DRAFTGATE",
           "file": "factory/commands.mjs",
           "before": "c.body.some((x) => x.draft && !x.superseded) ||",
+          "after": "",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+        },
+        {
+          "id": "M-AUTHDRAFT",
+          "file": "factory/commands.mjs",
+          "before": "raw.requirements.find((r) => r.id === id).author = draft.by",
           "after": "",
           "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
         }

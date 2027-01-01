@@ -10,9 +10,10 @@ export const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const idRe = /^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+$/
 const fields = {
   root: ['schema', 'project', 'requirements', 'locked'],
-  requirement: ['id', 'text', 'source', 'why', 'kind', 'depends', 'criteria', 'checks', 'components', 'protected', 'debt', 'supersedes', 'retired', 'refs'],
+  requirement: ['id', 'text', 'source', 'why', 'kind', 'depends', 'criteria', 'checks', 'components', 'protected', 'debt', 'supersedes', 'retired', 'refs', 'author'],
   criterion: ['id', 'text', 'checks', 'components', 'protected', 'debt'],
 }
+export const authors = ['human', 'agent', 'mixed']
 export const text = (v) => (typeof v === 'string' ? v.trim() : '')
 const strings = (v) =>
   Array.isArray(v) ? [...new Set(v.filter((s) => typeof s === 'string' && s.trim()).map(text))].sort(cmp) : []
@@ -51,6 +52,7 @@ export function register(raw) {
     }
     seen.add(id)
     extra('requirement', r, id)
+    if (text(r.author) && !authors.includes(text(r.author))) note('BAD-AUTHOR', id, 'Tuntematon muotoilija jätettiin huomiotta: ' + text(r.author).slice(0, 40))
     const own = Array.isArray(r.criteria) && r.criteria.length > 0
     const list = own
       ? r.criteria.slice(0, 50)
@@ -93,6 +95,8 @@ export function register(raw) {
       source: text(r.source),
       // Why it exists, what sort of statement it is and what it builds on. All optional.
       why: text(r.why),
+      // Who worded this version of the text: a person, a model, or both. Empty when nobody recorded it.
+      author: authors.includes(text(r.author)) ? text(r.author) : '',
       kind: text(r.kind),
       depends: strings(r.depends),
       criteria: criteria.sort((a, b) => cmp(a.ref, b.ref)),

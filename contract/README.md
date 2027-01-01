@@ -1,10 +1,10 @@
-# fxtive-trace 2.2 ja fxtive-proposal 1 · sopimukset toiselle työkalulle
+# fxtive-trace 2.3 ja fxtive-proposal 1 · sopimukset toiselle työkalulle
 
 Pieni versioitu JSON-näkymä, jonka toinen työkalu (esimerkiksi Atlas) voi lukea paikallisesta tiedostosta. Yhteistä palvelinta, tietokantaa tai ajonaikaista riippuvuutta ei ole. Fxtiven sisäinen malli (`fxtive.requirements.json`, luotettu tila) pysyy itsenäisenä: tämä on sen projektio.
 
 | Osa | Polku |
 | --- | --- |
-| Koneellisesti validoitava sopimus | `contract/fxtive-trace-2.schema.json` (JSON Schema 2020-12, kattaa versiot 2.0, 2.1 ja 2.2) |
+| Koneellisesti validoitava sopimus | `contract/fxtive-trace-2.schema.json` (JSON Schema 2020-12, kattaa versiot 2.0–2.3) |
 | Esimerkkivienti laskutusesimerkistä | `contract/example-billing.json` |
 | Tuottaja ja lukija | `factory/trace.mjs`: `exportView`, `readView`, vakio `contract` |
 | Työhakemiston sisältötunniste | sääntö alla, vertailuaineisto `contract/fixtures/workdir-digest.json`, Python-viitetoteutus `contract/workdir_digest.py` |
@@ -15,6 +15,7 @@ Pieni versioitu JSON-näkymä, jonka toinen työkalu (esimerkiksi Atlas) voi luk
 Ajo: `node --test --test-name-pattern='exported view|checked-in billing|unapproved proposal|same name stay|contract 2|working directory identifier|proposal from another tool' factory/tests/trace.mjs` ja `python3 -m unittest checks.test_contract`.
 
 - "contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader"
+- "contract 2.3 says who worded a text version, only when the register knows, apart from approval and for the proposal separately"
 - "contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals"
 - "the working directory identifier is the published one for every fixture"
 - "a proposal from another tool validates against the published schema, is read as written and gains no authority"
@@ -24,6 +25,17 @@ Ajo: `node --test --test-name-pattern='exported view|checked-in billing|unapprov
 - "an unapproved proposal never changes the description of the accepted version"
 - "manual checks with the same name stay separate, and evidence belongs to one check, one criterion version and one content"
 - "the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
+
+## Versio 2.3 · tekstiversion muotoilija
+
+Versio 2.3 lisää yhden valinnaisen kentän `authoredBy` kohteille `requirement` ja `proposal:requirement:…`. Mikään aiempi kenttä ei muutu.
+
+- **Arvot:** `human`, `agent`, `mixed`. Skeema sallii myös arvon `unknown`, mutta Fxtive ei kirjoita sitä: **puuttuva kenttä tarkoittaa tuntematonta**. Ennen tätä versiota kirjatuilla vaatimuksilla kenttää ei ole.
+- **Mitä se kuvaa.** Kuka muotoili kyseisen tekstiversion. Se ei kerro, kuka pyysi, hyväksyi tai toteutti. Ihmisen hyväksyntä ei muuta agentin muotoilemaa tekstiä ihmisen muotoilemaksi, ja `authoredBy` on riippumaton kentistä `basis`, `category` ja `axes`.
+- **Versiokohtaisuus.** Voimassa olevan version arvo on vaatimuskohteessa ja hyväksymättömän muutoksen arvo ehdotuskohteessa. Ehdotuksen arvo ei korvaa hyväksytyn version arvoa ennen hyväksyntää.
+- **Mistä Fxtive tietää.** Arvo kirjataan rekisteriin, kun vaatimus syntyy tekijäagentin luonnoksesta (`agent`, tai `mixed`, jos käyttäjä muutti tekstiä ennen tallennusta) tai mallin vastauksen ehdotuksesta (samoin). Tiedostosta tai toisesta työkalusta tuodun ehdotuksen ja käsin kirjoitetun rekisterin muotoilijaa ei tiedetä, eikä sitä päätellä tekstistä. Arvoa `human` Fxtive ei vielä kirjoita itse.
+- **Kriteerit.** Kenttä on vaatimuksella ja koskee sen tekstiä kriteereineen. Kriteerikohtaista tietoa ei ole: tarvetta ei ole osoitettu.
+- **Yksityisyys.** Ei nimeä, käyttäjätunnusta, mallin nimeä eikä istuntotunnistetta.
 
 ## Versio 2.2 · valinnainen jäsennys
 
@@ -51,7 +63,6 @@ Versio 2.2 lisää yhden valinnaisen juurikentän `organization`. Mikään aiemp
 
 Harkittu ja jätetty pois:
 
-- **Muotoilijan alkuperä (`authoredBy`).** Fxtive ei vielä tallenna, muotoiliko vaatimuksen tekstiversion ihminen vai agentti, eikä sitä voi päätellä tekstistä tai hyväksynnästä. Pelkkää arvoa `unknown` ei viedä. Kenttä lisätään, kun tieto on olemassa: valinnainen, tekstiversiokohtainen, arvot `human`, `agent`, `mixed`, `unknown`, vaatimus- ja ehdotuskohteissa; ilman nimeä, käyttäjätunnusta tai istuntotunnistetta, ja erillään kentistä `basis`, `category` ja `axes`.
 - **Jäsennyksen oma revisio tai tiiviste.** Käyttöä ei vielä ole. Lukija voi laskea tiivisteen kentästä itse.
 - **Alueet ja ominaisuudet kohteina tai suhteina.** Ne rikkoisivat lukijan, joka validoi tuntemansa tyypit tarkasti.
 - **Jäsennysehdotusten paluusuunta** (uusi alue, uusi ominaisuus, jäsenyys). fxtive-proposal 1 on ennallaan. Jos paluusuunta tehdään, se käsitellään erillään vaatimusten hyväksynnästä, ja ehdotus viittaa alueeseen ja ominaisuuteen näillä tunnisteilla.

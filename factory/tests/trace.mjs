@@ -704,7 +704,7 @@ test('the exported view is deterministic, private and readable; an unknown major
   for (const secret of [home, 'tarkastaja', 'RangeError', 'importRows(']) assert.ok(!json.includes(secret), secret)
   assert.doesNotMatch(json, /\d{13}|generatedAt/)
   const read = readView(view)
-  assert.deepEqual([read.project, read.schema, read.broken, read.trusted], ['laskutus-esimerkki', '2.2', [], false])
+  assert.deepEqual([read.project, read.schema, read.broken, read.trusted], ['laskutus-esimerkki', '2.3', [], false])
   const by = (id) => view.items.find((x) => x.ref.id === id)
   assert.deepEqual(by('criterion:R-17/C-1').axes, { intent: 'accepted', implementation: 'unknown', verification: 'passed', protection: 'protected', deployment: 'unknown' })
   assert.deepEqual([by('criterion:R-17/C-2').axes.verification, by('criterion:R-17/C-2').basis], ['missing', 'decision'])
@@ -1420,6 +1420,8 @@ test('a proposal cannot approve itself: a model reply, a read-only session and a
   assert.deepEqual([done.made.map((x) => x.ref), done.log.at(-1).reason], [['R-18'], 'CSV-tuki sovittu'])
   chat = await run('get', { id: chat.id })
   assert.deepEqual(chat.body[index].taken, [{ key: 'a', op: 'add', ref: 'R-18' }])
+  // The wording came from a model's reply, and the register says so. Accepting it did not make it the person's text.
+  assert.equal(JSON.parse(text('fxtive.requirements.json')).requirements.find((r) => r.id === 'R-18').author, 'agent')
   // What was accepted from this reply cannot be accepted from it again: the register would get the same requirement twice.
   const once = text('fxtive.requirements.json')
   assert.deepEqual((await run('propose', { id: chat.id, index })).selected, ['b', 'c', 'g'])
@@ -1763,7 +1765,7 @@ test('contract 2.1 adds only optional fields, validates against the published sc
   const view = await run('export')
   const schema = published('fxtive-trace-2.schema.json')
   assert.equal(valid(schema, view), '')
-  assert.deepEqual([view.schema, contract], ['2.2', { name: 'fxtive-trace', major: 2, minor: 2 }])
+  assert.deepEqual([view.schema, contract], ['2.3', { name: 'fxtive-trace', major: 2, minor: 3 }])
   const item = (id) => view.items.find((i) => i.ref.id === id)
   // The new facts, each where the schema says it is.
   assert.deepEqual([item('requirement:R-17').rationale, item('requirement:R-17').category, item('criterion:R-18/C-1').debt], ['Asiakkaan järjestelmä ei käsittele suurempia eriä.', 'constraint', 'Testi puuttuu.'])
@@ -1814,7 +1816,7 @@ test('contract 2.2 carries the arrangement of areas and features as one optional
   }
   const view = make(arranged)
   const schema = published('fxtive-trace-2.schema.json')
-  assert.deepEqual([valid(schema, view), valid(schema, plain), view.schema, Object.hasOwn(plain, 'organization')], ['', '', '2.2', false])
+  assert.deepEqual([valid(schema, view), valid(schema, plain), view.schema, Object.hasOwn(plain, 'organization')], ['', '', '2.3', false])
   const req = (id) => ({ project: 'p', source: 'workdir', id: 'requirement:' + id })
   assert.deepEqual(view.organization, {
     basis: 'claim',
@@ -1852,6 +1854,32 @@ test('contract 2.2 carries the arrangement of areas and features as one optional
   )
   const accepted = (v) => v.items.filter((i) => i.basis === 'decision').map((i) => [i.ref.id, i.digest])
   assert.deepEqual(accepted(view), accepted(viewOf(state(), base).view))
+})
+
+test('contract 2.3 says who worded a text version, only when the register knows, apart from approval and for the proposal separately', () => {
+  const base = fold(null, state())
+  const reg = edited((c, r) => {
+    Object.assign(r.requirements[0], { text: 'Laskurivien tuonnilla on yläraja.', author: 'mixed' })
+    r.requirements.push({ id: 'R-30', text: 'Raportti näyttää tuodut rivit.', author: 'agent' }, { id: 'R-31', text: 'Raportin voi tulostaa.', author: 'robotti' })
+  })
+  const { view, decision } = viewOf(state(reg), base)
+  const schema = published('fxtive-trace-2.schema.json')
+  assert.deepEqual([valid(schema, view), view.schema], ['', '2.3'])
+  const item = (id) => view.items.find((i) => i.ref.id === id)
+  // The accepted version predates the field: its wording is of unknown origin and nothing is said. The pending change has its own.
+  assert.deepEqual(
+    ['requirement:R-17', 'proposal:requirement:R-17', 'requirement:R-30', 'requirement:R-31'].map((id) => [item(id).authoredBy, item(id).basis, item(id).axes.intent]),
+    [[undefined, 'decision', 'accepted'], ['mixed', 'claim', 'proposed'], ['agent', 'claim', 'draft'], [undefined, 'claim', 'draft']],
+  )
+  // A value the register does not know is not an origin, and says so.
+  assert.deepEqual(decision.findings.filter((f) => f.code === 'BAD-AUTHOR').map((f) => f.target), ['R-31'])
+  // The field joins the content identifier only when used: a register without it is the register it was.
+  const plain = (author) => fold(null, state(edited((c, r) => author && (r.requirements[0].author = author)))).items['requirement:R-17'].digest
+  assert.deepEqual([plain() === base.items['requirement:R-17'].digest, plain('agent') === plain(), plain('agent') === plain('human')], [true, false, false])
+  // Accepting a text keeps who worded it.
+  const accepted = viewOf(state(reg), fold(null, state(reg))).view.items.find((i) => i.ref.id === 'requirement:R-30')
+  assert.deepEqual([accepted.authoredBy, accepted.basis], ['agent', 'decision'])
+  assert.match(valid(schema, { ...view, items: [{ ...item('requirement:R-30'), authoredBy: 'robotti' }] }), /authoredBy: enum robotti/)
 })
 
 test('the working directory identifier is the published one for every fixture', () => {
@@ -2143,7 +2171,7 @@ test('a change without a named requirement carries the worker\'s draft requireme
   done = await run('land', { id: chat.id, confirm: seen.token })
   assert.deepEqual([done.applied.length, done.stopped, done.drafted], [2, undefined, { id: 'R-18', linked: 1, missing: [report + '#tätä testiä ei ole'] }])
   const reg = JSON.parse(text('fxtive.requirements.json')).requirements.find((r) => r.id === 'R-18')
-  assert.deepEqual(reg, { id: 'R-18', text: 'Raportin otsikko näyttää rivimäärän.', criteria: [{ id: 'C-1', text: draft.criteria[0].text, checks: [named] }, { id: 'C-2', text: draft.criteria[1].text }] })
+  assert.deepEqual(reg, { id: 'R-18', author: 'mixed', text: 'Raportin otsikko näyttää rivimäärän.', criteria: [{ id: 'C-1', text: draft.criteria[0].text, checks: [named] }, { id: 'C-2', text: draft.criteria[1].text }] })
   // Saving accepted nothing: the new requirement is a draft with its own evidence, and what was accepted is as it was.
   const d = await run('req')
   assert.deepEqual(d.criteria.filter((c) => c.requirement === 'R-18').map((c) => [c.ref, c.intent, c.accepted, c.proposed.verification]), [['R-18/C-1', 'draft', null, 'passed'], ['R-18/C-2', 'draft', null, 'unlinked']])

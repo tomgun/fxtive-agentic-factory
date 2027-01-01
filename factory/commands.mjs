@@ -815,6 +815,8 @@ export function createEngine({
       ensure(a.confirm === token, 'Ehdotus tai projekti muuttui. Katso se uudelleen.')
       const pending = new Set(decision.findings.filter((f) => f.key).map((f) => [f.key, f.from, f.to].join('|')))
       const { raw: next, made } = applyProposal(raw, proposal, keys, {}, taken)
+      // A new requirement from a model's reply was worded by the model, or by both when the person changed the text. Of a file or another tool nothing is known.
+      if (m) for (const x of made.filter((x) => x.op === 'add')) next.requirements.find((r) => r.id === x.ref).author = Object.hasOwn(edits, x.key) ? 'mixed' : 'agent'
       saveRegister(p, next)
       const after = judge(p)
       let approved = 0
@@ -960,6 +962,8 @@ export function createEngine({
               if (!(tests[file]?.cases || []).some((x) => x.name === name)) missing.push(ref)
               else linked += Boolean(amend(raw, { op: 'link', ref: id + '/C-' + (i + 1), check: ref }))
             }
+          // Who worded it stays with the text: the worker, or the worker and the person.
+          raw.requirements.find((r) => r.id === id).author = draft.by
           saveRegister(p, raw)
           out.drafted = { id, linked, missing }
         }

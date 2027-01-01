@@ -22,10 +22,11 @@ export function items(state, also = []) {
   for (const r of reg.requirements) {
     out['requirement:' + r.id] = {
       // Fields added later join the digest only when used, so an earlier baseline stays equal.
-      digest: digest([r.text, r.source, r.supersedes, r.retired, r.refs, ...(r.why || r.kind || r.depends.length ? [r.why, r.kind, r.depends] : [])]),
+      digest: digest([...(r.author ? [{ author: r.author }] : []), r.text, r.source, r.supersedes, r.retired, r.refs, ...(r.why || r.kind || r.depends.length ? [r.why, r.kind, r.depends] : [])]),
       text: r.text,
       source: r.source,
       why: r.why,
+      ...(r.author ? { author: r.author } : {}),
       kind: r.kind,
       depends: r.depends,
       supersedes: r.supersedes,
@@ -224,7 +225,7 @@ export function decide(input) {
       b = base?.[key],
       c = known.has(id) ? cand[key] : undefined
     // A field that an older baseline did not record is unknown, not empty.
-    const view = (x, accepted) => ({ text: x.text, source: x.source ?? null, why: x.why || '', kind: x.kind || '', depends: x.depends || [], supersedes: x.supersedes ?? null, refs: x.refs ?? null, retired: x.retired || '', digest: x.digest, ...(accepted ? { version: x.version || 1 } : {}) })
+    const view = (x, accepted) => ({ text: x.text, source: x.source ?? null, why: x.why || '', author: x.author || '', kind: x.kind || '', depends: x.depends || [], supersedes: x.supersedes ?? null, refs: x.refs ?? null, retired: x.retired || '', digest: x.digest, ...(accepted ? { version: x.version || 1 } : {}) })
     const change = !b || b.retired ? null : !c ? 'remove' : b.digest === c.digest ? null : c.retired ? 'retire' : 'edit'
     requirements.push({
       id,

@@ -9,7 +9,8 @@ import { inForce } from './trace-decide.mjs'
 // 2.2: `organization` is the person's own arrangement of areas and features. It is a reading aid
 // beside the items: it adds no item and no relation, and an area or feature has no intent,
 // protection or verification of its own.
-export const contract = { name: 'fxtive-trace', major: 2, minor: 2 }
+// 2.3: `authoredBy` on a requirement or its proposal says who worded that version, when the register knows.
+export const contract = { name: 'fxtive-trace', major: 2, minor: 3 }
 export function exportView({ project, candidate, decision, producer, legacy = [], organization }) {
   const source = 'workdir'
   const ref = (id) => ({ project, source, id })
@@ -41,12 +42,12 @@ export function exportView({ project, candidate, decision, producer, legacy = []
       }
     }
     const now = inForce(r)
-    add('requirement', key, { ...head(r, now), ...(now.why ? { rationale: now.why } : {}), ...(now.kind ? { category: now.kind } : {}), axes: axes({ intent: intentOf(r) }) })
+    add('requirement', key, { ...head(r, now), ...(now.why ? { rationale: now.why } : {}), ...(now.kind ? { category: now.kind } : {}), ...(now.author ? { authoredBy: now.author } : {}), axes: axes({ intent: intentOf(r) }) })
     links(key, now, r.accepted ? 'baseline' : 'register')
     // What a requirement builds on, as its register says. A claim like every other link.
     for (const dep of now.depends || []) if (decision.requirements.some((x) => x.id === dep)) rel('depends', key, 'requirement:' + dep, r.accepted ? 'baseline' : 'register', 'claim')
     if (r.accepted && r.change) {
-      add('proposal', 'proposal:' + key, { ...(r.proposed ? { title: r.proposed.text } : {}), digest: r.proposed?.digest ?? null, change: r.change, ...(r.proposed?.retired ? { note: r.proposed.retired } : {}), basis: 'claim', axes: axes({ intent: r.intent }) })
+      add('proposal', 'proposal:' + key, { ...(r.proposed ? { title: r.proposed.text } : {}), digest: r.proposed?.digest ?? null, change: r.change, ...(r.proposed?.retired ? { note: r.proposed.retired } : {}), ...(r.proposed?.author ? { authoredBy: r.proposed.author } : {}), basis: 'claim', axes: axes({ intent: r.intent }) })
       rel('proposes', 'proposal:' + key, key, 'register', 'claim')
       if (r.proposed) links('proposal:' + key, r.proposed, 'register')
     }

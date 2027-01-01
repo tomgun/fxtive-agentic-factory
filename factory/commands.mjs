@@ -13,6 +13,7 @@ import {
   configName,
   workCopy,
   dropCopy,
+  copyThere,
   workTree,
   baseOf,
   redStage,
@@ -233,6 +234,17 @@ export function createEngine({
     return last && { ok: last.ok, at: last.at, current: last.digest === snapshot(p).digest }
   }
   const used = (c) => c.body.filter((m) => m.charged).length
+  // The copies Fxtive itself made beside the project for the work of one conversation. A folder the
+  // person named for the work is theirs and is not among them.
+  const madeCopies = (c) => [...new Set(c.body.filter((m) => m.work?.dir && !m.work.named).map((m) => m.work.dir))]
+  const clearCopies = (p, c) =>
+    madeCopies(c).filter((dir) => {
+      try {
+        return dropCopy(p, dir)
+      } catch {
+        return false
+      }
+    }).length
   const clock = (at) => new Date(at).toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' })
   const room = (c) => ensure(used(c) < c.quota, 'Kutsuraja täynnä. Avaa Rajat ja päätä jatkosta.')
   const publicChat = (c) => ({
@@ -1011,6 +1023,11 @@ export function createEngine({
         // What was shown for review is now in the main line as one commit, so its branch has done its work.
         if (out.applied.length === open.length) vcs.drop?.(p.root, reviewBranch(start))
       }
+      // Everything the worker made is now in the project, so the copy beside it has done its work.
+      if (!out.stopped && out.applied.length === open.length) {
+        const cleared = clearCopies(p, db.get(p, start.id))
+        if (cleared) out.cleared = cleared
+      }
       // The decision of the task is never shown without the decision of the whole project beside it.
       if (proof && out.applied.length) out.advice = 'Todistava testi meni läpi heti, joten se ei ole vielä näyttänyt huomaavansa virhettä. Aja rikkomiskoe testattavalle tiedostolle.'
       return { ...out, ...report(p, seen.scope || undefined), project: 'Koko projekti: ' + report(p).lines[0] }
@@ -1406,9 +1423,11 @@ export function createEngine({
       // confirmed. The project's files are not touched, and what was saved from it stays saved.
       const open = c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length
       const token = sum([c.id, c.rev])
-      if (a.confirm === undefined) return { title: c.title, messages: c.body.length, open, saved: c.body.filter((m) => m.batch?.applied).length, token }
+      if (a.confirm === undefined) return { title: c.title, messages: c.body.length, open, saved: c.body.filter((m) => m.batch?.applied).length, copies: madeCopies(c).filter(copyThere).length, token }
       ensure(a.confirm === token, 'Keskustelu muuttui. Katso se uudelleen.')
       db.remove(p, c.id)
+      // The copies made for its work go with it: what was not saved from them was shown as going.
+      clearCopies(p, c)
       // Its review branch showed a proposal that no longer exists.
       if (open && vcs?.review)
         try {
@@ -1551,6 +1570,7 @@ export function createEngine({
       room(c)
       // Without a named folder the copy goes beside the project.
       const made = revise ? { dir: prior.work.dir } : workCopy(p, a.dir ?? p.root.replace(/[\\/]+$/, '') + '-tyo-' + Date.now().toString(36))
+      ensure(!revise || copyThere(made.dir), 'Työkopiota ei enää ole. Pyydä muutos uutena viestinä.')
       if (revise) project(made.dir)
       const frame = changes.length ? brief({ refs: changes, ...(({ t, candidate, decision }) => ({ decision, register: candidate.register, baseline: t.baseline }))(judge(p)) }) : null
       // Work on named requirements outside an open task is a task of its own: its criteria are those requirements'.
@@ -1558,7 +1578,9 @@ export function createEngine({
         const named = judge(p).decision.criteria.filter((x) => changes.includes(x.requirement) && x.intent !== 'retired').map((x) => x.ref)
         if (named.length) c.body.push({ role: 'note', model: 'manual', text: 'Tehtävän kriteerit: ' + named.join(', '), at: Date.now(), scope: named })
       }
-      c.body.push({ role: 'user', text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true, changes }, ...(revise ? { review: a.comments.map(({ file, line, text }) => ({ file, line, text: text.trim() })) } : {}) })
+      // Named after its first message, like any conversation, so it can be found again.
+      if (!c.body.length && c.title === 'Uusi keskustelu') c.title = text.trim().split('\n')[0].slice(0, 60)
+      c.body.push({ role: 'user', text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true, changes, ...(a.dir === undefined ? {} : { named: true }) }, ...(revise ? { review: a.comments.map(({ file, line, text }) => ({ file, line, text: text.trim() })) } : {}) })
       db.save(c)
       const controller = new AbortController()
       running.set(c.id, controller)
@@ -1638,9 +1660,12 @@ export function createEngine({
                 const fresh = now.body.slice(from).filter((m) => m.batch)
                 const before = new Map(old.flatMap((m) => m.batch.changes.map((f) => [f.name, f.result])))
                 const after = new Map(fresh.flatMap((m) => m.batch.changes.map((f) => [f.name, f.result])))
-                for (const m of old) m.superseded = true
                 const changed = [...after].filter(([n, r]) => before.get(n) !== r).map(([n]) => n).sort()
                 const dropped = [...before.keys()].filter((n) => !after.has(n)).sort()
+                // A comment that was only answered changed nothing: the proposal under review stays
+                // as it is, with what the person did to it, and is not shown a second time.
+                if (!changed.length && !dropped.length) return now.body.splice(from)
+                for (const m of old) m.superseded = true
                 const n = now.body.filter((m) => m.review).length
                 for (const m of fresh) m.round = { n, changed: m.batch.changes.map((f) => f.name).filter((x) => changed.includes(x)).sort() }
                 const same = after.size - changed.length

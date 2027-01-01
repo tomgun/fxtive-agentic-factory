@@ -324,7 +324,7 @@ test('the way of working is chosen per project outside the project: review by de
   const sent = await run('push', { id: chat.id, confirm: seen.token })
   assert.deepEqual([sent.pushed, there('refs/heads/' + branch)], [2, seen.tip])
   // The pull request is opened with the confirmed push of a conversation's branch, and never for a plain push.
-  assert.deepEqual([seen.pr, sent.pr, asked.length, asked[0].branch, asked[0].title], [true, { url: 'https://github.com/oma/repo/pull/8' }, 1, branch, 'Uusi keskustelu'])
+  assert.deepEqual([seen.pr, sent.pr, asked.length, asked[0].branch, asked[0].title], [true, { url: 'https://github.com/oma/repo/pull/8' }, 1, branch, 'Vaihda luku'])
   // The same look does not confirm a later state, and with nothing new nothing is pushed.
   await assert.rejects(run('push', { id: chat.id, confirm: seen.token }), /Lähtevä sisältö muuttui|Ei puskettavaa/)
   assert.equal((await run('push', { id: chat.id })).commits.length, 0)

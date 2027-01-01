@@ -1539,6 +1539,7 @@ $('erase').onclick = async () => {
     el('p', 'Keskustelu ”' + x.title + '” poistetaan pysyvästi: ' + x.messages + (x.messages === 1 ? ' viesti.' : ' viestiä.') + ' Poistoa ei voi kumota.'),
     ...(x.open ? [el('p', 'Keskustelussa on ' + x.open + (x.open === 1 ? ' tallentamaton muutosehdotus. Se poistuu' : ' tallentamatonta muutosehdotusta. Ne poistuvat') + ' keskustelun mukana, eikä mitään tallenneta projektiin.', 'warning')] : []),
     ...(x.saved ? [el('p', 'Projektiin jo tallennetut muutokset pysyvät, mutta niitä ei voi enää kumota tästä keskustelusta.', 'warning')] : []),
+    ...(x.copies ? [el('p', 'Myös tämän keskustelun työkopio projektin vierestä poistetaan.')] : []),
     el('small', 'Projektin tiedostoihin ei kosketa. Jos haluat vain piilottaa keskustelun, arkistoi se.'),
   )
   action(
@@ -2293,7 +2294,8 @@ async function landDialog(proof = false) {
             ' testiä · tehtävä ' +
             (done.closed ? 'suljettu' : 'avoin') +
             (done.remaining ? ' · ' + done.remaining + ' kriteeriä vielä ilman läpäistyä näyttöä' : '') +
-            (done.drafted ? ' · luonnosvaatimus ' + done.drafted.id + ' kirjattu, ei hyväksytty' + (done.drafted.missing.length ? ' (' + done.drafted.missing.length + ' nimettyä testiä ei löytynyt)' : '') : ''),
+            (done.drafted ? ' · luonnosvaatimus ' + done.drafted.id + ' kirjattu, ei hyväksytty' + (done.drafted.missing.length ? ' (' + done.drafted.missing.length + ' nimettyä testiä ei löytynyt)' : '') : '') +
+            (done.cleared ? ' · työkopio poistettu, koska kaikki siitä on nyt projektissa' : ''),
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
         ...(done.commit ? [el('small', done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)] : []),

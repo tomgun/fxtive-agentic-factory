@@ -4071,7 +4071,7 @@
     },
     {
       "id": "FX-REVIEW-01",
-      "must": "Agentin avoimen ehdotuksen voi katselmoida kommentein ilman GitHubia: 1–20 kommenttia, kukin koko ehdotukseen tai avoimen muutosjoukon tiedostoon ja valinnaiseen riviin, lähtevät yhtenä erikseen vahvistettuna korjauskierroksena samalle agentille samaan työkopioon, jossa sen aiemmat muutokset ovat, alkuperäisen tehtävän kanssa ja samoin rajoin kuin muu agenttityö (FX-WORK-01). Onnistunut kierros korvaa katselmoidun ehdotuksen uudella ja kertoo, mitkä tiedostot muuttuivat edellisestä, mitkä pysyivät ja mitkä jäivät pois. Epäonnistunut kierros jättää katselmoidun ehdotuksen ennalleen. Projektiin ei kirjoiteta mitään.",
+      "must": "Agentin avoimen ehdotuksen voi katselmoida kommentein ilman GitHubia: 1–20 kommenttia, kukin koko ehdotukseen tai avoimen muutosjoukon tiedostoon ja valinnaiseen riviin, lähtevät yhtenä erikseen vahvistettuna korjauskierroksena samalle agentille samaan työkopioon, jossa sen aiemmat muutokset ovat, alkuperäisen tehtävän kanssa ja samoin rajoin kuin muu agenttityö (FX-WORK-01). Onnistunut kierros korvaa katselmoidun ehdotuksen uudella ja kertoo, mitkä tiedostot muuttuivat edellisestä, mitkä pysyivät ja mitkä jäivät pois. Epäonnistunut kierros jättää katselmoidun ehdotuksen ennalleen. Projektiin ei kirjoiteta mitään. Kierros, jossa tekijä vain vastasi eikä muuttanut mitään, jättää katselmoitavan ehdotuksen paikalleen sellaisenaan eikä näytä sitä toiseen kertaan.",
       "files": [
         "factory/commands.mjs",
         "factory/terminal.mjs"
@@ -4127,6 +4127,13 @@
           "file": "factory/commands.mjs",
           "before": "const old = revise ? underReview(now) : [],",
           "after": "const old = revise ? underReview(now).map((m) => ((m.superseded = true), m)) : [],",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-ROUNDSAME",
+          "file": "factory/commands.mjs",
+          "before": "if (!changed.length && !dropped.length) return now.body.splice(from)",
+          "after": "",
           "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
         }
       ]
@@ -4752,7 +4759,7 @@
     },
     {
       "id": "FX-WORK-04",
-      "must": "Viestin voi lähettää sellaisenaan eristetylle agentille, joka lukee projektin tiedostot itse virtuaalikoneessa: käyttäjän ei tarvitse valita, liittää eikä tuntea tiedostoja, eikä viestiin liitetä mitään. Agentti saa viestin ja enintään kuusi edeltävää viestiä kukin enintään 600 merkkiin lyhennettynä. Pelkkä vastaus tulee keskusteluun agentin vastauksena ilman muutosjoukkoa ja ilman virheilmoitusta, ja sen kertakäyttöinen työkopio poistetaan; käyttäjän itse nimeämää kansiota ei poisteta. Muutos palaa tavallisena ehdotuksena, jota mikään ei kirjoita projektiin ennen testejä ja hyväksyntää. Valintaa ei voi yhdistää nimettyihin vaatimuksiin eikä katselmointikierrokseen. Selaimessa oletustyötapa käyttää tätä polkua aina, kun agentti on käytettävissä, ja avoimen agenttiehdotuksen aikana kirjoitettu viesti menee kommenttina samaan työkopioon.",
+      "must": "Viestin voi lähettää sellaisenaan eristetylle agentille, joka lukee projektin tiedostot itse virtuaalikoneessa: käyttäjän ei tarvitse valita, liittää eikä tuntea tiedostoja, eikä viestiin liitetä mitään. Agentti saa viestin ja enintään kuusi edeltävää viestiä kukin enintään 600 merkkiin lyhennettynä. Pelkkä vastaus tulee keskusteluun agentin vastauksena ilman muutosjoukkoa ja ilman virheilmoitusta, ja sen kertakäyttöinen työkopio poistetaan; käyttäjän itse nimeämää kansiota ei poisteta. Muutos palaa tavallisena ehdotuksena, jota mikään ei kirjoita projektiin ennen testejä ja hyväksyntää. Valintaa ei voi yhdistää nimettyihin vaatimuksiin eikä katselmointikierrokseen. Selaimessa oletustyötapa käyttää tätä polkua aina, kun agentti on käytettävissä, ja avoimen agenttiehdotuksen aikana kirjoitettu viesti menee kommenttina samaan työkopioon. Keskustelu saa nimensä ensimmäisestä viestistään myös agenttityössä.",
       "files": [
         "factory/commands.mjs",
         "factory/verify.mjs",
@@ -4795,6 +4802,13 @@
           "file": "factory/commands.mjs",
           "before": "&& !(talk && (revise || (a.changes || []).length)))",
           "after": "&& true)",
+          "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        },
+        {
+          "id": "M-WORKTITLE",
+          "file": "factory/commands.mjs",
+          "before": "if (!c.body.length && c.title === 'Uusi keskustelu') c.title = text.trim()",
+          "after": "if (false) c.title = text.trim()",
           "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
         }
       ]
@@ -5109,6 +5123,50 @@
           "before": "focus = kind === 'requirement' ? a.focus : id",
           "after": "focus = a.focus",
           "test": "factory/tests/atlas.mjs#opening the map from the project view sends exactly what the export gives, aimed only at a thing that exists, and changes nothing in the project or its approvals"
+        }
+      ]
+    },
+    {
+      "id": "FX-WORK-07",
+      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/verify.mjs",
+        "factory/web/app.js",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/commands.mjs#the copy Fxtive made for a worker is removed once everything from it is saved, and a copy the person named is left alone",
+        "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+      ],
+      "mutations": [
+        {
+          "id": "M-COPYLAND",
+          "file": "factory/commands.mjs",
+          "before": "if (!out.stopped && out.applied.length === open.length) {",
+          "after": "if (false) {",
+          "test": "factory/tests/commands.mjs#the copy Fxtive made for a worker is removed once everything from it is saved, and a copy the person named is left alone"
+        },
+        {
+          "id": "M-COPYNAMED",
+          "file": "factory/commands.mjs",
+          "before": "m.work?.dir && !m.work.named)",
+          "after": "m.work?.dir)",
+          "test": "factory/tests/commands.mjs#the copy Fxtive made for a worker is removed once everything from it is saved, and a copy the person named is left alone"
+        },
+        {
+          "id": "M-COPYERASE",
+          "file": "factory/commands.mjs",
+          "before": "      clearCopies(p, c)\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+        },
+        {
+          "id": "M-COPYSHOWN",
+          "file": "factory/commands.mjs",
+          "before": "copies: madeCopies(c).filter(copyThere).length, ",
+          "after": "",
+          "test": "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
         }
       ]
     }

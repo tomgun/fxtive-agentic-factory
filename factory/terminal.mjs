@@ -855,6 +855,7 @@ async function main() {
           chat = await api('get')
           say('Tallennettu', done.applied.length + '/' + x.batches.length, 'muutosjoukkoa · linkitetty', done.linked, 'testiä ·', done.closed ? 'tehtävä suljettu' : 'tehtävä avoinna')
           if (done.stopped) say('Pysähtyi:', done.stopped + (/todistavina testeinä/.test(done.stopped) ? ' Komento: /land proof' : ''))
+          if (done.cleared) say('Työkopio poistettu: kaikki siitä on nyt projektissa.')
           if (done.drafted) say('Luonnosvaatimus', done.drafted.id, 'kirjattu, ei hyväksytty.', done.drafted.missing.length ? 'Nimettyä testiä ei löytynyt: ' + done.drafted.missing.join(', ') : '')
           if (done.remaining) say('Tehtävästä on vielä ' + done.remaining + ' kriteeriä ilman läpäistyä näyttöä.')
           if (done.commit) say(done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)

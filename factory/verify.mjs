@@ -200,6 +200,8 @@ export function workCopy(p, target) {
   return { dir, files: data.size, digest }
 }
 /** Removes a copy that workCopy made beside the project, with its remembered start. Anything else is left alone. */
+/** Whether a folder is still there. */
+export const copyThere = (dir) => Boolean(fs.lstatSync(path.resolve(String(dir)), { throwIfNoEntry: false })?.isDirectory())
 export function dropCopy(p, dir) {
   const at = path.resolve(String(dir))
   const base = at + '.fxtive-base.json'

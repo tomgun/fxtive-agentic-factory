@@ -1096,6 +1096,13 @@ test('review comments send the worker back into the same copy, and the new round
   assert.equal(chat.body.find((m) => m.review).review.length, 2)
   assert.equal(chat.used, 2)
   assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 42')
+  // A comment that is only a question changes nothing: the answer is the reply, and the proposal under review stays where it was instead of being shown a second time.
+  act = () => {}
+  const stood = chat.body.filter((m) => m.batch).length
+  chat = await run('quota', { id: chat.id, rev: chat.rev, amount: 8 })
+  await comment([{ text: 'Missä voin kokeilla tätä?' }])
+  assert.deepEqual([chat.body.at(-1).role, chat.body.at(-1).text, chat.body.filter((m) => m.batch).length, chat.body.filter((m) => m.batch && !m.superseded).map((m) => m.round)], ['assistant', 'Valmis.', stood, [{ n: 1, changed: ['example.js'] }]])
+  assert.equal(chat.body.filter((m) => /Katselmointikierros 2/.test(m.text)).length, 0)
   // A round that fails leaves the proposal under review as it was.
   act = () => {
     throw Error('VM ei vastaa')
@@ -1112,7 +1119,7 @@ test('review comments send the worker back into the same copy, and the new round
 
 test('a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched', async (t) => {
   let release, started
-  const { run, file, p, db } = setup(t, {
+  const { run, file, p, db, home } = setup(t, {
     history: true,
     edit: true,
     models: ['manual', 'vm-fable'],
@@ -1137,7 +1144,7 @@ test('a conversation is removed for good only after what goes with it was shown 
   for (let i = 0; i < 200 && (b = await run('get', { id: b.id })).busy; i++) await new Promise((r) => setTimeout(r, 5))
   // First what would go: the name, how much was said and what waits unsaved. Nothing is removed yet.
   const seen = await run('erase', { id: b.id, rev: b.rev })
-  assert.deepEqual([seen.title, seen.messages, seen.open, seen.removed], ['Uusi keskustelu', 3, 1, undefined])
+  assert.deepEqual([seen.title, seen.messages, seen.open, seen.removed], ['Vaihda luku', 3, 1, undefined])
   assert.deepEqual(await ids(), [a.id, b.id].sort())
   await assert.rejects(run('erase', { id: b.id, rev: b.rev, confirm: 'muu' }), /Keskustelu muuttui/)
   // A conversation that changed after it was shown is shown again.
@@ -1147,7 +1154,12 @@ test('a conversation is removed for good only after what goes with it was shown 
   await assert.rejects(run('erase', { id: a.id, rev: a.rev, confirm: stale.token }), /Keskustelu muuttui/)
   assert.deepEqual(await ids(), [a.id, b.id].sort())
   // The confirmed one goes, with its unsaved proposal. The other conversation and the project stay.
+  // The copy Fxtive made for the work is shown as going too, and goes with its remembered start. A folder the person named stays.
+  const beside = () => fs.readdirSync(home).filter((n) => n !== 'project').sort()
+  fs.mkdirSync(path.join(home, 'oma'))
+  assert.deepEqual([seen.copies, beside().length], [1, 3])
   assert.deepEqual(await run('erase', { id: b.id, rev: b.rev, confirm: seen.token }), { removed: true })
+  assert.deepEqual(beside(), ['oma'])
   assert.deepEqual(await ids(), [a.id])
   await assert.rejects(run('get', { id: b.id }))
   assert.equal(db.get(p, a.id).title, 'Kokeilu 2')
@@ -1287,12 +1299,15 @@ test('a message goes straight to the isolated worker, which reads the project it
   assert.match(seen[0].prompt, /must fail before your change and pass after it/)
   assert.doesNotMatch(seen[0].prompt, /Start the name of each test you add/)
   assert.deepEqual([chat.body.find((m) => m.role === 'user').files, chat.used], [[], 1])
+  // The conversation is named after its first message, as with any other model, so it can be found again.
+  assert.equal(chat.title, 'Mikä luku tiedostossa on?')
   // Nothing changed, so the copy has done its work and is gone with its remembered start.
   assert.deepEqual(copies(), [])
   // The next message carries what was said before, shortened, so the worker can follow the conversation.
   act = (dir) => fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 43')
   await say('Nosta sitä yhdellä. ' + 'x'.repeat(900))
   assert.match(seen[1].prompt, /Earlier in the conversation:\nPerson: Mikä luku tiedostossa on\?\nAssistant: Luku on 42\.\n\nMessage:\nNosta sitä yhdellä\./)
+  assert.equal(chat.title, 'Mikä luku tiedostossa on?')
   // A change is a proposal like any other: the project is as it was, and the copy stays for trying and review.
   const open = chat.body.filter((m) => m.batch)
   assert.deepEqual([open.length, open[0].batch.changes.map((f) => f.name), fs.readFileSync(file, 'utf8'), copies().length], [1, ['example.js'], 'const number = 42', 2])
@@ -1311,4 +1326,34 @@ test('a message goes straight to the isolated worker, which reads the project it
   // A copy the person named is theirs and is never removed.
   await say('Vielä yksi kysymys', { dir: path.join(home, 'oma') })
   assert.ok(copies().includes('oma'))
+})
+
+test('the copy Fxtive made for a worker is removed once everything from it is saved, and a copy the person named is left alone', async (t) => {
+  const { run, file, home } = setup(t, {
+    history: true,
+    edit: true,
+    allowNode: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir) => {
+      fs.writeFileSync(path.join(dir, 'example.js'), 'const number = ' + prompt.match(/luvuksi (\d+)/)[1])
+      return { ok: true, stopped: '', summary: 'Vaihdoin luvun.' }
+    },
+  })
+  fs.mkdirSync(path.join(home, 'project', 'tests'))
+  fs.writeFileSync(path.join(home, 'project', 'tests', 'ok.test.mjs'), "import { test } from 'node:test'\ntest('ok', () => {})\n")
+  fs.writeFileSync(path.join(home, 'project', 'fxtive.tests.json'), JSON.stringify({ schema: 1, node: ['tests/ok.test.mjs'], minTests: 1 }))
+  const beside = () => fs.readdirSync(home).filter((n) => n !== 'project').sort()
+  let chat = await run('new')
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luvuksi 7', talk: true })
+  assert.equal(beside().length, 2)
+  // Looking at what would be saved removes nothing.
+  const seen = await run('land', { id: chat.id })
+  assert.equal(beside().length, 2)
+  const done = await run('land', { id: chat.id, confirm: seen.token })
+  assert.deepEqual([done.applied.length, done.stopped, done.cleared, fs.readFileSync(file, 'utf8'), beside()], [1, undefined, 1, 'const number = 7', []])
+  // A folder the person chose for the work is theirs, also after the save.
+  chat = await run('new')
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luvuksi 8', talk: true, dir: path.join(home, 'project-tyo-oma') })
+  const own = await run('land', { id: chat.id, confirm: (await run('land', { id: chat.id })).token })
+  assert.deepEqual([own.applied.length, own.cleared, fs.readFileSync(file, 'utf8'), beside().includes('project-tyo-oma')], [1, undefined, 'const number = 8', true])
 })

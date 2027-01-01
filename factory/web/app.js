@@ -54,10 +54,22 @@ const names = {
   'vm-claude': 'Claude · VM',
   'vm-codex': 'Codex · VM',
 }
-const key = location.hash.slice(1) || sessionStorage.getItem('fx')
+// The address carries two different things. A link from the program carries the key once: it is
+// kept for this tab and taken out of the address. After that the address says where the person is
+// (project, conversation, project view), so a reload returns to the same place. The key is never
+// put back there.
+const hashed = location.hash.slice(1)
+const arrived = /^\/([\w-]{1,64})(?:\/c\/([\w-]{1,64}))?(?:\/plan(?:\/((?:feature|requirement|idea):[\w.-]{1,80}))?)?$/.exec(hashed)
+const key = (hashed && !hashed.startsWith('/') ? hashed : '') || sessionStorage.getItem('fx')
 if (key) {
   sessionStorage.setItem('fx', key)
-  history.replaceState(null, '', location.pathname)
+  if (!arrived) history.replaceState(null, '', location.pathname)
+}
+// Where the person is now, written to the address without adding a step to the browser's history.
+let planAt = null
+function place() {
+  if (!p) return
+  history.replaceState(null, '', location.pathname + '#/' + p.id + (c ? '/c/' + c.id : '') + (planAt === null ? '' : '/plan' + (planAt ? '/' + planAt : '')))
 }
 let conf,
   p,
@@ -205,9 +217,14 @@ function dialog(title, ...children) {
   $('body').replaceChildren(...children)
   $('buttons').replaceChildren()
   $('modal').classList.remove('wide')
+  planAt = null
   if (!$('modal').open) $('modal').showModal()
 }
 const close = () => $('modal').close()
+$('modal').addEventListener('close', () => {
+  planAt = null
+  place()
+})
 $('close').onclick = close
 function action(label, fn, primary = false) {
   const b = btn(
@@ -545,6 +562,8 @@ async function planDialog() {
     )
   const ideaRow = (i) => row(i.text, i.state, i.source?.kind === 'agent' ? 'agentin yhteenvedosta' : '', openIt(i.ref), false, ideaTools(i))
   function draw() {
+    planAt = seen.open || ''
+    place()
     const t = x.totals
     const body = $('body')
     const inFeature = seen.open?.startsWith('feature:')
@@ -1299,14 +1318,18 @@ function message(m, index) {
     a.append(btn('Toteuta agentilla', () => workDialog(m.scope), 'primary'))
   // A change set that is still in the worker's copy can be tried in the browser before it is saved.
   if (m.copy && conf.preview && m.batch && !m.batch.applied && !m.superseded) {
+    // Said plainly where the change is and where it is tried, so nobody has to look for a folder.
+    const row = el('div', null, 'tryrow')
     const link = el('a', 'Kokeile tätä ehdotusta selaimessa', 'tryout')
     link.href = previewBase() + '/' + encodeURIComponent(m.copy) + '/'
     link.target = '_blank'
     link.rel = 'noopener'
-    a.append(link)
+    row.append(el('b', 'Missä kokeilen?'), el('small', 'Muutos on vasta työkopiossa, ei vielä projektissa. Avaa se tästä ennen tallennusta:'), link)
     // An application that needs its own server is started from the same copy.
-    if (conf.operations.includes('server')) a.append(btn('Käynnistä tämä ehdotus palvelimena', () => serverDialog(undefined, m.copy), 'flink'))
+    if (conf.operations.includes('server')) row.append(btn('Käynnistä tämä ehdotus palvelimena', () => serverDialog(undefined, m.copy), 'flink'))
+    a.append(row)
   }
+  if (m.role === 'user' && m.review) a.append(el('small', 'Lähti kommenttina avoimeen muutokseen: agentti jatkaa samassa työkopiossa.'))
   // What the worker says the change is for. It becomes a draft requirement when the change is saved,
   // with the wording the person leaves here, and is never accepted by that.
   if (m.draft && m.batch && !m.batch.applied && !m.superseded) {
@@ -1470,6 +1493,7 @@ function render() {
   clearTimeout(timer)
   hint()
   $('limits').textContent = c ? 'Rajat · ' + (c.quota - c.used) : 'Rajat'
+  place()
   $('messages').replaceChildren(...(c?.body || []).map(message))
   if (c) {
     if (freshFrom !== null && freshFor === c.id) [...$('messages').children].forEach((node, i) => i >= freshFrom && c.body[i].role !== 'user' && node.classList.add('fresh'))
@@ -2632,6 +2656,20 @@ async function init() {
   else if (conf.models.includes('vm-fable')) $('model').value = 'vm-fable'
   // The model named for conversation and requirements is the default; the menu shows it.
   if (conf.models.includes(conf.roles?.chat)) $('model').value = conf.roles.chat
+  // A reload, or an address the person kept, returns to the same project, conversation and project view.
+  const [, pid, chat, plan] = arrived && conf.projects.some((x) => x.id === arrived[1]) ? arrived.map((x) => x ?? '') : []
+  const toPlan = pid && /\/plan(\/|$)/.test(hashed)
+  if (pid) $('projects').value = pid
   await projectChange()
+  if (chat)
+    try {
+      await openChat(chat)
+    } catch {
+      // The conversation is gone. The project's start view is the nearest place.
+    }
+  if (toPlan && conf.operations.includes('plan')) {
+    planSeen.set(pid, { find: '', open: plan || null, scroll: 0 })
+    await planDialog()
+  }
 }
 init()

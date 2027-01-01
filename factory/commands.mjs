@@ -247,8 +247,11 @@ export function createEngine({
     }).length
   const clock = (at) => new Date(at).toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' })
   const room = (c) => ensure(used(c) < c.quota, 'Kutsuraja täynnä. Avaa Rajat ja päätä jatkosta.')
+  // A conversation that still has the placeholder name is shown by its first message. Nothing is rewritten.
+  const shownTitle = (title, first) => (title === 'Uusi keskustelu' && typeof first === 'string' && first.trim() ? first.trim().split('\n')[0].slice(0, 60) : title)
   const publicChat = (c) => ({
     ...c,
+    title: shownTitle(c.title, c.body[0]?.role === 'user' ? c.body[0].text : undefined),
     used: used(c),
     body: c.body.map(({ patch, batch, ...m }) => ({
       ...m,
@@ -1365,7 +1368,7 @@ export function createEngine({
       }
       return view()
     }
-    if (a.op === 'list') return { chats: db ? db.list(p) : [], ...list(p) }
+    if (a.op === 'list') return { chats: db ? db.list(p).map(({ first, ...c }) => ({ ...c, title: shownTitle(c.title, first) })) : [], ...list(p) }
     if (a.op === 'find') return db.search(p, a.query)
     if (a.op === 'read') return read(p, a.name)
     if (a.op === 'import') {
@@ -1536,7 +1539,11 @@ export function createEngine({
           'Kommentteja 1–20, kukin enintään 1000 merkkiä, ja kommentoidun tiedoston pitää olla avoimessa muutosjoukossa.',
         )
       }
-      const text = revise ? 'Katselmoinnin kommentit:\n' + a.comments.map((k) => '- ' + (k.file ? k.file + (k.line ? ':' + k.line : '') + ' · ' : '') + k.text.trim()).join('\n') : a.text
+      const notes = revise ? 'Katselmoinnin kommentit:\n' + a.comments.map((k) => '- ' + (k.file ? k.file + (k.line ? ':' + k.line : '') + ' · ' : '') + k.text.trim()).join('\n') : ''
+      // One plain comment stays in the conversation in the person's own words. Several, or one on a file, are shown as the list they are.
+      const text = revise ? (a.comments.length === 1 && a.comments[0].file === undefined ? a.comments[0].text.trim() : notes) : a.text
+      // Where a change is tried is Fxtive's to show, from the copy it made. A worker that guesses a folder or an address misleads.
+      const tryout = ' Do not tell the person where or how to open the result: Fxtive shows them a link for trying a change before it is saved.'
       const origin = revise ? c.body.find((m) => m.work?.dir === prior.work.dir && !m.review) : undefined
       // The message as the task: the worker reads the project itself and decides whether it is a
       // question or a change. What was said before is given shortened, so that it can follow.
@@ -1546,9 +1553,9 @@ export function createEngine({
         ? c.body.filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim() && !m.batch).slice(-6).map((m) => (m.role === 'user' ? 'Person: ' : 'Assistant: ') + m.text.trim().replace(/\s+/g, ' ').slice(0, 600)).join('\n')
         : ''
       const order = talk
-        ? 'The person wrote the message below in a conversation about this project. Read the files you need yourself. If it only asks or discusses, change no file and give the answer as your summary. If it asks for a change, make it here.' + (before ? '\n\nEarlier in the conversation:\n' + before : '') + '\n\nMessage:\n' + text
+        ? 'The person wrote the message below in a conversation about this project. Read the files you need yourself. If it only asks or discusses, change no file and give the answer as your summary. If it asks for a change, make it here.' + tryout + (before ? '\n\nEarlier in the conversation:\n' + before : '') + '\n\nMessage:\n' + text
         : revise
-        ? 'A reviewer read your earlier changes, which are already in this copy. Make the corrections the comments ask for and leave the rest as it is. Line numbers refer to the files as you left them.\n' + text + '\n\nOriginal task:\n' + (origin?.text || '')
+        ? 'A reviewer read your earlier changes, which are already in this copy. Make the corrections the comments ask for and leave the rest as it is. Line numbers refer to the files as you left them. If a comment only asks something, change nothing and answer it in your summary.' + tryout + '\n' + notes + '\n\nOriginal task:\n' + (origin?.text || '')
         : text
       const { turns = 20, minutes = 15, changes = prior?.work.changes || [] } = a
       ensure(

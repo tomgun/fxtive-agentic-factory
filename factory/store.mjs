@@ -57,7 +57,7 @@ export function store(file) {
     list(p) {
       return db
         .prepare(
-          'SELECT id,title,updated,archived,rev FROM chats WHERE project=? ORDER BY updated DESC,rowid DESC',
+          "SELECT id,title,updated,archived,rev,CASE WHEN json_extract(body,'$[0].role')='user' THEN json_extract(body,'$[0].text') END AS first FROM chats WHERE project=? ORDER BY updated DESC,rowid DESC",
         )
         .all(p.id)
     },

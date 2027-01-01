@@ -491,6 +491,13 @@ try {
   await page.getByRole('button', { name: 'Avaa tämä Atlaksessa' }).waitFor()
   await assert.rejects(fetch(mapUrl))
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'plan-feature.png') })
+  // The address says where the person is and never holds the key, so a reload returns to the same project and the same place in it.
+  assert.match(page.url(), /#\/[\w-]+(\/c\/[\w-]+)?\/plan\/feature:f\d+$/)
+  const placeBefore = [page.url(), await q('#projects').inputValue()]
+  await page.reload()
+  await page.locator('.pcrumb', { hasText: 'Ulkoasu' }).waitFor()
+  await page.locator('.pbox', { hasText: 'R-1/C-1' }).waitFor()
+  assert.deepEqual([page.url(), await q('#projects').inputValue()], placeBefore)
   // Closed and opened again, the view is where it was left.
   await click('#close')
   await click('#plan')

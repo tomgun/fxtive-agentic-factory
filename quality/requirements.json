@@ -4071,7 +4071,7 @@
     },
     {
       "id": "FX-REVIEW-01",
-      "must": "Agentin avoimen ehdotuksen voi katselmoida kommentein ilman GitHubia: 1–20 kommenttia, kukin koko ehdotukseen tai avoimen muutosjoukon tiedostoon ja valinnaiseen riviin, lähtevät yhtenä erikseen vahvistettuna korjauskierroksena samalle agentille samaan työkopioon, jossa sen aiemmat muutokset ovat, alkuperäisen tehtävän kanssa ja samoin rajoin kuin muu agenttityö (FX-WORK-01). Onnistunut kierros korvaa katselmoidun ehdotuksen uudella ja kertoo, mitkä tiedostot muuttuivat edellisestä, mitkä pysyivät ja mitkä jäivät pois. Epäonnistunut kierros jättää katselmoidun ehdotuksen ennalleen. Projektiin ei kirjoiteta mitään. Kierros, jossa tekijä vain vastasi eikä muuttanut mitään, jättää katselmoitavan ehdotuksen paikalleen sellaisenaan eikä näytä sitä toiseen kertaan.",
+      "must": "Agentin avoimen ehdotuksen voi katselmoida kommentein ilman GitHubia: 1–20 kommenttia, kukin koko ehdotukseen tai avoimen muutosjoukon tiedostoon ja valinnaiseen riviin, lähtevät yhtenä erikseen vahvistettuna korjauskierroksena samalle agentille samaan työkopioon, jossa sen aiemmat muutokset ovat, alkuperäisen tehtävän kanssa ja samoin rajoin kuin muu agenttityö (FX-WORK-01). Onnistunut kierros korvaa katselmoidun ehdotuksen uudella ja kertoo, mitkä tiedostot muuttuivat edellisestä, mitkä pysyivät ja mitkä jäivät pois. Epäonnistunut kierros jättää katselmoidun ehdotuksen ennalleen. Projektiin ei kirjoiteta mitään. Kierros, jossa tekijä vain vastasi eikä muuttanut mitään, jättää katselmoitavan ehdotuksen paikalleen sellaisenaan eikä näytä sitä toiseen kertaan. Yksi yleinen kommentti näkyy keskustelussa käyttäjän omin sanoin, ja tekijälle kerrotaan, että pelkkään kysymykseen vastataan muuttamatta mitään.",
       "files": [
         "factory/commands.mjs",
         "factory/terminal.mjs"
@@ -4133,6 +4133,20 @@
           "id": "M-ROUNDSAME",
           "file": "factory/commands.mjs",
           "before": "if (!changed.length && !dropped.length) return now.body.splice(from)",
+          "after": "",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-REVIEWWORDS",
+          "file": "factory/commands.mjs",
+          "before": "(a.comments.length === 1 && a.comments[0].file === undefined ? a.comments[0].text.trim() : notes)",
+          "after": "notes",
+          "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
+        },
+        {
+          "id": "M-REVIEWASK",
+          "file": "factory/commands.mjs",
+          "before": " If a comment only asks something, change nothing and answer it in your summary.",
           "after": "",
           "test": "factory/tests/commands.mjs#review comments send the worker back into the same copy, and the new round replaces the old proposal and tells what changed"
         }
@@ -4610,7 +4624,7 @@
     },
     {
       "id": "FX-WEB-01",
-      "must": "Selaimen kenttiin voi kirjoittaa ja painikkeita painaa: tapahtumankäsittelijä ei peru näppäintä tai napsautusta palautusarvollaan. Näppäinkäsittelijä on aina lohko, eikä muukaan peruttavan tapahtuman käsittelijä palauta ehtolausekkeen arvoa.",
+      "must": "Selaimen kenttiin voi kirjoittaa ja painikkeita painaa: tapahtumankäsittelijä ei peru näppäintä tai napsautusta palautusarvollaan. Näppäinkäsittelijä on aina lohko, eikä muukaan peruttavan tapahtuman käsittelijä palauta ehtolausekkeen arvoa. Selaimen osoite kertoo avoimen projektin, keskustelun ja projektinäkymän kohdan, joten sivun lataus palaa samaan paikkaan; avain ei jää osoitteeseen.",
       "files": [
         "factory/web/app.js"
       ],
@@ -4759,14 +4773,16 @@
     },
     {
       "id": "FX-WORK-04",
-      "must": "Viestin voi lähettää sellaisenaan eristetylle agentille, joka lukee projektin tiedostot itse virtuaalikoneessa: käyttäjän ei tarvitse valita, liittää eikä tuntea tiedostoja, eikä viestiin liitetä mitään. Agentti saa viestin ja enintään kuusi edeltävää viestiä kukin enintään 600 merkkiin lyhennettynä. Pelkkä vastaus tulee keskusteluun agentin vastauksena ilman muutosjoukkoa ja ilman virheilmoitusta, ja sen kertakäyttöinen työkopio poistetaan; käyttäjän itse nimeämää kansiota ei poisteta. Muutos palaa tavallisena ehdotuksena, jota mikään ei kirjoita projektiin ennen testejä ja hyväksyntää. Valintaa ei voi yhdistää nimettyihin vaatimuksiin eikä katselmointikierrokseen. Selaimessa oletustyötapa käyttää tätä polkua aina, kun agentti on käytettävissä, ja avoimen agenttiehdotuksen aikana kirjoitettu viesti menee kommenttina samaan työkopioon. Keskustelu saa nimensä ensimmäisestä viestistään myös agenttityössä.",
+      "must": "Viestin voi lähettää sellaisenaan eristetylle agentille, joka lukee projektin tiedostot itse virtuaalikoneessa: käyttäjän ei tarvitse valita, liittää eikä tuntea tiedostoja, eikä viestiin liitetä mitään. Agentti saa viestin ja enintään kuusi edeltävää viestiä kukin enintään 600 merkkiin lyhennettynä. Pelkkä vastaus tulee keskusteluun agentin vastauksena ilman muutosjoukkoa ja ilman virheilmoitusta, ja sen kertakäyttöinen työkopio poistetaan; käyttäjän itse nimeämää kansiota ei poisteta. Muutos palaa tavallisena ehdotuksena, jota mikään ei kirjoita projektiin ennen testejä ja hyväksyntää. Valintaa ei voi yhdistää nimettyihin vaatimuksiin eikä katselmointikierrokseen. Selaimessa oletustyötapa käyttää tätä polkua aina, kun agentti on käytettävissä, ja avoimen agenttiehdotuksen aikana kirjoitettu viesti menee kommenttina samaan työkopioon. Keskustelu saa nimensä ensimmäisestä viestistään myös agenttityössä. Tekijää kielletään neuvomasta, missä tulosta kokeillaan, koska Fxtive näyttää kokeilulinkin itse. Keskustelu, jolle jäi paikkamerkkinimi, näytetään ensimmäisen viestinsä mukaan mitään uudelleen kirjoittamatta.",
       "files": [
         "factory/commands.mjs",
         "factory/verify.mjs",
-        "factory/web/app.js"
+        "factory/web/app.js",
+        "factory/store.mjs"
       ],
       "tests": [
-        "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached",
+        "factory/tests/commands.mjs#a conversation left with the placeholder name is shown by its first message, in the list and when opened, without being rewritten"
       ],
       "mutations": [
         {
@@ -4810,6 +4826,27 @@
           "before": "if (!c.body.length && c.title === 'Uusi keskustelu') c.title = text.trim()",
           "after": "if (false) c.title = text.trim()",
           "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        },
+        {
+          "id": "M-TRYOUTTOLD",
+          "file": "factory/commands.mjs",
+          "before": "make it here.' + tryout + (before ?",
+          "after": "make it here.' + (before ?",
+          "test": "factory/tests/commands.mjs#a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached"
+        },
+        {
+          "id": "M-TITLESHOWN",
+          "file": "factory/commands.mjs",
+          "before": "    title: shownTitle(c.title, c.body[0]?.role === 'user' ? c.body[0].text : undefined),\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#a conversation left with the placeholder name is shown by its first message, in the list and when opened, without being rewritten"
+        },
+        {
+          "id": "M-TITLELIST",
+          "file": "factory/commands.mjs",
+          "before": "title: shownTitle(c.title, first) })",
+          "after": "title: c.title })",
+          "test": "factory/tests/commands.mjs#a conversation left with the placeholder name is shown by its first message, in the list and when opened, without being rewritten"
         }
       ]
     },

@@ -1103,6 +1103,10 @@ test('review comments send the worker back into the same copy, and the new round
   await comment([{ text: 'Missä voin kokeilla tätä?' }])
   assert.deepEqual([chat.body.at(-1).role, chat.body.at(-1).text, chat.body.filter((m) => m.batch).length, chat.body.filter((m) => m.batch && !m.superseded).map((m) => m.round)], ['assistant', 'Valmis.', stood, [{ n: 1, changed: ['example.js'] }]])
   assert.equal(chat.body.filter((m) => /Katselmointikierros 2/.test(m.text)).length, 0)
+  // One plain comment is kept in the conversation in the person's own words. The worker still gets it as a comment on its work, and is told that a question is answered without a change and that it is not the one to say where the result is tried.
+  assert.equal(chat.body.findLast((m) => m.review).text, 'Missä voin kokeilla tätä?')
+  assert.match(seen.at(-1).prompt, /If a comment only asks something, change nothing and answer it in your summary\..*Do not tell the person where or how to open the result[^\n]*\nKatselmoinnin kommentit:\n- Missä voin kokeilla tätä\?\n\nOriginal task:\nVaihda luku/)
+  assert.match(chat.body.find((m) => m.review).text, /^Katselmoinnin kommentit:\n- example\.js:1 · Käytä lukua 8\n- Älä koske muuhun$/)
   // A round that fails leaves the proposal under review as it was.
   act = () => {
     throw Error('VM ei vastaa')
@@ -1274,7 +1278,7 @@ test('waiting tasks run one after another on one confirmed start: each result wa
 test('a message goes straight to the isolated worker, which reads the project itself: an answer leaves no copy behind, a change comes back as a proposal, and nothing is attached', async (t) => {
   const seen = []
   let act = () => {}
-  const { run, file, home } = setup(t, {
+  const { run, file, home, db, p } = setup(t, {
     history: true,
     edit: true,
     models: ['manual', 'vm-fable'],
@@ -1291,6 +1295,7 @@ test('a message goes straight to the isolated worker, which reads the project it
   await say('Mikä luku tiedostossa on?')
   assert.deepEqual([seen[0].had, chat.body.at(-1).role, chat.body.at(-1).text, chat.body.some((m) => m.batch)], [['example.js'], 'assistant', 'Luku on 42.', false])
   assert.match(seen[0].prompt, /If it only asks or discusses, change no file[\s\S]*Message:\nMikä luku tiedostossa on\?$/)
+  assert.match(seen[0].prompt, /Do not tell the person where or how to open the result: Fxtive shows them a link for trying a change before it is saved\./)
   assert.doesNotMatch(seen[0].prompt, /Earlier in the conversation/)
   // Without a named requirement a test file is refused on the way back, so the worker is told not to write one.
   assert.match(seen[0].prompt, /write its tests first, in a new test file, and add that file to "node" in fxtive\.tests\.json/)
@@ -1300,7 +1305,7 @@ test('a message goes straight to the isolated worker, which reads the project it
   assert.doesNotMatch(seen[0].prompt, /Start the name of each test you add/)
   assert.deepEqual([chat.body.find((m) => m.role === 'user').files, chat.used], [[], 1])
   // The conversation is named after its first message, as with any other model, so it can be found again.
-  assert.equal(chat.title, 'Mikä luku tiedostossa on?')
+  assert.deepEqual([chat.title, db.get(p, chat.id).title], ['Mikä luku tiedostossa on?', 'Mikä luku tiedostossa on?'])
   // Nothing changed, so the copy has done its work and is gone with its remembered start.
   assert.deepEqual(copies(), [])
   // The next message carries what was said before, shortened, so the worker can follow the conversation.
@@ -1356,4 +1361,21 @@ test('the copy Fxtive made for a worker is removed once everything from it is sa
   chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luvuksi 8', talk: true, dir: path.join(home, 'project-tyo-oma') })
   const own = await run('land', { id: chat.id, confirm: (await run('land', { id: chat.id })).token })
   assert.deepEqual([own.applied.length, own.cleared, fs.readFileSync(file, 'utf8'), beside().includes('project-tyo-oma')], [1, undefined, 'const number = 8', true])
+})
+
+test('a conversation left with the placeholder name is shown by its first message, in the list and when opened, without being rewritten', async (t) => {
+  const { run, p, db } = setup(t, { history: true })
+  const old = db.create(p, 'Uusi keskustelu', [{ role: 'user', model: 'manual', text: '  Haluaisin nähdä vettä\nja muuta ' + 'x'.repeat(80), at: 1 }])
+  const named = db.create(p, 'Oma nimi', [{ role: 'user', model: 'manual', text: 'Jotain muuta', at: 1 }])
+  const empty = await run('new')
+  const titles = Object.fromEntries((await run('list')).chats.map((c) => [c.id, c.title]))
+  assert.deepEqual([titles[old.id], titles[named.id], titles[empty.id]], ['Haluaisin nähdä vettä', 'Oma nimi', 'Uusi keskustelu'])
+  assert.deepEqual([(await run('get', { id: old.id })).title, (await run('get', { id: empty.id })).title], ['Haluaisin nähdä vettä', 'Uusi keskustelu'])
+  assert.equal(db.get(p, old.id).title, 'Uusi keskustelu')
+  // Only the person's own first message names it: a conversation that starts with something brought in keeps its name.
+  const brought = db.create(p, 'Uusi keskustelu', [{ role: 'assistant', model: 'työkopio', text: 'Muutosjoukko työkopiosta', at: 1 }])
+  assert.deepEqual([(await run('get', { id: brought.id })).title, (await run('list')).chats.find((c) => c.id === brought.id).title], ['Uusi keskustelu', 'Uusi keskustelu'])
+  // A long first line is cut like a name given at the start.
+  const long = db.create(p, 'Uusi keskustelu', [{ role: 'user', model: 'manual', text: 'y'.repeat(90), at: 1 }])
+  assert.equal((await run('get', { id: long.id })).title.length, 60)
 })

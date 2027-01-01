@@ -1704,3 +1704,19 @@ dialog.wide #buttons {
   margin: 2px 0 6px 20px;
   color: var(--muted);
 }
+
+/* Where an unsaved change is tried. */
+.tryrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tryrow small {
+  flex-basis: 100%;
+  color: var(--muted);
+}

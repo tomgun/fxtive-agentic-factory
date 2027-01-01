@@ -1026,6 +1026,7 @@ test('delegated work runs in a fresh copy within limits and comes back only as p
   assert.match(seen[0].prompt, /REQ-1/)
   assert.match(seen[0].prompt, /Start the name of each test you add/)
   assert.doesNotMatch(seen[0].prompt, /write its tests first, in a new test file/)
+  assert.doesNotMatch(seen[0].prompt, /fxtive-draft\.json/)
   // The worker is told the rules the import enforces, with the size limit that is in force.
   assert.match(seen[0].prompt, /new asset files \(pictures, .*at most 100 MiB each\)/)
   assert.match(seen[0].prompt, /A browser is installed .* screenshots into fxtive-shots\/ here/)
@@ -1281,6 +1282,8 @@ test('a message goes straight to the isolated worker, which reads the project it
   assert.doesNotMatch(seen[0].prompt, /Earlier in the conversation/)
   // Without a named requirement a test file is refused on the way back, so the worker is told not to write one.
   assert.match(seen[0].prompt, /write its tests first, in a new test file, and add that file to "node" in fxtive\.tests\.json/)
+  // It also says in its own words what the change is for, as data beside the work and with no identifier of its own.
+  assert.match(seen[0].prompt, /write fxtive-draft\.json here as \{"requirement": .*"tests": \["path\/of\/test\/file#exact test name"\]\}\]\}.*Give no identifier\./)
   assert.match(seen[0].prompt, /must fail before your change and pass after it/)
   assert.doesNotMatch(seen[0].prompt, /Start the name of each test you add/)
   assert.deepEqual([chat.body.find((m) => m.role === 'user').files, chat.used], [[], 1])

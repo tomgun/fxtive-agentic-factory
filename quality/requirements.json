@@ -1841,7 +1841,7 @@
     },
     {
       "id": "FX-TRACE-03",
-      "must": "Suojatun kriteerin testin, apukoodin, testidatan, testivalinnan, linkin, suojauksen tai tarkistimen muutos vaatii erillisen hyväksynnän, joka sitoo lähtötilan, ehdotetun muutoksen ja perustelun. Vihreä ajo, vanha hyväksyntä, mallin vastaus tai puuttuva lähtötaso ei ohita sitä. Muutos ei saa tuoda uutta poikkeamaa valmistumisreitillä. Tavallinen refaktorointi ei vaadi hyväksyntää. Kun projektilla on hyväksytty lähtötaso, koodimuutos tallennetaan vain tehtävässä, joka nimeää hyväksytyn ja voimassa olevan kriteerin tai jonka tuotu muutosjoukko nimeää vaatimuksensa: ilman sitä tallennus hylätään, eikä tiedosto muutu.",
+      "must": "Suojatun kriteerin testin, apukoodin, testidatan, testivalinnan, linkin, suojauksen tai tarkistimen muutos vaatii erillisen hyväksynnän, joka sitoo lähtötilan, ehdotetun muutoksen ja perustelun. Vihreä ajo, vanha hyväksyntä, mallin vastaus tai puuttuva lähtötaso ei ohita sitä. Muutos ei saa tuoda uutta poikkeamaa valmistumisreitillä. Tavallinen refaktorointi ei vaadi hyväksyntää. Kun projektilla on hyväksytty lähtötaso, koodimuutos tallennetaan vain tehtävässä, joka nimeää hyväksytyn ja voimassa olevan kriteerin, jonka tuotu muutosjoukko nimeää vaatimuksensa tai jonka muutos kantaa omaa luonnosvaatimustaan (FX-WORK-06, operaattorin päätös 1.1.2027): ilman sitä tallennus hylätään, eikä tiedosto muutu.",
       "files": [
         "factory/trace.mjs",
         "factory/commands.mjs",
@@ -4834,6 +4834,77 @@
           "before": "ensure(models.includes(a.model) && /^vm-/.test(a.model),",
           "after": "ensure(true,",
           "test": "factory/tests/commands.mjs#waiting tasks run one after another on one confirmed start: each result waits in its own conversation, nothing is saved, and a cap, a failure, a stop or a nearly spent subscription ends the run"
+        }
+      ]
+    },
+    {
+      "id": "FX-WORK-06",
+      "must": "Työ, jolle ei nimetty vaatimusta, kertoo itse, mitä varten muutos on. Tekijä kirjoittaa työkopioon sivutiedoston fxtive-draft.json: yksi lause ja enintään viisi kriteeriä, kullakin testit, jotka sen osoittavat. Fxtive lukee tiedoston rajattuna datana eikä koskaan tuo sitä projektiin; tiedosto, jota ei voi lukea luonnokseksi, jätetään pois ja se sanotaan. Tekijä ei anna tunnistetta eikä tilaa. Luonnos kulkee toteutuksen muutosjoukon mukana, näkyy sen vieressä ja tallennusikkunassa, ja käyttäjä voi muotoilla tekstin itse (jolloin muotoilijaksi merkitään molemmat; kriteerien määrä säilyy, jotta testit pysyvät omillaan) tai jättää luonnoksen kirjaamatta. Mitään ei kirjoiteta rekisteriin ennen tallennusta: katsominen ei muuta mitään, ja hylätty tai tallentamaton muutos ei jätä luonnosta. Tallennus kirjoittaa luonnoksen rekisteriin Fxtiven antamalla tunnisteella ja linkittää vain testit, jotka ovat silloin olemassa täsmälleen nimetyllä nimellä; puuttuvat nimetään. Tallennus ei hyväksy vaatimusta: se jää luonnokseksi, kunnes käyttäjä hyväksyy sen lähtötasoon erikseen, eikä aiemmin hyväksytty muutu. Projektissa, jolla on hyväksytty lähtötaso, luonnosta kantava muutos saadaan tallentaa ilman nimettyä hyväksyttyä kriteeriä (tarkoituksellinen rajamuutos); ilman luonnosta tai luonnoksen pois jättämisen jälkeen sääntö on ennallaan. Nimetylle vaatimukselle tehty työ ei ota luonnosta.",
+      "files": [
+        "factory/commands.mjs",
+        "factory/batch.mjs",
+        "factory/web/app.js",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+      ],
+      "mutations": [
+        {
+          "id": "M-DRAFTSIDE",
+          "file": "factory/batch.mjs",
+          "before": "  for (const side of [mine, theirs]) side.files = side.files.filter((n) => n !== draftName)\n",
+          "after": "",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+        },
+        {
+          "id": "M-DRAFTNAMED",
+          "file": "factory/commands.mjs",
+          "before": "!ids.length && c.body.length > from",
+          "after": "c.body.length > from",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+        },
+        {
+          "id": "M-DRAFTMAX",
+          "file": "factory/commands.mjs",
+          "before": "rows.length <= 5",
+          "after": "rows.length <= 50",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+        },
+        {
+          "id": "M-DRAFTMIXED",
+          "file": "factory/commands.mjs",
+          "before": "by: same ? m.draft.by : 'mixed'",
+          "after": "by: m.draft.by",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+        },
+        {
+          "id": "M-DRAFTCOUNT",
+          "file": "factory/commands.mjs",
+          "before": "texts.length === m.draft.criteria.length",
+          "after": "true",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+        },
+        {
+          "id": "M-DRAFTDROP",
+          "file": "factory/commands.mjs",
+          "before": "if (a.drop === true) delete m.draft",
+          "after": "if (false) delete m.draft",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+        },
+        {
+          "id": "M-DRAFTTEST",
+          "file": "factory/commands.mjs",
+          "before": "if (!(tests[file]?.cases || []).some((x) => x.name === name)) missing.push(ref)",
+          "after": "if (false) missing.push(ref)",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
+        },
+        {
+          "id": "M-DRAFTGATE",
+          "file": "factory/commands.mjs",
+          "before": "c.body.some((x) => x.draft && !x.superseded) ||",
+          "after": "",
+          "test": "factory/tests/trace.mjs#a change without a named requirement carries the worker's draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving"
         }
       ]
     },

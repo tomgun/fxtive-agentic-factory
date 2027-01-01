@@ -9,7 +9,7 @@
 Yhden kehittäjän paikallinen työkalu MacBookille ja Linuxille. Ei pakollista VPS:ää, Isolagentia, GitHubia tai tietokantaa projektin tarkistamiseen. Tavoite on pitää mallikutsut ja konteksti pieninä ja siirtää laadunvarmistus deterministisiin tarkistuksiin. Fable ja Codex voivat vuorotella ylläpitäjänä tässä repossa. Älä avaa tätä kansiota Fxtiven tuotantoprojektiksi.
 
 - Aloitus ja komennot ovat ALOITA-0.12.md:ssä. Katso tarpeen mukaan ARCHITECTURE.md ja quality/requirements.json. Työpuu ja viimeisimmät testit kertovat ajantasaisen tilanteen.
-- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 103 vaatimusta ja 471 mutaatiota.
+- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 104 vaatimusta ja 479 mutaatiota.
 - 0.12 lisää päätteen, Codex-sovittimen, ylläpitokomennot, suoran vaikutushaun ja agenttien yhteisen jatkon. Claude Code ja Codex on testattu simuloiduilla vastauksilla. Aito kirjautuminen, käyttörajat, macOS ja Docker vaativat kohdeympäristön kokeen.
 - Suosi itsenäisesti loppuun vietyjä, testattavia muutoksia ja lyhyttä raporttia. Älä rakenna ylimääräistä agenttien arviointisilmukkaa.
 
@@ -428,6 +428,14 @@ Atlaksen kehittäjäagentin kehote, jonka operaattori välitti. Periaate (operaa
 - **Kehotteesta jätetty tekemättä perustellusti:** `authoredBy` (Fxtive ei tallenna muotoilijaa; tulee luonnosvaatimuksen askeleessa, määrittely `contract/README.md`:ssä); jäsennyksen oma tiiviste (ei käyttöä); paluusuunnan jäsennysehdotukset (proposal 1 ennallaan); yhden toiminnon avaus Atlakseen ja kohdistettu siirtymä (Fxtivessä ei ole `/atlas`-toimintoa, eikä Atlaksen komentoriviä tai osoitemuotoa tunneta tässä repossa).
 - **Tarkistettu:** testi ensin (epäonnistui versionumeroon ja puuttuvaan kenttään), `./dev quick`, `./dev check` (471 mutaatiota kaadettu, uudet M-ORGID, M-ORGNOAREA, M-ORGBROKEN, M-ORGAREA, M-ORGDUP, M-ORGEMPTY), Python-tarkistukset, Docker-integraatio. **Tekemättä:** koe oikealla Atlas 0.9.0 -lukijalla (Atlasta ei ole tällä koneella tunnetussa paikassa); yhteensopivuus on osoitettu vain omalla lukijalla ja skeemalla. Esimerkkitiedostossa ei ole jäsennystä; esimerkki on README:ssä ja testissä.
 - **Seuraava:** luonnosvaatimus vapaasta viestistä (odottaa operaattorin päätöstä tallennuksesta lähtötason omaavassa projektissa; varovainen oletus: ei muutosta M-NOREQiin) ja sen mukana muotoilijan tallennus ja `authoredBy`. Ehdotukset: ROADMAP F9.
+
+## Valmistunut 1.1.2027 · viesti luonnosvaatimukseksi (Fable, macOS arm64) · FX-WORK-06, FX-TRACE-03, D19
+
+- **Operaattorin päätös 1.1.2027 (valinta A):** luonnos riittää tallennukseen myös projektissa, jolla on hyväksytty lähtötaso. Tallennus ei hyväksy vaatimusta.
+- **Tehty:** tekijän tehtävänanto (ilman nimettyä vaatimusta) pyytää sivutiedoston `fxtive-draft.json`; tuonti lukee sen rajattuna datana muutosjoukon viestiin (`draft`), ei koskaan projektiin; uusi komento `redraft` (teksti ja kriteerien tekstit, tai pois jättö); `land` näyttää luonnoksen, kirjoittaa sen tallennuksessa rekisteriin uudella tunnisteella ja linkittää nimetyt, olemassa olevat testit; tallennussääntö (M-NOREQ) hyväksyy luonnosta kantavan keskustelun. Selaimessa rivi "Tämä muutos toteuttaa: …" (Muokkaa, Älä kirjaa) ja maininta tallennusikkunassa; päätteessä `/land` näyttää ja raportoi luonnoksen.
+- **Tarkistettu:** testi ensin (epäonnistui ensin nykyiseen sääntöön, sitten puuttuvaan lukuun), `./dev quick --browser` (selainkoe: rivi, muokkaus, tallennusikkuna; kuva katsottu), `./dev check` (479 mutaatiota kaadettu), Python-tarkistukset, Docker-integraatio. **Tekemättä:** oikea agenttiajo uudella tehtävänannolla; ei tiedetä, kirjoittaako oikea malli tiedoston oikein.
+- **Rajat ja puutteet:** (1) muotoilija (`agent`/`mixed`) on vain keskustelun luonnoksessa, ei vielä rekisterissä eikä viennissä (`authoredBy`, `contract/README.md`); (2) luonnos kirjataan vain yhteistallennuksessa (`land`), ei yksittäisellä `apply`-komennolla; (3) päätteessä ei ole muokkauskomentoa; (4) jatkokierros (kommentit tekijälle) lukee tiedoston uudelleen samasta kopiosta, käyttäjän oma muotoilu ei siirry uuteen ehdotukseen; (5) olemassa olevan hyväksytyn vaatimuksen virheenkorjaus ei vielä linkity vanhaan kriteeriin, vaan tekijä kirjoittaa uuden luonnoksen tai ei mitään; (6) luonnos ei päädy minkään ominaisuuden alle (ROADMAP F9).
+- **Seuraava pieni tehtävä:** muotoilija rekisteriin ja vientiin (valinnainen kenttä, sisältötunnisteeseen vain käytettynä, fxtive-trace 2.3 `authoredBy`), sitten operaattorin oikea kokeilu selaimesta.
 
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 

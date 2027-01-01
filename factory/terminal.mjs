@@ -845,6 +845,7 @@ async function main() {
           if (extra.proof) say('Testit tallennetaan todistavina: niiden ei tarvitse ensin epäonnistua, mutta niiden pitää mennä läpi nykyisellä koodilla.')
           for (const b of x.batches) say('Muutosjoukko', b.index + 1, b.accept ? '(testit vaatimuksille ' + b.accept.join(', ') + ')' : '', '·', b.files.join(', '))
           for (const l of x.links) say('Linkitetään', l.ref, '←', l.check)
+          if (x.draft) say('Kirjataan luonnosvaatimus (ei hyväksytä):', x.draft.text, ...x.draft.criteria.map((k) => '\n  · ' + k))
           say(x.scope ? 'Tehtävä ' + x.scope.join(', ') + ' suljetaan, jos näyttö riittää.' : 'Keskustelulla ei ole nimettyjä kriteerejä, joten tehtävää ei suljeta.')
           if ((await ask('Testaa, tallenna ja linkitä nämä? Ajaa projektin testit. kyllä > ')) !== 'kyllä') {
             say('Peruttu. Mitään ei tallennettu.')
@@ -854,6 +855,7 @@ async function main() {
           chat = await api('get')
           say('Tallennettu', done.applied.length + '/' + x.batches.length, 'muutosjoukkoa · linkitetty', done.linked, 'testiä ·', done.closed ? 'tehtävä suljettu' : 'tehtävä avoinna')
           if (done.stopped) say('Pysähtyi:', done.stopped + (/todistavina testeinä/.test(done.stopped) ? ' Komento: /land proof' : ''))
+          if (done.drafted) say('Luonnosvaatimus', done.drafted.id, 'kirjattu, ei hyväksytty.', done.drafted.missing.length ? 'Nimettyä testiä ei löytynyt: ' + done.drafted.missing.join(', ') : '')
           if (done.remaining) say('Tehtävästä on vielä ' + done.remaining + ' kriteeriä ilman läpäistyä näyttöä.')
           if (done.commit) say(done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)
           if (done.project) say(done.project)

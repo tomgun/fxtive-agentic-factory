@@ -37,6 +37,8 @@ function hunk(from, to) {
 // and a file changed on both sides stops the import instead of reverting the user's edit.
 // Where a worker leaves pictures of what it made.
 export const shotFolder = 'fxtive-shots/'
+// Where a worker says in its own words what requirement its change is for. Read as data, never a file of the project.
+export const draftName = 'fxtive-draft.json'
 export function fromCopy(p, copy, tests = [], open = [], base, limits = assetLimits) {
   const mb = (n) => Math.max(1, Math.ceil(n / 1048576))
   const mine = list(p),
@@ -45,6 +47,7 @@ export function fromCopy(p, copy, tests = [], open = [], base, limits = assetLim
   // A worker's screenshots are evidence shown beside the result, never a change to the project.
   const shots = theirs.assets.filter((n) => n.startsWith(shotFolder) && /\.(?:png|jpe?g|webp)$/i.test(n))
   for (const side of [mine, theirs]) for (const key of ['files', 'assets']) side[key] = side[key].filter((n) => !n.startsWith(shotFolder))
+  for (const side of [mine, theirs]) side.files = side.files.filter((n) => n !== draftName)
   const known = new Set(mine.files),
     kept = new Set(theirs.files)
   const edits = [],

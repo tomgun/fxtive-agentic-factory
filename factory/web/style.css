@@ -1667,3 +1667,22 @@ dialog.wide #buttons {
   font-size: 11px;
   color: var(--muted);
 }
+
+.draftreq {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--muted);
+  background: #8881;
+  border-radius: 4px;
+}
+.draftreq small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.draftreq details {
+  margin-top: 4px;
+}
+.draftreq details p {
+  margin: 2px 0;
+}

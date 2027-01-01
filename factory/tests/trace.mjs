@@ -2087,6 +2087,83 @@ test('one review of the result runs the same gates as the single steps: a failur
   assert.deepEqual((await run('req')).findings.filter((f) => ['block', 'review'].includes(f.level)), [])
 })
 
+test('a change without a named requirement carries the worker\'s draft requirement: shown beside it, editable, written with the save as a draft with its tests linked, and never accepted by saving', async (t) => {
+  const { run, confirm, put, text, home, dir } = setup(t, both)
+  await confirm()
+  await run('verify')
+  const report = 'tests/report.test.mjs',
+    summary = 'tests/summary.test.mjs'
+  const named = report + '#otsikko kertoo rivimäärän'
+  const draft = { requirement: 'Raportti näyttää otsikossa rivimäärän.', criteria: [{ text: 'Otsikko kertoo tuotujen rivien määrän.', tests: [named, report + '#tätä testiä ei ole'] }, { text: 'Otsikko on suomeksi.' }] }
+  const copy = (name, side, file = report) => {
+    const target = path.join(home, name),
+      src = file.replace('tests/', 'src/').replace('.test', '')
+    fs.cpSync(dir, target, { recursive: true })
+    put(src, "export const title = (n) => 'Rivejä ' + n\n", target)
+    put(file, "import {test} from 'node:test';import assert from 'node:assert/strict';import {title} from '../" + src + "';test('otsikko kertoo rivimäärän',()=>assert.equal(title(3),'Rivejä 3'))\n", target)
+    put('fxtive.tests.json', { ...JSON.parse(text('fxtive.tests.json')), node: [...JSON.parse(text('fxtive.tests.json')).node, file] }, target)
+    if (side !== undefined) put('fxtive-draft.json', side, target)
+    return target
+  }
+  const open = (chat) => chat.body.filter((m) => m.batch)
+  // Without a draft the rule of a project with accepted requirements stands: code changes for a requirement.
+  let chat = await run('new')
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy('plain') })
+  assert.deepEqual(open(chat).map((m) => [m.text.split(' työkopiosta')[0], m.draft]), [['Uudet testit', undefined], ['Muutosjoukko', undefined]])
+  let seen = await run('land', { id: chat.id })
+  assert.equal(seen.draft, undefined)
+  let done = await run('land', { id: chat.id, confirm: seen.token })
+  assert.match(done.stopped, /Koodimuutos tarvitsee hyväksytyn vaatimuksen/)
+  // A side file that cannot be read as a draft is left out and said. It is never a file of the project.
+  for (const bad of ['ei jsonia', { requirement: '' }, { requirement: 'x'.repeat(2001) }, { requirement: 'Liikaa.', criteria: Array(6).fill({ text: 'k' }) }, { requirement: 'Kenttä.', criteria: [{ text: 'k', tests: 'ei lista' }] }]) {
+    chat = await run('new')
+    chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy('bad', bad) })
+    assert.deepEqual([open(chat).map((m) => m.draft), /Luonnosvaatimus jäi pois: /.test(open(chat).at(-1).text)], [[undefined, undefined], true], JSON.stringify(bad))
+    fs.rmSync(path.join(home, 'bad'), { recursive: true })
+  }
+  // The draft rides on the change set of the implementation, as data the tool read and bounded.
+  chat = await run('new')
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy('work', draft) })
+  const at = chat.body.findIndex((m) => m.draft)
+  assert.deepEqual(open(chat).map((m) => [m.batch.changes.map((f) => f.name), m.draft]), [
+    [['fxtive.tests.json', report], undefined],
+    [['src/report.mjs'], { by: 'agent', text: draft.requirement, criteria: [{ text: draft.criteria[0].text, checks: draft.criteria[0].tests }, { text: draft.criteria[1].text, checks: [] }] }],
+  ])
+  // The person's own wording replaces the worker's, and the draft then says both wrote it. A dropped draft is gone.
+  await assert.rejects(run('redraft', { id: chat.id, rev: chat.rev, index: at, text: '' }), /./)
+  await assert.rejects(run('redraft', { id: chat.id, rev: chat.rev, index: at, criteria: ['vain yksi'] }), /Kriteerejä on 2/)
+  await assert.rejects(run('redraft', { id: chat.id, rev: chat.rev, index: at - 1, text: 'Väärä viesti.' }), /ei ole luonnosvaatimusta/)
+  chat = await run('redraft', { id: chat.id, rev: chat.rev, index: at, text: 'Raportin otsikko näyttää rivimäärän.' })
+  assert.deepEqual([chat.body[at].draft.by, chat.body[at].draft.text, chat.body[at].draft.criteria[0].checks], ['mixed', 'Raportin otsikko näyttää rivimäärän.', draft.criteria[0].tests])
+  const before = text('fxtive.requirements.json')
+  seen = await run('land', { id: chat.id })
+  assert.deepEqual(seen.draft, { by: 'mixed', text: 'Raportin otsikko näyttää rivimäärän.', criteria: [draft.criteria[0].text, draft.criteria[1].text] })
+  // Looking wrote nothing. The save writes the code and, with it, the draft under an identifier the tool gives.
+  assert.equal(text('fxtive.requirements.json'), before)
+  done = await run('land', { id: chat.id, confirm: seen.token })
+  assert.deepEqual([done.applied.length, done.stopped, done.drafted], [2, undefined, { id: 'R-18', linked: 1, missing: [report + '#tätä testiä ei ole'] }])
+  const reg = JSON.parse(text('fxtive.requirements.json')).requirements.find((r) => r.id === 'R-18')
+  assert.deepEqual(reg, { id: 'R-18', text: 'Raportin otsikko näyttää rivimäärän.', criteria: [{ id: 'C-1', text: draft.criteria[0].text, checks: [named] }, { id: 'C-2', text: draft.criteria[1].text }] })
+  // Saving accepted nothing: the new requirement is a draft with its own evidence, and what was accepted is as it was.
+  const d = await run('req')
+  assert.deepEqual(d.criteria.filter((c) => c.requirement === 'R-18').map((c) => [c.ref, c.intent, c.accepted, c.proposed.verification]), [['R-18/C-1', 'draft', null, 'passed'], ['R-18/C-2', 'draft', null, 'unlinked']])
+  assert.deepEqual(d.criteria.filter((c) => c.requirement === 'R-17').map((c) => c.intent), ['accepted', 'accepted'])
+  assert.deepEqual(d.findings.filter((f) => f.level === 'block'), [])
+  // A dropped draft is not written, and without it the rule stands again.
+  chat = await run('new')
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy('again', draft, summary) })
+  chat = await run('redraft', { id: chat.id, rev: chat.rev, index: chat.body.findIndex((m) => m.draft), drop: true })
+  assert.equal(chat.body.some((m) => m.draft), false)
+  seen = await run('land', { id: chat.id })
+  assert.match((await run('land', { id: chat.id, confirm: seen.token })).stopped, /Koodimuutos tarvitsee hyväksytyn vaatimuksen/)
+  // Work for a named requirement needs no draft and takes none.
+  chat = await run('new')
+  const forNamed = copy('named', draft, summary)
+  put('fxtive.tests.json', { ...JSON.parse(fs.readFileSync(path.join(forNamed, 'fxtive.tests.json'), 'utf8')), requirements: { 'R-17': [summary] } }, forNamed)
+  chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: forNamed, changes: ['R-17'] })
+  assert.equal(chat.body.some((m) => m.draft), false)
+})
+
 test('one field for everything: a reply is an answer or a proposal by its block, and never a change to code', async (t) => {
   const prompts = []
   let answer = ''

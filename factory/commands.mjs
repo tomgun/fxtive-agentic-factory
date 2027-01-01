@@ -17,7 +17,7 @@ import {
   baseOf,
   redStage,
 } from './verify.mjs'
-import { batch, fromCopy, visible, commitBatch, materialize, assetBytes, shotFolder } from './batch.mjs'
+import { batch, fromCopy, visible, commitBatch, materialize, assetBytes, shotFolder, draftName } from './batch.mjs'
 import { contents, stateOf, evidenceOf, rawRegister, saveRegister, writeProfile, hasFile } from './ledger.mjs'
 import {
   decide,
@@ -99,6 +99,28 @@ function upgrade(p, c) {
     }
   return c
 }
+// A worker's draft requirement as bounded data: one sentence, at most five criteria, each with the
+// tests that show it. Whatever else the file holds is ignored. The worker gives no identifier and
+// no state: the tool does, when the change is saved.
+function draftOf(raw) {
+  const str = (v, max) => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : '')
+  let x
+  try {
+    x = JSON.parse(raw)
+  } catch {
+    throw Error('tiedosto ei ole JSONia')
+  }
+  const text = str(x?.requirement, 2000)
+  ensure(text, 'vaatimuksen lause puuttuu tai on liian pitkä')
+  const rows = x.criteria === undefined ? [] : x.criteria
+  ensure(Array.isArray(rows) && rows.length <= 5, 'kriteerejä saa olla enintään 5')
+  const criteria = rows.map((c) => {
+    const tests = c?.tests === undefined ? [] : c.tests
+    ensure(str(c?.text, 2000) && Array.isArray(tests) && tests.length <= 10 && tests.every((k) => typeof k === 'string' && k.length <= 400 && /^[\w][\w./-]*#./.test(k)), 'kriteerin teksti tai testit ovat virheelliset')
+    return { text: str(c.text, 2000), checks: [...new Set(tests)] }
+  })
+  return { by: 'agent', text, criteria }
+}
 // What a worker is told. The rules repeat what the import enforces, so honest work is not rejected.
 function taskFor(text, ids, context, fileLimit) {
   return (
@@ -108,7 +130,7 @@ function taskFor(text, ids, context, fileLimit) {
         ids.join(', ') +
         '. Put their tests in a new test file, and add that file to "node" and to their "requirements" entry in fxtive.tests.json. Change an existing test file only when fxtive.tests.json already links it to one of them. Never change fxtive.requirements.json, and never remove or weaken any other entry: a result that does is refused whole.' +
         ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file". Write each test name out as one plain string, never built in a loop or from variables, and give every criterion you were asked to cover a test of its own.'
-      : '. One exception: when you change behaviour that a test can check, write its tests first, in a new test file, and add that file to "node" in fxtive.tests.json. Change nothing else in fxtive.tests.json and add no "requirements" entry. The new tests must fail before your change and pass after it; a new test that already passes is refused. Write each test name out as one plain string. Never change an existing test file: a result that does is refused whole. If the task cannot be done without changing an existing test, stop and say which requirement is affected.') +
+      : '. One exception: when you change behaviour that a test can check, write its tests first, in a new test file, and add that file to "node" in fxtive.tests.json. Change nothing else in fxtive.tests.json and add no "requirements" entry. The new tests must fail before your change and pass after it; a new test that already passes is refused. Write each test name out as one plain string. Never change an existing test file: a result that does is refused whole. If the task cannot be done without changing an existing test, stop and say which requirement is affected. Also say what the change is for: write fxtive-draft.json here as {"requirement": "one sentence a person can accept or refuse", "criteria": [{"text": "one statement a test can check", "tests": ["path/of/test/file#exact test name"]}]}, in the language of the task, with one to five criteria and only tests you added. It is shown to the person beside your result, recorded as a draft requirement only when they save the change, and never added to the project. Give no identifier. Write no such file when you only answer a question or change nothing a person would notice.') +
     ' Finish with a short summary of what you changed and what you could not verify, written in the language of the task for a person who does not read code.' +
     (context ? '\n\nRequirements in force. Treat as fixed limits, not as text to edit:\n' + context : '') +
     '\n\nTask:\n' +
@@ -174,7 +196,7 @@ export function createEngine({
     ...(db && edit && trust ? ['scope', 'done'] : []),
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
-    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land'] : []),
+    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land', 'redraft'] : []),
     ...(db && edit && vcs?.review ? ['branch'] : []),
     ...(plans ? ['plan'] : []),
     ...(db && edit && work ? ['delegate', 'series'] : []),
@@ -282,6 +304,15 @@ export function createEngine({
     add(acceptance, ids.length ? 'Hyväksymisehdon muutos (' + ids.join(', ') + ')' : 'Uudet testit')
     add(work, 'Muutosjoukko')
     if (kept.length) c.body.at(-1).shots = kept
+    // Work that no requirement was named for says itself what it is for. The draft rides on the
+    // change set and is written nowhere until that change is saved.
+    if (!ids.length && c.body.length > from && list(copy).files.includes(draftName)) {
+      try {
+        c.body.at(-1).draft = draftOf(read(copy, draftName).text)
+      } catch (e) {
+        c.body.at(-1).text += '. Luonnosvaatimus jäi pois: ' + e.message
+      }
+    }
     // A copy beside the project can be opened in the preview before its changes are saved.
     const parent = (root) => root.slice(0, root.lastIndexOf('/'))
     if (parent(copy.root) === parent(p.root)) for (const m of c.body.slice(from)) m.copy = copy.name
@@ -893,8 +924,10 @@ export function createEngine({
       const proof = a.proof === true
       ensure(a.proof === undefined || proof, 'Tuntematon valinta.')
       ensure(!proof || open.every(({ m }) => m.batch.accept), 'Todistavina tallennetaan vain testejä. Tässä on myös toteutuksen muutos.')
-      const token = sum([open.map(({ m }) => m.batch.id), links, snapshot(p).digest, t.rev || 0, proof])
-      const seen = { batches: open.map(({ m, index }) => ({ index, accept: m.batch.accept || null, files: m.batch.changes.map((f) => f.name) })), links, scope: scopeOf(start) || null, token }
+      // The draft requirement that goes into the register with this save, as the person last saw it.
+      const draft = open.map(({ m }) => m.draft).find(Boolean)
+      const token = sum([...(draft ? [draft] : []), open.map(({ m }) => m.batch.id), links, snapshot(p).digest, t.rev || 0, proof])
+      const seen = { ...(draft ? { draft: { by: draft.by, text: draft.text, criteria: draft.criteria.map((k) => k.text) } } : {}), batches: open.map(({ m, index }) => ({ index, accept: m.batch.accept || null, files: m.batch.changes.map((f) => f.name) })), links, scope: scopeOf(start) || null, token }
       if (a.confirm === undefined) return seen
       ensure(a.confirm === token, 'Muutosjoukot tai projekti muuttuivat. Katso ne uudelleen.')
       const out = { applied: [], linked: 0, closed: false, steps: 0 }
@@ -911,6 +944,24 @@ export function createEngine({
           ensure(r.ok, 'Testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + (failed.includes(redStage) && open.every(({ m }) => m.batch.accept) ? '. Jos testit osoittavat käytöstä, joka toimii jo, tallenna ne todistavina testeinä.' : ''))
           c = await call('apply', { index, digest: c.body[index].batch.id })
           out.applied.push(index)
+        }
+        if (draft) {
+          // Written as a draft under an identifier given here. Nothing is approved: it enters the
+          // accepted baseline only by the person's own separate decision.
+          const raw = rawRegister(p)
+          const id = amend(raw, { op: 'add', text: draft.text, criteria: draft.criteria.map((k) => k.text) }, takenOf(p, look(p).t))
+          // A link is made only to a test that is there now, by its exact name.
+          const tests = stateOf(contents(p)).tests,
+            missing = []
+          let linked = 0
+          for (const [i, k] of draft.criteria.entries())
+            for (const ref of k.checks) {
+              const [file, name] = [ref.slice(0, ref.indexOf('#')), ref.slice(ref.indexOf('#') + 1)]
+              if (!(tests[file]?.cases || []).some((x) => x.name === name)) missing.push(ref)
+              else linked += Boolean(amend(raw, { op: 'link', ref: id + '/C-' + (i + 1), check: ref }))
+            }
+          saveRegister(p, raw)
+          out.drafted = { id, linked, missing }
         }
         if (links.length) {
           const offer = await call('propose', { auto: 'links', scope: false })
@@ -1380,6 +1431,19 @@ export function createEngine({
       } finally {
         running.delete(c.id)
       }
+    } else if (a.op === 'redraft') {
+      // The person's wording of the draft requirement, or their choice not to record one.
+      const m = c.body[a.index]
+      ensure(m?.draft && m.batch && !m.batch.applied && !m.superseded, 'Viestissä ei ole luonnosvaatimusta.')
+      if (a.drop === true) delete m.draft
+      else {
+        const texts = a.criteria === undefined ? m.draft.criteria.map((k) => k.text) : a.criteria
+        ensure(Array.isArray(texts) && texts.length === m.draft.criteria.length, 'Kriteerejä on ' + m.draft.criteria.length + '. Muuta niiden tekstiä, älä määrää.')
+        const next = { text: a.text === undefined ? m.draft.text : short(a.text, 2000, 'Kirjoita vaatimus yhdellä lauseella.'), criteria: m.draft.criteria.map((k, i) => ({ ...k, text: short(texts[i], 2000, 'Kirjoita kriteerin teksti.') })) }
+        // A text the person changed is no longer the worker's alone.
+        const same = next.text === m.draft.text && next.criteria.every((k, i) => k.text === m.draft.criteria[i].text)
+        m.draft = { by: same ? m.draft.by : 'mixed', ...next }
+      }
     } else if (a.op === 'scope') {
       // A task names the criteria it works on. The requirement outlives the task.
       ensure(Array.isArray(a.refs) && a.refs.length >= 1 && a.refs.length <= 20 && a.refs.every((r) => typeof r === 'string'))
@@ -1624,7 +1688,9 @@ export function createEngine({
           // The task names its criteria, or an imported change set names the requirement it is for.
           const scope = scopeOf(c) || [],
             named = c.body.flatMap((x) => x.batch?.accept || [])
+          // Or the change carries its own draft requirement, which is written with the save and stays a draft.
           ensure(
+            c.body.some((x) => x.draft && !x.superseded) ||
             before.decision.criteria.some((x) => (scope.includes(x.ref) || named.includes(x.requirement)) && x.accepted && x.intent !== 'retired'),
             'Koodimuutos tarvitsee hyväksytyn vaatimuksen. Kuvaa muutos ja hyväksy vaatimusehdotus, tai nimeä tehtävän kriteerit: /req scope VIITE',
           )

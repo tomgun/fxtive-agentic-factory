@@ -1282,6 +1282,26 @@ function message(m, index) {
     // An application that needs its own server is started from the same copy.
     if (conf.operations.includes('server')) a.append(btn('Käynnistä tämä ehdotus palvelimena', () => serverDialog(undefined, m.copy), 'flink'))
   }
+  // What the worker says the change is for. It becomes a draft requirement when the change is saved,
+  // with the wording the person leaves here, and is never accepted by that.
+  if (m.draft && m.batch && !m.batch.applied && !m.superseded) {
+    const box = el('div', null, 'draftreq')
+    box.append(el('b', 'Tämä muutos toteuttaa: '), el('span', m.draft.text), el('small', 'Luonnos, ei vielä hyväksytty vaatimus. Kirjataan luonnoksena, kun tallennat muutoksen.'))
+    if (m.draft.criteria.length) {
+      const more = el('details')
+      more.append(el('summary', 'Kriteerit (' + m.draft.criteria.length + ')'), ...m.draft.criteria.map((k) => el('p', k.text + (k.checks.length ? ' · testit: ' + k.checks.map((x) => x.slice(x.indexOf('#') + 1)).join(', ') : ' · ei testiä'))))
+      box.append(more)
+    }
+    if (!c.busy && !c.archived && conf.operations.includes('redraft'))
+      box.append(
+        btn('Muokkaa', () => draftDialog(index, m.draft), 'flink'),
+        btn('Älä kirjaa', async () => {
+          c = await api('redraft', { index, drop: true })
+          render()
+        }, 'flink'),
+      )
+    a.append(box)
+  }
   // Pictures of the result, such as a worker's screenshots. Each is fetched when the message is drawn.
   if (m.shots?.length) {
     const strip = el('div', null, 'shots')
@@ -2183,6 +2203,28 @@ async function branchDialog() {
   action('Sulje', close)
   if (conf.operations.includes('push') && (await api('policy')).push) action('Puske haara…', () => pushDialog(false))
 }
+// The person's own wording of the draft requirement. The number of criteria stays: each keeps its tests.
+function draftDialog(index, draft) {
+  const field = (value, label) => {
+    const f = el('input')
+    f.value = value
+    f.maxLength = 2000
+    f.setAttribute('aria-label', label)
+    return f
+  }
+  const text = field(draft.text, 'Vaatimus')
+  const rows = draft.criteria.map((k, i) => field(k.text, 'Kriteeri ' + (i + 1)))
+  dialog('Luonnosvaatimus', el('p', 'Vaatimus yhdellä lauseella. Se kirjataan luonnoksena, kun tallennat muutoksen.'), text, ...(rows.length ? [el('h3', 'Kriteerit')] : []), ...rows)
+  action(
+    'Tallenna teksti',
+    async () => {
+      c = await api('redraft', { index, text: text.value, criteria: rows.map((r) => r.value) })
+      $('modal').close()
+      render()
+    },
+    true,
+  )
+}
 async function landDialog(proof = false) {
   const extra = proof ? { proof: true } : {}
   const x = await api('land', extra)
@@ -2197,6 +2239,7 @@ async function landDialog(proof = false) {
       el('p', b.files.join(', ')),
     ]),
     ...(x.links.length ? [el('b', 'Linkitettävät testit'), ...x.links.map((l) => el('p', l.ref + ' ← ' + l.check))] : []),
+    ...(x.draft ? [el('b', 'Kirjataan luonnosvaatimus'), el('p', x.draft.text), ...x.draft.criteria.map((k) => el('p', '· ' + k)), el('small', 'Tallennus ei hyväksy vaatimusta: se jää luonnokseksi, kunnes hyväksyt sen erikseen.')] : []),
     ...(proof ? [el('p', 'Nämä testit tallennetaan todistavina: ne osoittavat käytöstä, joka toimii jo, joten niiden ei tarvitse ensin epäonnistua. Niiden pitää mennä läpi nykyisellä koodilla.', 'warning')] : []),
     el(
       'p',
@@ -2224,7 +2267,8 @@ async function landDialog(proof = false) {
             done.linked +
             ' testiä · tehtävä ' +
             (done.closed ? 'suljettu' : 'avoin') +
-            (done.remaining ? ' · ' + done.remaining + ' kriteeriä vielä ilman läpäistyä näyttöä' : ''),
+            (done.remaining ? ' · ' + done.remaining + ' kriteeriä vielä ilman läpäistyä näyttöä' : '') +
+            (done.drafted ? ' · luonnosvaatimus ' + done.drafted.id + ' kirjattu, ei hyväksytty' + (done.drafted.missing.length ? ' (' + done.drafted.missing.length + ' nimettyä testiä ei löytynyt)' : '') : ''),
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
         ...(done.commit ? [el('small', done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)] : []),

@@ -505,9 +505,20 @@ try {
   // A picture the worker left of its result is shown beside the change set and stays out of the project.
   mkdirSync(join(work, 'fxtive-shots'))
   writeFileSync(join(work, 'fxtive-shots', 'mobile.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  // The worker's own words for what the change is for: shown beside the change set, never a file of the project.
+  writeFileSync(join(work, 'fxtive-draft.json'), JSON.stringify({ requirement: 'Tekijän rivi on sinivihreä.', criteria: [{ text: 'Luokka worker värittää tekstin.' }] }))
   await button('Tuo muutokset')
   await q('#modal').waitFor({ state: 'hidden' })
   await page.getByText('Muutosjoukko työkopiosta labwork').waitFor()
+  assert.match(await q('.draftreq').textContent(), /Tämä muutos toteuttaa: Tekijän rivi on sinivihreä\.Luonnos, ei vielä hyväksytty vaatimus/)
+  // The person words it themselves before anything is recorded.
+  await q('.draftreq').getByRole('button', { name: 'Muokkaa' }).click()
+  await q('#modal').getByLabel('Vaatimus').fill('Tekijän rivi erottuu värillä.')
+  await button('Tallenna teksti')
+  await q('#modal').waitFor({ state: 'hidden' })
+  await page.getByText('Tämä muutos toteuttaa: Tekijän rivi erottuu värillä.').waitFor()
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'draft-requirement.png') })
+  assert.equal(existsSync(join(other, 'fxtive-draft.json')), false)
   await page.getByText('.worker { color: teal }').first().waitFor()
   await page.waitForFunction(() => document.querySelector('.shots img')?.naturalWidth === 1)
   // The change set can be tried from the work copy before it is saved.
@@ -522,6 +533,7 @@ try {
   await button('Katselmoi ja tallenna kaikki')
   await page.getByText('Tehtävällä ei ole nimettyjä kriteerejä').waitFor()
   assert.match(await q('#body').textContent(), /style\.css/)
+  assert.match(await q('#body').textContent(), /Kirjataan luonnosvaatimusTekijän rivi erottuu värillä\.· Luokka worker värittää tekstin\.Tallennus ei hyväksy vaatimusta/)
   await button('Tallenna')
   await page.getByRole('heading', { name: 'Pysähtyi' }).waitFor()
   assert.match(await q('#body').textContent(), /Tallennettu 0 \/ 1 muutosjoukkoa/)

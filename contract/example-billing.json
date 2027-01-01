@@ -1,6 +1,6 @@
 {
   "contract": "fxtive-trace",
-  "schema": "2.1",
+  "schema": "2.2",
   "project": {
     "id": "laskutus-esimerkki"
   },

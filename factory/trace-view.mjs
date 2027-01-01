@@ -5,9 +5,12 @@ import { inForce } from './trace-decide.mjs'
 // code, logs, secrets, names or machine paths. Wall-clock time is kept outside the comparable content.
 // An item of a requirement or criterion is the version in force. A pending change is a separate
 // `proposal` item, and every link hangs on the version it belongs to.
-// 2.1 adds optional fields only: a reader of 2.0 reads a 2.1 file and ignores what it does not know.
-export const contract = { name: 'fxtive-trace', major: 2, minor: 1 }
-export function exportView({ project, candidate, decision, producer, legacy = [] }) {
+// 2.1 and 2.2 add optional fields only: a reader of 2.0 reads the file and ignores what it does not know.
+// 2.2: `organization` is the person's own arrangement of areas and features. It is a reading aid
+// beside the items: it adds no item and no relation, and an area or feature has no intent,
+// protection or verification of its own.
+export const contract = { name: 'fxtive-trace', major: 2, minor: 2 }
+export function exportView({ project, candidate, decision, producer, legacy = [], organization }) {
   const source = 'workdir'
   const ref = (id) => ({ project, source, id })
   const list = new Map(),
@@ -120,6 +123,16 @@ export function exportView({ project, candidate, decision, producer, legacy = []
       const id = ['criterion:', 'requirement:', 'test:'].map((kind) => kind + f.target).find((x) => list.has(x))
       return { level: f.level, code: f.code, about: f.target, ...(id ? { ref: ref(id) } : {}), message: f.message }
     }),
+    // Absent when no arrangement was given. The stored ids and the stored order, never ones made from names.
+    ...(organization
+      ? {
+          organization: {
+            basis: 'claim',
+            areas: organization.areas.map((a) => ({ id: a.id, title: a.name })),
+            features: organization.features.map((f) => ({ id: f.id, ...(f.area ? { areaId: f.area } : {}), title: f.name, requirements: f.requirements.map((id) => ref('requirement:' + id)) })),
+          },
+        }
+      : {}),
     items: [...list.values()].sort((a, b) => cmp(a.ref.id, b.ref.id)),
     relations: rows.sort((a, b) => cmp(order(a), order(b))),
   }
@@ -138,12 +151,33 @@ export function readView(data) {
   const known = new Set(data.items.map((x) => key(x.ref)))
   if (known.size !== data.items.length) throw Error('Sama tunniste on tietonäkymässä kahdesti.')
   const broken = data.relations.filter((x) => !ok(x.from) || !ok(x.to) || !known.has(key(x.from)) || !known.has(key(x.to)))
+  // The arrangement, when one was sent. A membership whose requirement is not an item of this view,
+  // and a feature in an area that is not listed, are returned apart like a broken relation.
+  const o = data.organization
+  let organization
+  if (o !== undefined) {
+    const named = (x) => x && typeof x.id === 'string' && x.id && typeof x.title === 'string'
+    if (!o || !Array.isArray(o.areas) || !Array.isArray(o.features) || !o.areas.every(named) || !o.features.every((f) => named(f) && Array.isArray(f.requirements)))
+      throw Error('Tietonäkymän jäsennys on virheellinen.')
+    const ids = [...o.areas, ...o.features].map((x) => x.id)
+    if (new Set(ids).size !== ids.length) throw Error('Sama tunniste on tietonäkymän jäsennyksessä kahdesti.')
+    const areas = new Set(o.areas.map((a) => a.id)),
+      lost = []
+    const features = o.features.map((f) => {
+      if (f.areaId !== undefined && !areas.has(f.areaId)) lost.push({ feature: f.id, area: f.areaId })
+      const good = (r) => ok(r) && r.id.startsWith('requirement:') && known.has(key(r))
+      for (const r of f.requirements) if (!good(r)) lost.push({ feature: f.id, ref: r })
+      return { ...f, requirements: f.requirements.filter(good) }
+    })
+    organization = { areas: o.areas, features, broken: lost }
+  }
   return {
     project: data.project.id,
     schema: data.schema,
     items: data.items,
     relations: data.relations.filter((x) => !broken.includes(x)),
     broken,
+    ...(organization ? { organization } : {}),
     // An imported file is a claim by its producer. It is never proof of approval here.
     trusted: false,
   }

@@ -1,10 +1,10 @@
-# fxtive-trace 2.1 ja fxtive-proposal 1 · sopimukset toiselle työkalulle
+# fxtive-trace 2.2 ja fxtive-proposal 1 · sopimukset toiselle työkalulle
 
 Pieni versioitu JSON-näkymä, jonka toinen työkalu (esimerkiksi Atlas) voi lukea paikallisesta tiedostosta. Yhteistä palvelinta, tietokantaa tai ajonaikaista riippuvuutta ei ole. Fxtiven sisäinen malli (`fxtive.requirements.json`, luotettu tila) pysyy itsenäisenä: tämä on sen projektio.
 
 | Osa | Polku |
 | --- | --- |
-| Koneellisesti validoitava sopimus | `contract/fxtive-trace-2.schema.json` (JSON Schema 2020-12, kattaa versiot 2.0 ja 2.1) |
+| Koneellisesti validoitava sopimus | `contract/fxtive-trace-2.schema.json` (JSON Schema 2020-12, kattaa versiot 2.0, 2.1 ja 2.2) |
 | Esimerkkivienti laskutusesimerkistä | `contract/example-billing.json` |
 | Tuottaja ja lukija | `factory/trace.mjs`: `exportView`, `readView`, vakio `contract` |
 | Työhakemiston sisältötunniste | sääntö alla, vertailuaineisto `contract/fixtures/workdir-digest.json`, Python-viitetoteutus `contract/workdir_digest.py` |
@@ -12,9 +12,10 @@ Pieni versioitu JSON-näkymä, jonka toinen työkalu (esimerkiksi Atlas) voi luk
 | Sopimustestit | `factory/tests/trace.mjs` (nimet alla), `factory/tests/journey.mjs`, `checks/test_contract.py` |
 | Tuottaminen | `fxtive req export KANSIO` tai keskustelussa `/req export` |
 
-Ajo: `node --test --test-name-pattern='exported view|checked-in billing|unapproved proposal|same name stay|contract 2.1|working directory identifier|proposal from another tool' factory/tests/trace.mjs` ja `python3 -m unittest checks.test_contract`.
+Ajo: `node --test --test-name-pattern='exported view|checked-in billing|unapproved proposal|same name stay|contract 2|working directory identifier|proposal from another tool' factory/tests/trace.mjs` ja `python3 -m unittest checks.test_contract`.
 
 - "contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader"
+- "contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals"
 - "the working directory identifier is the published one for every fixture"
 - "a proposal from another tool validates against the published schema, is read as written and gains no authority"
 
@@ -23,6 +24,39 @@ Ajo: `node --test --test-name-pattern='exported view|checked-in billing|unapprov
 - "an unapproved proposal never changes the description of the accepted version"
 - "manual checks with the same name stay separate, and evidence belongs to one check, one criterion version and one content"
 - "the exported view states no more than the decision, keeps every identifier single and is the same for the same input in any order"
+
+## Versio 2.2 · valinnainen jäsennys
+
+Versio 2.2 lisää yhden valinnaisen juurikentän `organization`. Mikään aiempi kenttä ei muutu, eikä kenttä lisää kohteita (`items`) tai suhteita (`relations`): versiota 2.0 tai 2.1 lukeva työkalu lukee saman tiedoston kuin ennenkin. Testi varmistaa, että näkymä ilman kenttää on täsmälleen sama näkymä.
+
+```json
+"organization": {
+  "basis": "claim",
+  "areas": [{ "id": "a1", "title": "Tuonti" }],
+  "features": [
+    { "id": "f2", "areaId": "a1", "title": "Rivirajat",
+      "requirements": [{ "project": "laskutus-esimerkki", "source": "workdir", "id": "requirement:R-17" }] }
+  ]
+}
+```
+
+- **Mitä se on.** Fxtiven projektinäkymän alueet ja ominaisuudet (DECISIONS.md D21): käyttäjän oma jäsennys lukemista varten. Se on tallessa Fxtiven omassa tilassa tällä koneella, ei projektikansiossa eikä hyväksytyssä lähtötasossa. Siksi `basis` on `claim`, eikä kenttä kuulu lähteen `sources[].revision` kattamaan sisältöön: sama työhakemisto voi tuottaa eri jäsennyksen toisella koneella.
+- **Tunnisteet.** `a1`, `f2` ja niin edelleen ovat Fxtiven antamia, projektikohtaisia ja pysyviä. Nimen muutos tai siirto toiselle alueelle ei vaihda tunnistetta, eikä tunnistetta käytetä uudelleen. Alueet ja ominaisuudet jakavat yhden numeroinnin.
+- **Järjestys** on käyttäjän oma ja säilyy sellaisenaan.
+- **Jäsenyys.** Sama vaatimus voi olla usean ominaisuuden alla, ja vaatimus voi olla jäsentämättä. Jäsenyys ei muuta vaatimuksen tunnistetta, sisältötunnistetta, hyväksyntää, suojausta eikä näyttöä. `areaId` puuttuu, kun ominaisuus ei ole minkään alueen alla.
+- **Ei omaa tilaa.** Alueella ja ominaisuudella ei ole hyväksyntää, suojausta eikä todentamistilaa. Yhteenveto lasketaan vaatimus- ja kriteerikohteista, kukin kerran, ja hyväksytty kokonaisuus (`basis: decision`) erillään luonnoksista.
+- **Puuttuva ja tyhjä.** Kenttä puuttuu, kun jäsennystä ei toimitettu. Fxtive jättää sen pois, kunnes projektissa on vähintään yksi alue tai ominaisuus. Tyhjät listat tarkoittavat toimitettua tyhjää jäsennystä.
+- **Rikkinäinen jäsenyys.** Fxtive vie jäsenyydet sellaisina kuin ne on tallennettu, myös viitteen vaatimukseen, joka on sittemmin poistunut rekisteristä. Lukija (`readView`) palauttaa erikseen jäsenyyden, jonka viite ei ole tämän näkymän vaatimuskohde (myös toisen projektin viite), ja ominaisuuden, jonka `areaId` ei ole listassa. Sama alueen tai ominaisuuden tunniste kahdesti hylätään virheellä.
+- **Mitä ei viedä.** Ideoita, henkilökohtaista Seuraavaksi-listaa, ohituksia eikä näkymäasetuksia.
+
+Harkittu ja jätetty pois:
+
+- **Muotoilijan alkuperä (`authoredBy`).** Fxtive ei vielä tallenna, muotoiliko vaatimuksen tekstiversion ihminen vai agentti, eikä sitä voi päätellä tekstistä tai hyväksynnästä. Pelkkää arvoa `unknown` ei viedä. Kenttä lisätään, kun tieto on olemassa: valinnainen, tekstiversiokohtainen, arvot `human`, `agent`, `mixed`, `unknown`, vaatimus- ja ehdotuskohteissa; ilman nimeä, käyttäjätunnusta tai istuntotunnistetta, ja erillään kentistä `basis`, `category` ja `axes`.
+- **Jäsennyksen oma revisio tai tiiviste.** Käyttöä ei vielä ole. Lukija voi laskea tiivisteen kentästä itse.
+- **Alueet ja ominaisuudet kohteina tai suhteina.** Ne rikkoisivat lukijan, joka validoi tuntemansa tyypit tarkasti.
+- **Jäsennysehdotusten paluusuunta** (uusi alue, uusi ominaisuus, jäsenyys). fxtive-proposal 1 on ennallaan. Jos paluusuunta tehdään, se käsitellään erillään vaatimusten hyväksynnästä, ja ehdotus viittaa alueeseen ja ominaisuuteen näillä tunnisteilla.
+
+Koko: Fxtive ei katkaise vientiä. Rekisterin lukija ottaa enintään 500 vaatimusta ja 50 kriteeriä kustakin, ja jäsennyksessä on enintään 40 aluetta ja 600 ominaisuutta. Suurin mahdollinen vienti voi siis ylittää lukijan rajat (esimerkiksi 20 000 kohdetta); lukijan pitää silloin hylätä tiedosto eikä lukea siitä osaa.
 
 ## Versio 2.1 · vain valinnaisia lisäyksiä
 

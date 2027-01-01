@@ -9,7 +9,7 @@
 Yhden kehittäjän paikallinen työkalu MacBookille ja Linuxille. Ei pakollista VPS:ää, Isolagentia, GitHubia tai tietokantaa projektin tarkistamiseen. Tavoite on pitää mallikutsut ja konteksti pieninä ja siirtää laadunvarmistus deterministisiin tarkistuksiin. Fable ja Codex voivat vuorotella ylläpitäjänä tässä repossa. Älä avaa tätä kansiota Fxtiven tuotantoprojektiksi.
 
 - Aloitus ja komennot ovat ALOITA-0.12.md:ssä. Katso tarpeen mukaan ARCHITECTURE.md ja quality/requirements.json. Työpuu ja viimeisimmät testit kertovat ajantasaisen tilanteen.
-- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 103 vaatimusta ja 465 mutaatiota.
+- Julkaisun Linux-tarkistuksessa läpäistiin 142 testiä ja kaikki 40 kohdistettua mutaatiota. Vaatimuksia oli 30. Nyt rekisterissä on 103 vaatimusta ja 471 mutaatiota.
 - 0.12 lisää päätteen, Codex-sovittimen, ylläpitokomennot, suoran vaikutushaun ja agenttien yhteisen jatkon. Claude Code ja Codex on testattu simuloiduilla vastauksilla. Aito kirjautuminen, käyttörajat, macOS ja Docker vaativat kohdeympäristön kokeen.
 - Suosi itsenäisesti loppuun vietyjä, testattavia muutoksia ja lyhyttä raporttia. Älä rakenna ylimääräistä agenttien arviointisilmukkaa.
 
@@ -418,6 +418,16 @@ Operaattori lähetti selaimesta projektissa `browser-3d-effects` viestin "vaihda
 - **Tarkistettu:** testi ensin (kolme epäonnistui), M-FREEFRESH, `./dev quick` selainkokeineen, `./dev check` (kaikki 465 mutaatiota kaadettu), Python-tarkistukset, Docker-integraatio. Oikeaa agenttiajoa uudella tehtävänannolla ei ole tehty.
 - **Rajat:** uudet testit eivät linkity vaatimukseen, joten ne eivät näy osoitettuina kriteereinä. Testi, joka kaatuu tuontivirheeseen (toteutustiedosto puuttuu), lasketaan epäonnistuneeksi: se ei todista, että testi mittaa oikeaa asiaa (Codexin huomio). Lähtötason omaavassa projektissa tallennus vaatii yhä nimetyn, hyväksytyn kriteerin (M-NOREQ), joten vapaan viestin muutosta ei siellä voi tallentaa ennen luonnosvaatimuksen askelta.
 - **Seuraava: viesti luonnosvaatimukseksi (operaattorin pyyntö, "tarkkana").** Codexin näkemys (yksi kutsu): agentti muotoilee vaatimuksen ja kriteerit datana, työkalu omistaa tunnisteet, tarkistuksen ja elinkaaren; yksi luonnos yhtä muutosta kohti, kysymys ei luo mitään, hyväksytyn vaatimuksen virheenkorjaus linkittyy olemassa olevaan kriteeriin; luonnos näkyy yhtenä rivinä muutosehdotuksen yhteydessä (muokkaa, hylkää); tallentamaton luonnos ei mene rekisteriin; tallennus ei koskaan hyväksy vaatimusta itsestään. Ylläpitäjän suunnitelma ja operaattorin päätettävät kohdat on esitetty operaattorille keskustelussa 31.12.2026; toteutus odottaa vastausta.
+
+## Valmistunut 1.1.2027 · jäsennys vientiin, fxtive-trace 2.2 (Fable, macOS arm64) · FX-TRACE-22, FX-PLAN-01, D21
+
+Atlaksen kehittäjäagentin kehote, jonka operaattori välitti. Periaate (operaattorin täsmennys): Atlas on itsenäinen työkalu, Fxtive sille valinnainen tietolähde, kumpikaan ei riipu toisesta.
+
+- **Tehty:** vienti on versio 2.2. Uusi valinnainen juurikenttä `organization` vie projektinäkymän alueet, ominaisuudet ja jäsenyydet tallennetuilla tunnisteillaan (`a1`, `f2`) ja tallennetussa järjestyksessä, väitteenä (`basis: claim`). Kenttä puuttuu, kunnes projektissa on alue tai ominaisuus. Kohteet, suhteet ja poikkeamat eivät muutu. `readView` palauttaa jäsennyksen ja erikseen rikkinäiset jäsenyydet. Skeema, `contract/README.md` ja esimerkki (vain versionumero) päivitetty.
+- **Tarkoituksellinen rajamuutos:** FX-PLAN-01:n "järjestely ei muuta vientiä" on nyt "näkyy viennissä vain omana kenttänään" (D21:n lisäys). Henkilökohtainen Seuraavaksi-lista ja ideat eivät mene vientiin.
+- **Kehotteesta jätetty tekemättä perustellusti:** `authoredBy` (Fxtive ei tallenna muotoilijaa; tulee luonnosvaatimuksen askeleessa, määrittely `contract/README.md`:ssä); jäsennyksen oma tiiviste (ei käyttöä); paluusuunnan jäsennysehdotukset (proposal 1 ennallaan); yhden toiminnon avaus Atlakseen ja kohdistettu siirtymä (Fxtivessä ei ole `/atlas`-toimintoa, eikä Atlaksen komentoriviä tai osoitemuotoa tunneta tässä repossa).
+- **Tarkistettu:** testi ensin (epäonnistui versionumeroon ja puuttuvaan kenttään), `./dev quick`, `./dev check` (471 mutaatiota kaadettu, uudet M-ORGID, M-ORGNOAREA, M-ORGBROKEN, M-ORGAREA, M-ORGDUP, M-ORGEMPTY), Python-tarkistukset, Docker-integraatio. **Tekemättä:** koe oikealla Atlas 0.9.0 -lukijalla (Atlasta ei ole tällä koneella tunnetussa paikassa); yhteensopivuus on osoitettu vain omalla lukijalla ja skeemalla. Esimerkkitiedostossa ei ole jäsennystä; esimerkki on README:ssä ja testissä.
+- **Seuraava:** luonnosvaatimus vapaasta viestistä (odottaa operaattorin päätöstä tallennuksesta lähtötason omaavassa projektissa; varovainen oletus: ei muutosta M-NOREQiin) ja sen mukana muotoilijan tallennus ja `authoredBy`. Ehdotukset: ROADMAP F9.
 
 ## Operaattorin avoimet päätökset 29.12.2026 (yhdessä paikassa)
 

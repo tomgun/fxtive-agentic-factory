@@ -2702,7 +2702,7 @@
     },
     {
       "id": "FX-TRACE-22",
-      "must": "Toiselle työkalulle julkaistut sopimukset ovat koneellisesti todennettavia. fxtive-trace 2.1 lisää versioon 2.0 vain valinnaisia kenttiä (perustelu, laji, tunnettu puute, riippuvuus, kattavuus ja poikkeamien luettelo), validoituu julkaistua skeemaa vasten ja on ilman lisäyksiä täysi 2.0-näkymä. Työhakemiston sisältötunniste on dokumentoitu sääntö, jonka vertailuaineisto sitoo Fxtiven laskennan ja jonka Python-viitetoteutus toistaa. Ehdotusten tuontimuodolla fxtive-proposal 1 on skeema ja esimerkki: lukija tuntee täsmälleen skeeman muutoslajit, toisen työkalun ehdotuksesta ei valita mitään oletuksena, eikä hyväksyntää väittävä kenttä hyväksy mitään.",
+      "must": "Toiselle työkalulle julkaistut sopimukset ovat koneellisesti todennettavia. fxtive-trace 2.1 lisää versioon 2.0 vain valinnaisia kenttiä (perustelu, laji, tunnettu puute, riippuvuus, kattavuus ja poikkeamien luettelo), validoituu julkaistua skeemaa vasten ja on ilman lisäyksiä täysi 2.0-näkymä. Versio 2.2 lisää yhden valinnaisen juurikentän organization: käyttäjän alue–ominaisuus-jäsennys tallennetuilla tunnisteillaan ja tallennetussa järjestyksessä, väitteenä eikä hyväksyttynä rakenteena. Kenttä puuttuu, kun jäsennystä ei ole tehty; se ei lisää kohteita eikä suhteita eikä muuta yhtään muuta kenttää, nimeäminen ja siirto säilyttävät tunnisteet, ja sama vaatimus voi kuulua useaan ominaisuuteen. Lukija palauttaa erikseen jäsenyyden, jonka vaatimus ei ole näkymän kohde tai kuuluu toiseen projektiin, ja ominaisuuden, jonka aluetta ei ole, ja hylkää toistuvan tunnisteen. Hyväksytty kokonaisuus, uusi luonnos ja muutosehdotus erottuvat version 2.0 kentistä, eikä luonnos lisää mitään hyväksyttyyn kokonaisuuteen. Työhakemiston sisältötunniste on dokumentoitu sääntö, jonka vertailuaineisto sitoo Fxtiven laskennan ja jonka Python-viitetoteutus toistaa. Ehdotusten tuontimuodolla fxtive-proposal 1 on skeema ja esimerkki: lukija tuntee täsmälleen skeeman muutoslajit, toisen työkalun ehdotuksesta ei valita mitään oletuksena, eikä hyväksyntää väittävä kenttä hyväksy mitään.",
       "files": [
         "factory/trace-view.mjs",
         "factory/trace-propose.mjs",
@@ -2717,6 +2717,7 @@
       ],
       "tests": [
         "factory/tests/trace.mjs#contract 2.1 adds only optional fields, validates against the published schema and stays readable for a 2.0 reader",
+        "factory/tests/trace.mjs#contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals",
         "factory/tests/trace.mjs#the working directory identifier is the published one for every fixture",
         "factory/tests/trace.mjs#a proposal from another tool validates against the published schema, is read as written and gains no authority"
       ],
@@ -2748,6 +2749,41 @@
           "before": "defaults: usable.filter((i) => i.by === 'user').map((i) => i.key),",
           "after": "defaults: usable.map((i) => i.key),",
           "test": "factory/tests/trace.mjs#a proposal from another tool validates against the published schema, is read as written and gains no authority"
+        },
+        {
+          "id": "M-ORGID",
+          "file": "factory/trace-view.mjs",
+          "before": "areas: organization.areas.map((a) => ({ id: a.id, title: a.name }))",
+          "after": "areas: organization.areas.map((a) => ({ id: a.name, title: a.name }))",
+          "test": "factory/tests/trace.mjs#contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals"
+        },
+        {
+          "id": "M-ORGNOAREA",
+          "file": "factory/trace-view.mjs",
+          "before": "...(f.area ? { areaId: f.area } : {})",
+          "after": "areaId: f.area",
+          "test": "factory/tests/trace.mjs#contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals"
+        },
+        {
+          "id": "M-ORGBROKEN",
+          "file": "factory/trace-view.mjs",
+          "before": "for (const r of f.requirements) if (!good(r)) lost.push({ feature: f.id, ref: r })",
+          "after": "",
+          "test": "factory/tests/trace.mjs#contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals"
+        },
+        {
+          "id": "M-ORGAREA",
+          "file": "factory/trace-view.mjs",
+          "before": "if (f.areaId !== undefined && !areas.has(f.areaId)) lost.push({ feature: f.id, area: f.areaId })",
+          "after": "",
+          "test": "factory/tests/trace.mjs#contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals"
+        },
+        {
+          "id": "M-ORGDUP",
+          "file": "factory/trace-view.mjs",
+          "before": "if (new Set(ids).size !== ids.length) throw Error('Sama tunniste on tietonäkymän jäsennyksessä kahdesti.')",
+          "after": "",
+          "test": "factory/tests/trace.mjs#contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals"
         }
       ]
     },
@@ -4277,7 +4313,7 @@
     },
     {
       "id": "FX-PLAN-01",
-      "must": "Projektinäkymä kertoo yhdestä kyselystä selaimelle ja päätteelle, mitä projekti osaa, mitä on suunniteltu ja mitä käyttäjä on valinnut seuraavaksi, eikä mikään siinä hyväksy, suojaa, todenna tai käynnistä mitään. Vaatimukseen viitataan vain sen tunnisteella: tekstiä ei kopioida, ja sama vaatimus voi kuulua useaan ominaisuuteen ja lasketaan silti kerran. Alueet ja ominaisuudet ovat vapaaehtoinen jäsennys; jäsentämätön projekti näyttää vaatimuksensa sellaisenaan. Vaatimuksen tila johdetaan moottorin omasta päätöksestä ja pitää erillään kolme asiaa: onko käyttäytyminen osoitettu (Osoitettu vain, kun jokainen hyväksytty kriteeri on läpäissyt; muuten Osoittamatta syineen), onko jokin vialla (Huomiota: epäonnistuva testi, katkennut viite, uudelleen käytetty tunniste tai ohjeen ristiriita) ja onko työtä käynnissä (merkintä tilan rinnalla). Pelkkä luonnos on Suunniteltu, poistettu vaatimus ei ole mukana luvuissa, ja riippuvuus osoittamattomaan vaatimukseen näytetään. Uuden tekstin hyväksynnän jälkeen vanhan testin läpäisy ei näy osoituksena. Idea on yksi rivi, muistaa lähteensä, on Saapuneissa tai ominaisuudessa, ja sen voi siirtää myöhemmäksi, hylätä, avata uudelleen tai merkitä yhdeksi tai useaksi vaatimukseksi; haku löytää myös valmiit, myöhemmäksi siirretyt ja poistetut. Seuraavaksi-lista on käyttäjän oma järjestys: kohdetta ei lisätä kahdesti, listaa ei järjestetä hänen puolestaan, ja muuttunut, valmistunut tai kadonnut kohde sanoo sen. Ehdotuksia on yksi kerrallaan perusteluineen, aloitusnäkymän odottava päätös ensin, ja ohitus pätee, kunnes peruste muuttuu. Suunnitelma tallennetaan projektikansion ulkopuolelle luotetun tilan viereen mutta siitä erilleen, jaettava jäsennys erillään henkilökohtaisesta järjestyksestä: muutos kirjoitetaan vain siitä versiosta, jolle se tehtiin, tiedosto korvataan kokonaan tai ei lainkaan, ja toisen projektin tai rikkinäistä suunnitelmaa ei lueta eikä ylikirjoiteta. Järjestely ei muuta projektin sisältötunnistetta, luotettua tilaa eikä vientiä. Tallennettu suunnitelma luetaan kokonaan tai hylätään: tunnisteet ovat omaa lajiaan eivätkä toistu, jokainen paikka on olemassa, eikä mitään kirjoiteta, mitä ei voisi lukea takaisin. Uusi viite tehdään vain rekisterissä olevaan vaatimukseen. Kirjoittaja, jonka varaus on siirtynyt toiselle, ei kirjoita eikä poista toisen varausta. Ominaisuus sanoo totuudenmukaisesti, kuinka suuri osa siitä on osoitettu, vaatimus odottaa kaikkea, minkä varaan se rakentuu, ja haku antaa jokaiselle lajille tilansa ja kertoo, mitä jäi näyttämättä. Tuhat kohdetta avautuu ja haetaan alle puolessatoista sekunnissa, ja sama syöte antaa saman näkymän.",
+      "must": "Projektinäkymä kertoo yhdestä kyselystä selaimelle ja päätteelle, mitä projekti osaa, mitä on suunniteltu ja mitä käyttäjä on valinnut seuraavaksi, eikä mikään siinä hyväksy, suojaa, todenna tai käynnistä mitään. Vaatimukseen viitataan vain sen tunnisteella: tekstiä ei kopioida, ja sama vaatimus voi kuulua useaan ominaisuuteen ja lasketaan silti kerran. Alueet ja ominaisuudet ovat vapaaehtoinen jäsennys; jäsentämätön projekti näyttää vaatimuksensa sellaisenaan. Vaatimuksen tila johdetaan moottorin omasta päätöksestä ja pitää erillään kolme asiaa: onko käyttäytyminen osoitettu (Osoitettu vain, kun jokainen hyväksytty kriteeri on läpäissyt; muuten Osoittamatta syineen), onko jokin vialla (Huomiota: epäonnistuva testi, katkennut viite, uudelleen käytetty tunniste tai ohjeen ristiriita) ja onko työtä käynnissä (merkintä tilan rinnalla). Pelkkä luonnos on Suunniteltu, poistettu vaatimus ei ole mukana luvuissa, ja riippuvuus osoittamattomaan vaatimukseen näytetään. Uuden tekstin hyväksynnän jälkeen vanhan testin läpäisy ei näy osoituksena. Idea on yksi rivi, muistaa lähteensä, on Saapuneissa tai ominaisuudessa, ja sen voi siirtää myöhemmäksi, hylätä, avata uudelleen tai merkitä yhdeksi tai useaksi vaatimukseksi; haku löytää myös valmiit, myöhemmäksi siirretyt ja poistetut. Seuraavaksi-lista on käyttäjän oma järjestys: kohdetta ei lisätä kahdesti, listaa ei järjestetä hänen puolestaan, ja muuttunut, valmistunut tai kadonnut kohde sanoo sen. Ehdotuksia on yksi kerrallaan perusteluineen, aloitusnäkymän odottava päätös ensin, ja ohitus pätee, kunnes peruste muuttuu. Suunnitelma tallennetaan projektikansion ulkopuolelle luotetun tilan viereen mutta siitä erilleen, jaettava jäsennys erillään henkilökohtaisesta järjestyksestä: muutos kirjoitetaan vain siitä versiosta, jolle se tehtiin, tiedosto korvataan kokonaan tai ei lainkaan, ja toisen projektin tai rikkinäistä suunnitelmaa ei lueta eikä ylikirjoiteta. Järjestely ei muuta projektin sisältötunnistetta eikä luotettua tilaa, ja viennissä se näkyy vain omana valinnaisena kenttänään (alueet ja ominaisuudet, FX-TRACE-22): viennin kohteet, suhteet ja poikkeamat pysyvät samoina, eikä henkilökohtaista Seuraavaksi-järjestystä viedä. Tallennettu suunnitelma luetaan kokonaan tai hylätään: tunnisteet ovat omaa lajiaan eivätkä toistu, jokainen paikka on olemassa, eikä mitään kirjoiteta, mitä ei voisi lukea takaisin. Uusi viite tehdään vain rekisterissä olevaan vaatimukseen. Kirjoittaja, jonka varaus on siirtynyt toiselle, ei kirjoita eikä poista toisen varausta. Ominaisuus sanoo totuudenmukaisesti, kuinka suuri osa siitä on osoitettu, vaatimus odottaa kaikkea, minkä varaan se rakentuu, ja haku antaa jokaiselle lajille tilansa ja kertoo, mitä jäi näyttämättä. Tuhat kohdetta avautuu ja haetaan alle puolessatoista sekunnissa, ja sama syöte antaa saman näkymän.",
       "files": [
         "factory/plan.mjs",
         "factory/ledger.mjs",
@@ -4509,6 +4545,13 @@
           "file": "factory/commands.mjs",
           "before": "for (const id of named) ensure(",
           "after": "for (const id of []) ensure(",
+          "test": "factory/tests/plan.mjs#billing: a change idea goes to the head of the Next list and survives reopening, while the accepted 100, the conflict and the missing run stay, and an old pass is not shown as proof of a new text"
+        },
+        {
+          "id": "M-ORGEMPTY",
+          "file": "factory/commands.mjs",
+          "before": "shared && shared.areas.length + shared.features.length ? shared : undefined",
+          "after": "shared",
           "test": "factory/tests/plan.mjs#billing: a change idea goes to the head of the Next list and survives reopening, while the accepted 100, the conflict and the missing run stay, and an old pass is not shown as proof of a new text"
         }
       ]

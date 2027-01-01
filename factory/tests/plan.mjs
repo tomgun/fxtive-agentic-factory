@@ -269,6 +269,14 @@ test('billing: a change idea goes to the head of the Next list and survives reop
   // Arranging changed nothing that is trusted: not the project, not the approvals or evidence, not what another tool reads.
   assert.deepEqual({ digest: snapshot(p).digest, trust: trusted(), view: JSON.stringify(await run('export')) }, before)
   assert.deepEqual(fs.readdirSync(dir).sort(), ['docs', 'fxtive.requirements.json', 'fxtive.tests.json', 'src', 'tests'])
+  // An area and a feature are what another tool may read: they go along as one field of their own, with their stored ids, and nothing else in the view moves.
+  v = await run('plan')
+  v = await run('plan', { rev: v.rev, change: { do: 'area', name: 'Tuonti' } })
+  v = await run('plan', { rev: v.rev, change: { do: 'feature', name: 'Rivirajat', area: v.areas[0].id } })
+  v = await run('plan', { rev: v.rev, change: { do: 'link', feature: v.areas[0].features[0].id, requirement: 'R-17' } })
+  const { organization, ...rest } = await run('export')
+  assert.deepEqual(organization, { basis: 'claim', areas: [{ id: v.areas[0].id, title: 'Tuonti' }], features: [{ id: v.areas[0].features[0].id, areaId: v.areas[0].id, title: 'Rivirajat', requirements: [{ project: rest.project.id, source: 'workdir', id: 'requirement:R-17' }] }] })
+  assert.deepEqual({ digest: snapshot(p).digest, trust: trusted(), view: JSON.stringify(rest) }, before)
   // The new text is accepted. The test is the one written for 100, so its pass is not proof of 200.
   await run('draft', { ref: 'R-17/C-1', text: 'Tuonti hyväksyy täsmälleen 200 riviä.' })
   const seen = await run('approve')

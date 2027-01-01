@@ -134,6 +134,67 @@
           }
         }
       }
+    },
+    "organization": {
+      "type": "object",
+      "description": "Since 2.2. Optional. The arrangement of areas and features that a person keeps in the producer, as a reading aid. Absent: no arrangement was delivered. Empty lists: an empty arrangement was delivered. It is the producer's local arrangement and a claim, never an approved structure: an area or feature has no intent, protection or verification of its own, and a summary is computed from the requirement and criterion items, each counted once. Ids are stable for the project: renaming or moving keeps them. Order is the person's own. One requirement may be under several features, and a requirement need not be under any.",
+      "required": [
+        "areas",
+        "features"
+      ],
+      "properties": {
+        "basis": {
+          "const": "claim"
+        },
+        "areas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "requirements"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "areaId": {
+                "type": "string",
+                "description": "Absent when the feature is under no area."
+              },
+              "title": {
+                "type": "string"
+              },
+              "requirements": {
+                "type": "array",
+                "description": "References to requirement items. A reference that is not an item of this view is a broken membership.",
+                "items": {
+                  "$ref": "#/$defs/ref"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {

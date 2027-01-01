@@ -621,7 +621,10 @@ export function createEngine({
     }
     if (a.op === 'export') {
       const { t, candidate, decision } = judge(p)
+      // The arrangement goes along only when somebody has made one. One person's order of work never does.
+      const shared = plans?.load(p).shared
       return exportView({
+        organization: shared && shared.areas.length + shared.features.length ? shared : undefined,
         project: candidate.register.project || p.name,
         candidate,
         decision,

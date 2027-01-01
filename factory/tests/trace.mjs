@@ -704,7 +704,7 @@ test('the exported view is deterministic, private and readable; an unknown major
   for (const secret of [home, 'tarkastaja', 'RangeError', 'importRows(']) assert.ok(!json.includes(secret), secret)
   assert.doesNotMatch(json, /\d{13}|generatedAt/)
   const read = readView(view)
-  assert.deepEqual([read.project, read.schema, read.broken, read.trusted], ['laskutus-esimerkki', '2.1', [], false])
+  assert.deepEqual([read.project, read.schema, read.broken, read.trusted], ['laskutus-esimerkki', '2.2', [], false])
   const by = (id) => view.items.find((x) => x.ref.id === id)
   assert.deepEqual(by('criterion:R-17/C-1').axes, { intent: 'accepted', implementation: 'unknown', verification: 'passed', protection: 'protected', deployment: 'unknown' })
   assert.deepEqual([by('criterion:R-17/C-2').axes.verification, by('criterion:R-17/C-2').basis], ['missing', 'decision'])
@@ -1763,7 +1763,7 @@ test('contract 2.1 adds only optional fields, validates against the published sc
   const view = await run('export')
   const schema = published('fxtive-trace-2.schema.json')
   assert.equal(valid(schema, view), '')
-  assert.deepEqual([view.schema, contract], ['2.1', { name: 'fxtive-trace', major: 2, minor: 1 }])
+  assert.deepEqual([view.schema, contract], ['2.2', { name: 'fxtive-trace', major: 2, minor: 2 }])
   const item = (id) => view.items.find((i) => i.ref.id === id)
   // The new facts, each where the schema says it is.
   assert.deepEqual([item('requirement:R-17').rationale, item('requirement:R-17').category, item('criterion:R-18/C-1').debt], ['Asiakkaan järjestelmä ei käsittele suurempia eriä.', 'constraint', 'Testi puuttuu.'])
@@ -1792,6 +1792,66 @@ test('contract 2.1 adds only optional fields, validates against the published sc
   assert.match(valid(schema, { ...view, items: [{ type: 'requirement' }] }), /items\/0: missing ref/)
   assert.match(valid(schema, { ...view, items: [{ ...view.items[0], basis: 'guess' }] }), /basis: enum guess/)
   assert.equal(valid(schema, published('example-billing.json')), '')
+})
+
+test('contract 2.2 carries the arrangement of areas and features as one optional field that changes no item, relation or approval, and tells accepted scope from drafts and proposals', () => {
+  const base = fold(null, state())
+  const reg = edited((c, r) => {
+    c[0].text = 'Tuonti hyväksyy täsmälleen 200 riviä.'
+    r.requirements.push({ id: 'R-30', text: 'Raportti näyttää tuodut rivit.' })
+  })
+  const candidate = state(reg)
+  const decision = decide({ candidate, baseline: base, run: passing })
+  const make = (organization) => exportView({ project: 'p', candidate, decision, baseline: base, producer: { name: 'fxtive', version: 't' }, organization })
+  const plain = make()
+  // The person's order is kept as stored. A name is a title, never an identity: the ids are the stored ones.
+  const arranged = {
+    areas: [{ id: 'a2', name: 'Tuonti' }, { id: 'a1', name: 'Raportit' }],
+    features: [
+      { id: 'f3', name: 'Rajat', area: 'a2', requirements: ['R-30', 'R-17', 'R-99'] },
+      { id: 'f4', name: 'Yhteenveto', area: null, requirements: ['R-17'] },
+    ],
+  }
+  const view = make(arranged)
+  const schema = published('fxtive-trace-2.schema.json')
+  assert.deepEqual([valid(schema, view), valid(schema, plain), view.schema, Object.hasOwn(plain, 'organization')], ['', '', '2.2', false])
+  const req = (id) => ({ project: 'p', source: 'workdir', id: 'requirement:' + id })
+  assert.deepEqual(view.organization, {
+    basis: 'claim',
+    areas: [{ id: 'a2', title: 'Tuonti' }, { id: 'a1', title: 'Raportit' }],
+    features: [
+      { id: 'f3', areaId: 'a2', title: 'Rajat', requirements: [req('R-30'), req('R-17'), req('R-99')] },
+      { id: 'f4', title: 'Yhteenveto', requirements: [req('R-17')] },
+    ],
+  })
+  // Nothing else moved: a reader that does not know the field reads exactly the file it read before.
+  const { organization, ...rest } = view
+  assert.deepEqual(rest, plain)
+  assert.equal(valid(schema, { ...rest, schema: '2.1' }), '')
+  // Renaming and moving keep every id and every membership.
+  const moved = make({ areas: arranged.areas, features: [{ ...arranged.features[0], name: 'Rivirajat', area: 'a1' }, arranged.features[1]] }).organization.features[0]
+  assert.deepEqual([moved.id, moved.areaId, moved.title, moved.requirements], ['f3', 'a1', 'Rivirajat', view.organization.features[0].requirements])
+  // The reader: one requirement under two features is one item, and a membership that points nowhere is returned apart.
+  const read = readView(JSON.parse(JSON.stringify(view)))
+  assert.deepEqual(read.organization.features.map((f) => [f.id, f.areaId ?? null, f.requirements.map((r) => r.id)]), [['f3', 'a2', ['requirement:R-30', 'requirement:R-17']], ['f4', null, ['requirement:R-17']]])
+  assert.deepEqual(read.organization.broken, [{ feature: 'f3', ref: req('R-99') }])
+  assert.equal(readView(plain).organization, undefined)
+  // A reference of another project, and a feature in an area that is not listed, are broken too. A repeated id is refused.
+  const other = readView({ ...view, organization: { areas: [], features: [{ id: 'f1', areaId: 'a9', title: 'Muu', requirements: [{ project: 'toinen', source: 'workdir', id: 'requirement:R-17' }] }] } }).organization
+  assert.deepEqual([other.features[0].requirements, other.broken], [[], [{ feature: 'f1', area: 'a9' }, { feature: 'f1', ref: { project: 'toinen', source: 'workdir', id: 'requirement:R-17' } }]])
+  assert.throws(() => readView({ ...view, organization: { areas: [{ id: 'a1', title: 'A' }, { id: 'a1', title: 'B' }], features: [] } }), /jäsennyksessä kahdesti/)
+  assert.throws(() => readView({ ...view, organization: { areas: 'x' } }), /jäsennys/)
+  assert.match(valid(schema, { ...view, organization: { areas: [{ title: 'ei tunnistetta' }], features: [] } }), /organization\/areas\/0: missing id/)
+  // Delivered and empty is not the same as not delivered.
+  assert.deepEqual([make({ areas: [], features: [] }).organization, readView(make({ areas: [], features: [] })).organization], [{ basis: 'claim', areas: [], features: [] }, { areas: [], features: [], broken: [] }])
+  // Accepted scope, a new draft and a pending change are told apart by the fields 2.0 already had, and a draft adds nothing to the accepted scope.
+  const item = (id) => view.items.find((i) => i.ref.id === id)
+  assert.deepEqual(
+    [item('requirement:R-17'), item('requirement:R-30'), item('proposal:criterion:R-17/C-1')].map((i) => [i.basis, i.axes.intent]),
+    [['decision', 'accepted'], ['claim', 'draft'], ['claim', 'proposed']],
+  )
+  const accepted = (v) => v.items.filter((i) => i.basis === 'decision').map((i) => [i.ref.id, i.digest])
+  assert.deepEqual(accepted(view), accepted(viewOf(state(), base).view))
 })
 
 test('the working directory identifier is the published one for every fixture', () => {

@@ -363,6 +363,12 @@ test('the way of working is chosen per project outside the project: review by de
   assert.deepEqual([sent.pushed, there('refs/heads/' + branch)], [2, seen.tip])
   // The pull request is opened with the confirmed push of a conversation's branch, and never for a plain push.
   assert.deepEqual([seen.pr, sent.pr, asked.length, asked[0].branch, asked[0].title], [true, { url: 'https://github.com/oma/repo/pull/8' }, 1, branch, 'Vaihda luku'])
+  // What was pushed is beyond Fxtive's reach, and both ways of dropping the work say so before anything goes: the local branch goes, the remote one and its pull request stay.
+  for (const op of ['discard', 'erase']) {
+    const fate = await run(op, { id: chat.id, rev: (await run('get', { id: chat.id })).rev })
+    assert.ok(fate.removes.includes('Paikallinen katselmointihaara ' + branch), op)
+    assert.deepEqual(fate.keeps.filter((x) => /etärepossa/.test(x)), ['Haara ' + branch + ' etärepossa origin ja sen mahdollinen pull request: Fxtive ei poista niitä. Sulje pull request ja poista haara itse, esimerkiksi GitHubissa.'], op)
+  }
   // The same look does not confirm a later state, and with nothing new nothing is pushed.
   await assert.rejects(run('push', { id: chat.id, confirm: seen.token }), /Lähtevä sisältö muuttui|Ei puskettavaa/)
   assert.equal((await run('push', { id: chat.id })).commits.length, 0)

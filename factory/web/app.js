@@ -825,16 +825,21 @@ async function planDialog() {
   $('modal').classList.add('wide')
   draw()
 }
+// What goes and what does not, as two plain lists in the engine's own words, so nothing is left to guess.
+function fate(x) {
+  const list = (title, rows, cls) => {
+    const box = el('div', null, 'fate ' + cls)
+    const ul = el('ul')
+    ul.append(...rows.map((r) => el('li', r)))
+    box.append(el('b', title), ul)
+    return box
+  }
+  return [list('Poistetaan', x.removes, 'goes'), list('Ei poisteta', x.keeps, 'stays')]
+}
 // Throwing an agent's change away: first exactly what goes, then one confirmation. The conversation stays.
 async function discardDialog() {
   const x = await api('discard')
-  dialog(
-    'Hylkää muutos',
-    el('p', 'Muutos suljetaan tallentamatta. Projektiin ei ole kirjoitettu siitä mitään, ja keskustelu jää talteen.'),
-    el('p', 'Hylätään ' + x.files.length + (x.files.length === 1 ? ' tiedoston muutos: ' : ' tiedoston muutokset: ') + x.files.slice(0, 12).join(', ') + (x.files.length > 12 ? ' ja ' + (x.files.length - 12) + ' muuta' : '')),
-    ...(x.copies ? [el('p', 'Myös työkopio projektin vierestä poistetaan.')] : []),
-    ...(x.branch ? [el('p', 'Paikallinen katselmointihaara ' + x.branch + ' poistetaan. Jos haara on jo GitHubissa, se ja sen PR eivät poistu täältä: sulje ne GitHubissa.', 'warning')] : []),
-  )
+  dialog('Hylkää muutos', el('p', 'Muutos suljetaan tallentamatta.'), ...fate(x))
   action(
     'Hylkää muutos',
     async () => {
@@ -1745,14 +1750,7 @@ $('archive').onclick = async () => {
 // A conversation goes for good only after the person saw what goes with it.
 $('erase').onclick = async () => {
   const x = await api('erase')
-  dialog(
-    'Poista keskustelu',
-    el('p', 'Keskustelu ”' + x.title + '” poistetaan pysyvästi: ' + x.messages + (x.messages === 1 ? ' viesti.' : ' viestiä.') + ' Poistoa ei voi kumota.'),
-    ...(x.open ? [el('p', 'Keskustelussa on ' + x.open + (x.open === 1 ? ' tallentamaton muutosehdotus. Se poistuu' : ' tallentamatonta muutosehdotusta. Ne poistuvat') + ' keskustelun mukana, eikä mitään tallenneta projektiin.', 'warning')] : []),
-    ...(x.saved ? [el('p', 'Projektiin jo tallennetut muutokset pysyvät, mutta niitä ei voi enää kumota tästä keskustelusta.', 'warning')] : []),
-    ...(x.copies ? [el('p', 'Myös tämän keskustelun työkopio projektin vierestä poistetaan.')] : []),
-    el('small', 'Projektin tiedostoihin ei kosketa. Jos haluat vain piilottaa keskustelun, arkistoi se.'),
-  )
+  dialog('Poista keskustelu', el('p', 'Keskustelu ”' + x.title + '” poistetaan pysyvästi. Poistoa ei voi kumota. Jos haluat vain piilottaa keskustelun, arkistoi se.'), ...fate(x))
   action(
     'Poista pysyvästi',
     async () => {

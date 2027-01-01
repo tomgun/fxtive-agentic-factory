@@ -238,6 +238,33 @@ export function createEngine({
   // The copies Fxtive itself made beside the project for the work of one conversation. A folder the
   // person named for the work is theirs and is not among them.
   const madeCopies = (c) => [...new Set(c.body.filter((m) => m.work?.dir && !m.work.named).map((m) => m.work.dir))]
+  // What goes and what stays when the unsaved work of a conversation is dropped, or the whole
+  // conversation with it. Said in the same words in every interface, so nobody has to guess:
+  // above all that a branch already pushed, and its pull request, are beyond Fxtive's reach.
+  const fateOf = (p, c, whole) => {
+    const names = [...new Set(c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).flatMap((m) => m.batch.changes.map((f) => f.name)))].sort()
+    const branch = reviewBranch(c)
+    let far
+    try {
+      const out = vcs?.has?.(p.root, branch) ? vcs.outgoing?.(p.root, branch) : undefined
+      if (out && !out.note && !out.fresh) far = out.remote
+    } catch {}
+    const n = (k, one, many) => k + ' ' + (k === 1 ? one : many)
+    return {
+      removes: [
+        ...(whole ? ['Keskustelu ja sen ' + n(c.body.length, 'viesti', 'viestiä') + ', pysyvästi'] : []),
+        ...(names.length ? ['Tallentamaton muutosehdotus: ' + n(names.length, 'tiedosto', 'tiedostoa') + ' (' + names.slice(0, 8).join(', ') + (names.length > 8 ? ' ja ' + (names.length - 8) + ' muuta' : '') + ')'] : []),
+        ...(madeCopies(c).some((dir) => copyThere(dir)) ? ['Työkopio projektin vierestä'] : []),
+        ...(vcs?.has?.(p.root, branch) ? ['Paikallinen katselmointihaara ' + branch] : []),
+      ],
+      keeps: [
+        'Projektin tiedostot: niihin ei kosketa',
+        ...(whole ? [] : ['Keskustelu ja sen viestit']),
+        ...(whole && c.body.some((m) => m.batch?.applied) ? ['Projektiin jo tallennetut muutokset. Niitä ei voi enää kumota tästä keskustelusta.'] : []),
+        ...(far ? ['Haara ' + branch + ' etärepossa ' + far + ' ja sen mahdollinen pull request: Fxtive ei poista niitä. Sulje pull request ja poista haara itse, esimerkiksi GitHubissa.'] : []),
+      ],
+    }
+  }
   const clearCopies = (p, c) =>
     madeCopies(c).filter((dir) => {
       try {
@@ -995,7 +1022,7 @@ export function createEngine({
       ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
       const files = [...new Set(open.flatMap((m) => m.batch.changes.map((f) => f.name)))].sort()
       const token = sum(['discard', c.id, open.map((m) => m.batch.id)])
-      if (a.confirm === undefined) return { files, copies: madeCopies(c).filter((dir) => copyThere(dir)).length, ...(vcs?.has?.(p.root, reviewBranch(c)) ? { branch: reviewBranch(c) } : {}), token }
+      if (a.confirm === undefined) return { files, copies: madeCopies(c).filter((dir) => copyThere(dir)).length, ...fateOf(p, c, false), token }
       ensure(a.confirm === token, 'Muutosjoukot muuttuivat. Katso ne uudelleen.')
       db.amend(p, c.id, (now) => {
         for (const m of now.body) if (m.batch && !m.batch.applied && !m.superseded) Object.assign(m, { superseded: true, discarded: true })
@@ -1527,7 +1554,7 @@ export function createEngine({
       // confirmed. The project's files are not touched, and what was saved from it stays saved.
       const open = c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length
       const token = sum([c.id, c.rev])
-      if (a.confirm === undefined) return { title: c.title, messages: c.body.length, open, saved: c.body.filter((m) => m.batch?.applied).length, copies: madeCopies(c).filter(copyThere).length, token }
+      if (a.confirm === undefined) return { title: c.title, messages: c.body.length, open, saved: c.body.filter((m) => m.batch?.applied).length, copies: madeCopies(c).filter(copyThere).length, ...fateOf(p, c, true), token }
       ensure(a.confirm === token, 'Keskustelu muuttui. Katso se uudelleen.')
       db.remove(p, c.id)
       // The copies made for its work go with it: what was not saved from them was shown as going.

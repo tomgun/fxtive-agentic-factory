@@ -1840,3 +1840,24 @@ dialog.wide #buttons {
     min-height: 0;
   }
 }
+
+/* What a removal takes and what it leaves, side by side in words. */
+.fate {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.fate ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.fate li {
+  margin: 3px 0;
+}
+.fate.goes {
+  background: #fdf1ee;
+}
+.fate.stays {
+  background: #eef7f1;
+}

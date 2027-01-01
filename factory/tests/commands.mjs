@@ -1162,6 +1162,7 @@ test('a conversation is removed for good only after what goes with it was shown 
   const beside = () => fs.readdirSync(home).filter((n) => n !== 'project').sort()
   fs.mkdirSync(path.join(home, 'oma'))
   assert.deepEqual([seen.copies, beside().length], [1, 3])
+  assert.deepEqual([seen.removes, seen.keeps], [['Keskustelu ja sen 3 viestiä, pysyvästi', 'Tallentamaton muutosehdotus: 1 tiedosto (example.js)', 'Työkopio projektin vierestä'], ['Projektin tiedostot: niihin ei kosketa']])
   assert.deepEqual(await run('erase', { id: b.id, rev: b.rev, confirm: seen.token }), { removed: true })
   assert.deepEqual(beside(), ['oma'])
   assert.deepEqual(await ids(), [a.id])
@@ -1488,6 +1489,8 @@ test('an agent change the person does not want is thrown away without removing t
   // First what would go. Nothing is thrown away yet.
   const seen = await run('discard', { id: chat.id })
   assert.deepEqual([seen.files, seen.copies, beside().length], [['example.js'], 1, 2])
+  // Said in so many words, so nobody has to guess: what goes, and what does not.
+  assert.deepEqual([seen.removes, seen.keeps], [['Tallentamaton muutosehdotus: 1 tiedosto (example.js)', 'Työkopio projektin vierestä'], ['Projektin tiedostot: niihin ei kosketa', 'Keskustelu ja sen viestit']])
   await assert.rejects(run('discard', { id: chat.id, confirm: 'muu' }), /Muutosjoukot muuttuivat/)
   // Thrown away: the proposal is closed and marked so, its copy is gone, and the project and the conversation are as they were.
   chat = await run('discard', { id: chat.id, confirm: seen.token })

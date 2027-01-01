@@ -328,7 +328,11 @@ try {
   assert.equal(await q('#archiveWord').textContent(), 'Palauta')
   const gone = await q('#title').textContent()
   await click('#erase')
-  await page.getByText(/poistetaan pysyvästi: \d+ viesti/).waitFor()
+  // What goes and what does not is said as two lists before the confirmation.
+  await page.locator('.fate.goes', { hasText: /Keskustelu ja sen \d+ viesti/ }).waitFor()
+  assert.match(await q('.fate.stays').textContent(), /Ei poisteta.*Projektin tiedostot: niihin ei kosketa/)
+  await fits('erase with what goes and what stays')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'erase.png') })
   await page.getByRole('button', { name: 'Poista pysyvästi' }).click()
   await page.getByText('Keskustelu poistettu.').waitFor()
   assert.equal(await q('#erase').isHidden(), true)

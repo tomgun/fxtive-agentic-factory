@@ -68,6 +68,7 @@ if (key) {
 // Where the person is now, written to the address without adding a step to the browser's history.
 let planAt = null
 let shownWait = ''
+let boardTimer
 function place() {
   if (!p) return
   history.replaceState(null, '', location.pathname + '#/' + p.id + (c ? '/c/' + c.id : '') + (planAt === null ? '' : '/plan' + (planAt ? '/' + planAt : '')))
@@ -219,10 +220,12 @@ function dialog(title, ...children) {
   $('buttons').replaceChildren()
   $('modal').classList.remove('wide')
   planAt = null
+  clearInterval(boardTimer)
   if (!$('modal').open) $('modal').showModal()
 }
 const close = () => $('modal').close()
 $('modal').addEventListener('close', () => {
+  clearInterval(boardTimer)
   planAt = null
   place()
 })
@@ -821,6 +824,121 @@ async function planDialog() {
   dialog('Projekti · ' + x.name)
   $('modal').classList.add('wide')
   draw()
+}
+// The work board: every requirement that still needs work and every task as a card in the column
+// where its work stands. A card is moved with its button or by dragging it; both do the same two
+// things (into the queue, out of it) and start nothing. The run of the queue is confirmed apart.
+// While the board is open it follows the work, and a card that changed column is shown moving.
+async function boardDialog() {
+  const pid = p.id
+  let x = await api('board'),
+    drawn = '',
+    held = null,
+    lastSize = ''
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const change = async (what) => {
+    try {
+      x = await api('board', what)
+    } catch (e) {
+      toast(e.message)
+      x = await api('board')
+    }
+    draw()
+  }
+  const startRun = async () => seriesDialog(await api('series'))
+  // What a card dropped on a column does there, if anything.
+  const dropped = (from, to, k) => (from === 'todo' && to === 'queued' && x.can.queue ? () => change({ queue: k.key }) : from === 'queued' && to === 'todo' && x.can.queue ? () => change({ unqueue: k.chat }) : from === 'queued' && to === 'running' && x.can.start ? startRun : null)
+  function draw() {
+    drawn = JSON.stringify(x)
+    const body = $('body')
+    const was = new Map([...body.querySelectorAll('.bcard')].map((n) => [n.dataset.key, n.getBoundingClientRect()]))
+    const queued = x.columns[1].cards.length
+    const head = el('div', null, 'bhead')
+    head.append(
+      el('small', x.run?.active ? 'Jono on käynnissä: ' + x.run.done + ' tehtävää tehty.' : (x.run?.stopped ? x.run.stopped + ' ' : '') + 'Siirrä vaatimus jonoon painikkeella tai vetämällä. Jono käynnistyy vasta, kun aloitat sen, ja valmis työ jää odottamaan tallennustasi.' + (x.drafts ? ' Luonnoksia, joita ei voi vielä toteuttaa: ' + x.drafts + '.' : '')),
+    )
+    if (x.run?.active) head.append(btn('Pysäytä jono', async () => (await api('series', { stop: true }), change())))
+    else if (x.can.start && queued) head.append(btn('Aloita jono (' + queued + ')', startRun, 'primary'))
+    const grid = el('div', null, 'bgrid')
+    for (const col of x.columns) {
+      const box = el('section', null, 'bcol')
+      box.dataset.col = col.id
+      const h = el('h3', col.title)
+      h.append(el('span', String(col.cards.length), 'pcount'))
+      box.append(h)
+      box.ondragover = (e) => {
+        if (held && dropped(held.from, col.id, held.k)) {
+          e.preventDefault()
+          box.classList.add('over')
+        }
+      }
+      box.ondragleave = () => box.classList.remove('over')
+      box.ondrop = (e) => {
+        e.preventDefault()
+        box.classList.remove('over')
+        const go = held && dropped(held.from, col.id, held.k)
+        held = null
+        if (go) go()
+      }
+      for (const k of col.cards) {
+        const a = el('article', null, 'bcard')
+        a.dataset.key = k.key
+        a.append(el('b', k.ids.length ? k.ids.join(', ') : 'Muutos'), el('span', k.title))
+        const tools = el('div', null, 'btools')
+        const open = (label, cls) => btn(label, () => (close(), openChat(k.chat)), cls)
+        if (col.id === 'todo') {
+          a.append(el('small', k.open + (k.open === 1 ? ' kriteeri osoittamatta' : ' kriteeriä osoittamatta')))
+          if (x.can.queue) tools.append(btn('Jonoon', () => change({ queue: k.key }), 'primary'))
+        } else if (col.id === 'queued') tools.append(...(x.can.queue ? [btn('Pois jonosta', () => change({ unqueue: k.chat }))] : []), open('Avaa'))
+        else if (col.id === 'running') a.append(el('small', 'Agentti työskentelee.')), tools.append(open('Seuraa'))
+        else if (col.id === 'review') a.append(el('small', 'Odottaa tallennustasi.')), tools.append(open('Avaa ja tallenna', 'primary'))
+        else tools.append(open('Avaa'))
+        if ((col.id === 'todo' || col.id === 'queued') && x.can.queue) {
+          a.draggable = true
+          a.ondragstart = (e) => {
+            held = { from: col.id, k }
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', k.key)
+          }
+          a.ondragend = () => (held = null)
+        }
+        a.append(tools)
+        box.append(a)
+      }
+      if (!col.cards.length) box.append(el('p', col.id === 'todo' ? 'Ei aloittamatonta hyväksyttyä vaatimusta.' : 'Tyhjä', 'pnone'))
+      grid.append(box)
+    }
+    const page = el('div', null, 'board')
+    page.append(head, grid)
+    body.replaceChildren(page)
+    icons()
+    // A card that is somewhere else than it was slides there from its old place. A new one fades in.
+    // Not after the window changed size: then every card is somewhere else and nothing moved.
+    const sized = innerWidth + 'x' + innerHeight
+    const same = sized === lastSize
+    lastSize = sized
+    if (!calm && same)
+      for (const n of body.querySelectorAll('.bcard')) {
+        const old = was.get(n.dataset.key),
+          now = n.getBoundingClientRect()
+        if (!old) n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 })
+        else if (Math.abs(old.left - now.left) > 1 || Math.abs(old.top - now.top) > 1) n.animate([{ transform: 'translate(' + (old.left - now.left) + 'px,' + (old.top - now.top) + 'px)' }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' })
+      }
+  }
+  dialog('Työtaulu · ' + p.name)
+  $('modal').classList.add('wide')
+  draw()
+  // The board follows the work while it is open: a look every few seconds, drawn again only when something moved.
+  boardTimer = setInterval(async () => {
+    if (p.id !== pid || held) return
+    try {
+      const next = await api('board')
+      if (JSON.stringify(next) !== drawn) {
+        x = next
+        draw()
+      }
+    } catch {}
+  }, 3000)
 }
 // The start view: what this project is, the one next step, what else waits, what runs and how
 // things stand. The engine computes it; a button here only opens the thing it names.
@@ -2158,6 +2276,7 @@ $('settings').onclick = () => {
     })
 }
 $('plan').onclick = () => planDialog()
+$('board').onclick = () => boardDialog()
 $('overview').onclick = async () => {
   const x = await api('status')
   dialog(
@@ -2711,6 +2830,7 @@ async function init() {
   Object.assign(names, conf.labels || {})
   $('work').hidden = !conf.operations.includes('candidate')
   $('plan').hidden = !conf.operations.includes('plan')
+  $('board').hidden = !conf.operations.includes('board')
   $('newproject').hidden = !conf.operations.includes('create')
   $('tryout').hidden = !conf.preview
   $('dropproject').hidden = !conf.operations.includes('remove')

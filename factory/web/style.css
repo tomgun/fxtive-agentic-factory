@@ -1766,3 +1766,77 @@ dialog.wide #buttons {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* The work board: five columns of cards. On a narrow screen the columns are side by side and scroll. */
+.bhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.bhead small {
+  color: var(--muted);
+  flex: 1 1 320px;
+}
+.bgrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(190px, 1fr));
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.bcol {
+  min-height: 180px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.02);
+}
+.bcol.over {
+  outline: 2px dashed var(--muted);
+  outline-offset: -4px;
+}
+.bcol h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 4px 8px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.bcard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 14px;
+}
+.bcard[draggable='true'] {
+  cursor: grab;
+}
+.bcard small {
+  color: var(--muted);
+}
+.btools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+@media (max-width: 900px) {
+  .bgrid {
+    grid-template-columns: 1fr;
+    overflow-x: visible;
+  }
+  .bcol {
+    min-height: 0;
+  }
+}

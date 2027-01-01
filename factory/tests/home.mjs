@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { home, stageOf, about } from '../home.mjs'
+import { home, stageOf, about, board } from '../home.mjs'
 
 const crit = (ref, verification = 'passed', intent = 'accepted') => ({ ref, intent, accepted: { verification } })
 const proposal = (request) => ({ role: 'assistant', text: 'Ehdotan.', proposal: { request, items: [] }, at: 5 })
@@ -153,4 +153,46 @@ test('a task larger than one agent run is handed out in parts of at most eight r
   // A task that fits one run is said as before.
   const small = home({ criteria: [crit('R-1/C-1', 'unlinked')], trust: 'baseline', chats: [{ id: 'a', title: 'Pieni', body: [scope] }], can: { delegate: true } }).waiting[0]
   assert.deepEqual([small.text, small.action], ['Anna hyväksytty vaatimus toteutettavaksi', { do: 'work', chat: 'a', criteria: ['R-1/C-1'] }])
+})
+
+test('the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves', () => {
+  const req = (id, text, intent = 'accepted') => ({ id, intent, text })
+  const c = (ref, verification, accepted = true) => ({ ref, requirement: ref.split('/')[0], intent: accepted ? 'accepted' : 'draft', accepted, verification })
+  const scoped = (...refs) => ({ role: 'note', text: 'Tehtävän kriteerit', scope: refs, at: 7 })
+  const facts = {
+    requirements: [req('R-1', 'Kartta näyttää reitin.'), req('R-2', 'Reppu painaa.'), req('R-3', 'Sää vaihtuu.'), req('R-4', 'Teltta pystyy.'), req('R-5', 'Valmis asia.'), req('R-6', 'Vasta luonnos.', 'draft'), req('R-7', 'Poistettu.', 'retired'), req('R-8', 'Yö tulee.')],
+    criteria: [c('R-1/C-1', 'unlinked'), c('R-1/C-2', 'passed'), c('R-2/C-1', 'missing'), c('R-3/C-1', 'failed'), c('R-4/C-1', 'unlinked'), c('R-5/C-1', 'passed'), c('R-6/C-1', 'unlinked', false), c('R-7/C-1', 'unlinked'), c('R-8/C-1', 'unlinked')],
+    chats: [
+      { id: 'q', title: 'Reppu', body: [scoped('R-2/C-1')] },
+      { id: 'r', title: 'Sää', busy: true, body: [scoped('R-3/C-1')] },
+      { id: 'v', title: 'Teltta', body: [scoped('R-4/C-1'), batch()] },
+      { id: 's', title: 'Valmis', body: [scoped('R-5/C-1'), batch(true, 20), { ...done, at: 21 }] },
+      { id: 't', title: 'Uusi keskustelu', body: [{ role: 'user', text: 'Vaihda väri' }, batch(true, 30)] },
+      { id: 'u', title: 'Vapaa muutos', body: [{ role: 'user', text: 'Lisää nappi' }, batch(false, 31)] },
+      { id: 'k', title: 'Kysymys', body: talk },
+      { id: 'a', title: 'Arkistoitu', archived: 1, body: [scoped('R-8/C-1')] },
+    ],
+  }
+  const b = board(facts)
+  const col = (id) => b.columns.find((x) => x.id === id).cards
+  assert.deepEqual(b.columns.map((x) => [x.id, x.title]), [['todo', 'Aloittamatta'], ['queued', 'Jonossa'], ['running', 'Työn alla'], ['review', 'Katselmoitavana'], ['saved', 'Tallennettu']])
+  // Not started: accepted behaviour that is not shown yet and that no open task holds. A draft is only counted, and an archived task holds nothing.
+  assert.deepEqual([col('todo').map((x) => [x.key, x.title, x.open, x.chat]), b.drafts], [[['R-1', 'Kartta näyttää reitin.', 1, undefined], ['R-8', 'Yö tulee.', 1, undefined]], 1])
+  assert.deepEqual(col('queued').map((x) => [x.key, x.chat, x.ids, x.title]), [['R-2', 'q', ['R-2'], 'Reppu painaa.']])
+  assert.deepEqual(col('running').map((x) => [x.key, x.chat]), [['R-3', 'r']])
+  // A change that waits for the person, from a task or from a plain message.
+  assert.deepEqual(col('review').map((x) => [x.key, x.chat, x.title]), [['R-4', 'v', 'Teltta pystyy.'], ['u', 'u', 'Vapaa muutos']])
+  // Saved: the newest first, a closed task and a plain saved change alike.
+  assert.deepEqual(col('saved').map((x) => [x.key, x.chat, x.title]), [['t', 't', 'Vaihda väri'], ['R-5', 's', 'Valmis asia.']])
+  // Nothing is in two columns, and a question alone is no work.
+  const keys = b.columns.flatMap((x) => x.cards.map((y) => y.key))
+  assert.deepEqual([new Set(keys).size, keys.includes('k'), keys.includes('R-6'), keys.includes('R-7')], [keys.length, false, false, false])
+  // The same requirement keeps its key from column to column, so an interface can show it moving.
+  const later = board({ ...facts, chats: [{ id: 'n', title: 'Kartta', body: [scoped('R-1/C-1')] }, ...facts.chats] })
+  assert.deepEqual([later.columns[0].cards.map((x) => x.key), later.columns[1].cards.map((x) => x.key)], [['R-8'], ['R-1', 'R-2']])
+  // A requirement that is open again after its task was saved is a card of its own beside the saved one.
+  const again = board({ ...facts, criteria: facts.criteria.map((x) => (x.ref === 'R-5/C-1' ? { ...x, verification: 'failed' } : x)) })
+  assert.deepEqual([again.columns[0].cards.map((x) => x.key), again.columns[4].cards.map((x) => x.key)], [['R-1', 'R-5', 'R-8'], ['t', 'R-5:s']])
+  // The same input gives the same board.
+  assert.deepEqual(board(facts), b)
 })

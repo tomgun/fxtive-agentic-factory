@@ -2,7 +2,7 @@
 import { project, list, read, readAsset, ensure, hash, assetLimits } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
-import { home } from './home.mjs'
+import { home, board } from './home.mjs'
 import { change as changePlan, view as planView, lines as planLines } from './plan.mjs'
 import { mutants } from './mutants.mjs'
 import {
@@ -203,6 +203,7 @@ export function createEngine({
     ...(db && edit && vcs?.review ? ['branch'] : []),
     ...(plans ? ['plan'] : []),
     ...(atlas ? ['atlas'] : []),
+    ...(db && trust ? ['board'] : []),
     ...(db && edit && work ? ['delegate', 'series'] : []),
     ...(db && edit && create ? ['create'] : []),
     ...(db && edit && retire ? ['remove'] : []),
@@ -700,6 +701,36 @@ export function createEngine({
       const { t, candidate, decision } = judge(p)
       const max = Number.isInteger(a.max) ? Math.min(20000, Math.max(500, a.max)) : 6000
       return brief({ refs: a.refs, decision, register: candidate.register, baseline: t.baseline, max })
+    }
+    if (a.op === 'board') {
+      // The work board: where every requirement and task stands, and two arrangements the person
+      // makes without opening a conversation. Putting a requirement in the queue makes the same
+      // task a conversation would, and starts nothing: the run of tasks is still confirmed apart.
+      const view = () => {
+        const seen = report(p),
+          st = series.get(p.id)
+        const made = board({
+          requirements: seen.requirements.map((r) => ({ id: r.id, intent: r.intent, text: (r.accepted || r.proposed).text })),
+          criteria: seen.criteria.map((x) => ({ ref: x.ref, requirement: x.requirement, intent: x.intent, accepted: Boolean(x.accepted), verification: (x.accepted || x.proposed).verification })),
+          chats: db.list(p).map((x) => ({ ...db.get(p, x.id), busy: running.has(x.id) })),
+        })
+        // The queue is shown in the order the run of tasks takes it: the one queued first is first.
+        made.columns[1].cards.reverse()
+        return { ...made, can: { queue: Boolean(edit), start: operations.includes('series') }, ...(st ? { run: { active: st.active, current: st.current, done: st.done.length, stopped: st.stopped } } : {}) }
+      }
+      if (a.queue !== undefined) {
+        ensure(edit && typeof a.queue === 'string' && view().columns[0].cards.some((x) => x.key === a.queue), 'Valitse kortti sarakkeesta Aloittamatta.')
+        const seen = report(p)
+        const refs = seen.criteria.filter((x) => x.requirement === a.queue && x.intent === 'accepted' && x.accepted && x.accepted.verification !== 'passed').map((x) => x.ref)
+        const made = db.create(p, (a.queue + ' · ' + (seen.requirements.find((r) => r.id === a.queue).accepted || {}).text).slice(0, 90))
+        await action({ v: protocol, op: 'scope', project: p.id, id: made.id, rev: made.rev, refs })
+      }
+      if (a.unqueue !== undefined) {
+        ensure(edit && view().columns[1].cards.some((x) => x.chat === a.unqueue), 'Valitse kortti sarakkeesta Jonossa.')
+        const c = db.get(p, a.unqueue)
+        await action({ v: protocol, op: 'archive', project: p.id, id: c.id, rev: c.rev })
+      }
+      return view()
     }
     if (a.op === 'export' || a.op === 'atlas') {
       if (a.op === 'atlas' && a.stop === true) await atlas.stop(p.id)
@@ -1323,6 +1354,8 @@ export function createEngine({
         (await action({ v: protocol, op: 'home', project: p.id })).waiting
           .filter((w) => w.action.do === 'work')
           .map((w) => ({ chat: w.action.chat, title: w.title, ids: [...new Set(w.action.criteria.map((r) => r.split('/')[0]))], later: w.action.later || 0 }))
+          // A queue: the task that has waited longest is taken first.
+          .reverse()
       const view = async () => {
         const queue = await waits(),
           st = series.get(p.id)

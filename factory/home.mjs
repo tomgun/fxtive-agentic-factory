@@ -148,3 +148,36 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   const health = { criteria: live.length, proven, tests: !last ? (evident ? 'ok' : 'none') : !last.ok ? 'failed' : last.current ? 'ok' : 'stale' }
   return { name, about: goal, finished: finished?.title, changed, facts, health, waiting, running, tasks: shown.map((t) => ({ ...t, label: stages[t.stage] })), next, lines, limits, brief }
 }
+
+// The work board: every requirement that still needs work and every task, each in exactly one
+// column by where its work stands. Pure, like the start view: it starts, saves and approves nothing.
+// A card keeps its key from column to column, so an interface can show it moving.
+export function board({ requirements = [], criteria = [], chats = [] }) {
+  const text = new Map(requirements.map((r) => [r.id, r.text]))
+  const columns = { todo: [], queued: [], running: [], review: [], saved: [] }
+  const held = new Set()
+  for (const c of chats) {
+    if (c.archived) continue
+    const s = stageOf(c.body)
+    const ids = [...new Set((c.body.findLast((m) => m.scope?.length)?.scope || []).map((ref) => ref.split('/')[0]))]
+    const kept = c.body.some((m) => m.batch?.applied && !m.superseded)
+    const col = c.busy ? 'running' : s.stage === 3 ? 'review' : s.stage === 2 ? 'queued' : s.stage === 4 || (s.stage === 0 && kept) ? 'saved' : ''
+    if (!col) continue
+    const named = (c.title !== 'Uusi keskustelu' && c.title) || c.body.find((m) => m.role === 'user' && m.text)?.text || 'Nimetön'
+    columns[col].push({ key: ids.length ? ids.join('+') : c.id, chat: c.id, ids, title: cut(ids.length === 1 && text.get(ids[0]) ? text.get(ids[0]) : named, 80), at: c.body.at(-1)?.at || 0 })
+    if (col !== 'saved') for (const id of ids) held.add(id)
+  }
+  // Accepted behaviour that is not shown yet, and that no open task holds.
+  const open = (id) => criteria.filter((c) => c.requirement === id && c.intent === 'accepted' && c.accepted && c.verification !== 'passed').length
+  for (const r of requirements) if (r.intent !== 'retired' && !held.has(r.id) && open(r.id)) columns.todo.push({ key: r.id, ids: [r.id], title: cut(r.text || r.id, 80), open: open(r.id) })
+  columns.saved = columns.saved.sort((x, y) => y.at - x.at).slice(0, 8)
+  // One key for one card: a later card of the same requirement is told apart by its conversation.
+  const seen = new Set()
+  for (const id of ['todo', 'queued', 'running', 'review', 'saved'])
+    for (const card of columns[id]) {
+      if (seen.has(card.key)) card.key += ':' + card.chat
+      seen.add(card.key)
+    }
+  const titles = { todo: 'Aloittamatta', queued: 'Jonossa', running: 'Työn alla', review: 'Katselmoitavana', saved: 'Tallennettu' }
+  return { columns: Object.keys(titles).map((id) => ({ id, title: titles[id], cards: columns[id] })), drafts: requirements.filter((r) => r.intent === 'draft').length }
+}

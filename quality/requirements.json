@@ -5343,6 +5343,98 @@
           "test": "factory/tests/commands.mjs#new work can continue on top of the unsaved change of another conversation: its proposal then holds both, and saving it settles the other one"
         }
       ]
+    },
+    {
+      "id": "FX-BOARD-01",
+      "must": "Työtaulu näyttää jokaisen vielä työtä vaativan hyväksytyn vaatimuksen ja jokaisen tehtävän korttina täsmälleen yhdessä sarakkeessa sen mukaan, missä työ on: Aloittamatta, Jonossa, Työn alla, Katselmoitavana tai Tallennettu. Sama asia säilyttää tunnisteensa sarakkeesta toiseen, jotta käyttöliittymä voi näyttää sen liikkuvan. Aloittamattoman vaatimuksen voi siirtää jonoon keskustelua avaamatta, painikkeella tai vetämällä: syntyy sama tehtävä kuin keskustelusta, täsmälleen vielä osoittamattomille kriteereille, ja jonosta pois otettu tehtävä arkistoidaan eikä poisteta. Siirto ei käynnistä mitään: jonon ajo vahvistetaan erikseen, se ottaa pisimpään odottaneen tehtävän ensin, eikä mikään tallennu itsestään. Luonnos vain lasketaan, arkistoitu tehtävä ei pidä vaatimusta varattuna, eikä taulu muuta projektia tai hyväksyntöjä.",
+      "files": [
+        "factory/home.mjs",
+        "factory/commands.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/home.mjs#the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves",
+        "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were"
+      ],
+      "mutations": [
+        {
+          "id": "M-BOARDHELD",
+          "file": "factory/home.mjs",
+          "before": "    if (col !== 'saved') for (const id of ids) held.add(id)\n",
+          "after": "",
+          "test": "factory/tests/home.mjs#the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves"
+        },
+        {
+          "id": "M-BOARDARCHIVED",
+          "file": "factory/home.mjs",
+          "before": "    if (c.archived) continue\n",
+          "after": "",
+          "test": "factory/tests/home.mjs#the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves"
+        },
+        {
+          "id": "M-BOARDPROVEN",
+          "file": "factory/home.mjs",
+          "before": "c.accepted && c.verification !== 'passed').length",
+          "after": "c.accepted).length",
+          "test": "factory/tests/home.mjs#the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves"
+        },
+        {
+          "id": "M-BOARDKEY",
+          "file": "factory/home.mjs",
+          "before": "      if (seen.has(card.key)) card.key += ':' + card.chat\n",
+          "after": "",
+          "test": "factory/tests/home.mjs#the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves"
+        },
+        {
+          "id": "M-BOARDBUSY",
+          "file": "factory/home.mjs",
+          "before": "const col = c.busy ? 'running' :",
+          "after": "const col = false ? 'running' :",
+          "test": "factory/tests/home.mjs#the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves"
+        },
+        {
+          "id": "M-BOARDSAVEDPLAIN",
+          "file": "factory/home.mjs",
+          "before": "s.stage === 4 || (s.stage === 0 && kept) ? 'saved'",
+          "after": "s.stage === 4 ? 'saved'",
+          "test": "factory/tests/home.mjs#the work board puts every requirement and task in exactly one column by where its work stands, and the same thing keeps its key as it moves"
+        },
+        {
+          "id": "M-BOARDQUEUE",
+          "file": "factory/commands.mjs",
+          "before": "view().columns[0].cards.some((x) => x.key === a.queue)",
+          "after": "view().columns[0].cards.some((x) => x.key === a.queue || x.key !== a.queue)",
+          "test": "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were"
+        },
+        {
+          "id": "M-BOARDUNQUEUE",
+          "file": "factory/commands.mjs",
+          "before": "ensure(edit && view().columns[1].cards.some((x) => x.chat === a.unqueue), 'Valitse kortti sarakkeesta Jonossa.')",
+          "after": "ensure(edit, 'Valitse kortti sarakkeesta Jonossa.')",
+          "test": "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were"
+        },
+        {
+          "id": "M-BOARDFIFO",
+          "file": "factory/commands.mjs",
+          "before": "          .reverse()\n",
+          "after": "",
+          "test": "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were"
+        },
+        {
+          "id": "M-BOARDGATE",
+          "file": "factory/commands.mjs",
+          "before": "...(db && trust ? ['board'] : []),",
+          "after": "...(db ? ['board'] : []),",
+          "test": "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were"
+        },
+        {
+          "id": "M-BOARDKEEP",
+          "file": "factory/commands.mjs",
+          "before": "await action({ v: protocol, op: 'archive', project: p.id, id: c.id, rev: c.rev })",
+          "after": "db.remove(p, c.id)",
+          "test": "factory/tests/board.mjs#a requirement that waits is put in the queue from the board without opening a conversation, and taken back, and the board only arranges: the project and its approvals stay as they were"
+        }
+      ]
     }
   ]
 }

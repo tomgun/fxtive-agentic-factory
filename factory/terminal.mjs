@@ -11,7 +11,7 @@ import { emptyPlan, valid } from './plan.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
 import { readSettings, chatArgs } from './settings.mjs'
-import { commit, review, drop } from './vcs.mjs'
+import { commit, review, drop, has } from './vcs.mjs'
 import { screen } from './screen.mjs'
 process.umask(0o077)
 process.on('exit', () => {
@@ -91,7 +91,7 @@ async function main() {
     trust: trustStore(path.join(dir, 'trust')),
     // Pictures are kept here too, so a result brought in the terminal shows them in the browser.
     media: mediaStore(path.join(dir, 'media')),
-    vcs: { commit, review, drop },
+    vcs: { commit, review, drop, has },
     plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
     operator: userInfo().username,
   })

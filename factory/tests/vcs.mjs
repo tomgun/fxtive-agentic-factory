@@ -5,7 +5,7 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { commit, start, review, drop, outgoing, push, request } from '../vcs.mjs'
+import { commit, start, review, drop, outgoing, push, request, has } from '../vcs.mjs'
 import { project } from '../project.mjs'
 import { store } from '../store.mjs'
 import { trustStore, projectPrefs } from '../ledger.mjs'
@@ -116,7 +116,8 @@ test('saving a task commits the files it wrote under the task title and its requ
   chat = await run('get', { id: chat.id })
   chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: copy, changes: ['R-1'] })
   // Before anything is saved the open change sets can be looked at as a branch. The project folder does not move.
-  const name = 'fxtive/tehtava-' + chat.id
+  // The branch is named so that a person can tell what it is: the requirement, the conversation's name and a short mark of the conversation.
+  const name = 'fxtive/R-1-raja-200-' + chat.id.slice(0, 8)
   const shown = await run('branch', { id: chat.id })
   assert.deepEqual([shown.review.branch, shown.review.files, shown.review.onto], [name, ['src/limits.mjs', 'src/mark.png', 'tests/limit.test.mjs'], git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()])
   assert.ok(blob(name).equals(mark))
@@ -125,6 +126,11 @@ test('saving a task commits the files it wrote under the task title and its requ
   assert.equal(git(dir, 'show', name + ':src/limits.mjs').stdout, 'export const limit = 200\n')
   assert.equal(fs.readFileSync(path.join(dir, 'src/limits.mjs'), 'utf8'), 'export const limit = 100\n')
   assert.equal(git(dir, 'rev-list', '--count', 'HEAD').stdout, '1\n')
+  // The name is fixed when the branch is made: renaming the conversation does not move it.
+  chat = await run('get', { id: chat.id })
+  chat = await run('rename', { id: chat.id, rev: chat.rev, title: 'Ihan muu nimi' })
+  assert.deepEqual([(await run('branch', { id: chat.id })).review.branch, git(dir, 'branch', '--list', 'fxtive/*').stdout.trim()], [name, name])
+  chat = await run('rename', { id: chat.id, rev: (await run('get', { id: chat.id })).rev, title: 'Raja 200' })
   const seen = await run('land', { id: chat.id })
   const done = await run('land', { id: chat.id, confirm: seen.token })
   assert.equal(done.stopped, undefined)
@@ -185,17 +191,34 @@ test('a review branch shows proposed files as one commit on the present state wi
   assert.equal(git(dir, 'diff', '--name-only', first, 'fxtive/t-1').stdout, 'uusi/c.mjs\n')
   // The same state again adds nothing.
   assert.deepEqual([review(dir, 'fxtive/t-1', fixed, 'Otsikko', {}, 'Korjaukset').id, git(dir, 'rev-list', '--count', 'HEAD..fxtive/t-1').stdout], [second.id, '2\n'])
-  // After the main line moved the branch takes it in as a merge and is never rebuilt, so it can be pushed again without force.
+  // After the main line moved the branch is rebuilt on top of it: every round stays a commit of its own, in order, and no merge commit is made.
   git(dir, 'commit', '-q', '-m', 'oma', '--', 'oma.txt')
-  review(dir, 'fxtive/t-1', fixed, 'Otsikko', {}, 'Korjaukset')
-  assert.equal(git(dir, 'merge-base', '--is-ancestor', 'HEAD', 'fxtive/t-1').status, 0)
-  assert.equal(git(dir, 'merge-base', '--is-ancestor', second.id, 'fxtive/t-1').status, 0)
+  const moved = review(dir, 'fxtive/t-1', fixed, 'Otsikko', {}, 'Korjaukset')
+  assert.deepEqual([moved.rebased, moved.squashed], [true, undefined])
+  assert.equal(git(dir, 'log', '--format=%s', 'HEAD..fxtive/t-1').stdout, 'Korjaukset\nOtsikko\n')
+  assert.equal(git(dir, 'rev-list', '--merges', '--count', 'HEAD..fxtive/t-1').stdout, '0\n')
+  assert.equal(git(dir, 'rev-parse', 'fxtive/t-1~2').stdout, git(dir, 'rev-parse', 'HEAD').stdout)
+  assert.equal(git(dir, 'merge-base', '--is-ancestor', second.id, 'fxtive/t-1').status, 1)
+  assert.equal(git(dir, 'diff', '--name-only', 'fxtive/t-1~1', 'fxtive/t-1').stdout, 'uusi/c.mjs\n')
   assert.equal(git(dir, 'diff', '--name-status', 'HEAD', 'fxtive/t-1').stdout, 'M\ta.mjs\nD\tb.mjs\nA\tuusi/c.mjs\n')
   assert.equal(git(dir, 'show', 'fxtive/t-1:oma.txt').stdout, 'kesken\n')
+  // Shown again on the same main line it stays as it is.
+  assert.deepEqual([review(dir, 'fxtive/t-1', fixed, 'Otsikko', {}, 'Korjaukset').same, git(dir, 'rev-parse', '--short=7', 'fxtive/t-1').stdout.trim()], [true, moved.id])
+  // A correction after that is again one more commit on top.
+  const third = review(dir, 'fxtive/t-1', [fixed[0], { name: 'uusi/c.mjs', text: 'export const c = 3\n' }, fixed[2]], 'Otsikko', {}, 'Kolmas kierros')
+  assert.deepEqual([third.rebased, git(dir, 'log', '--format=%s', 'HEAD..fxtive/t-1').stdout], [undefined, 'Kolmas kierros\nKorjaukset\nOtsikko\n'])
+  // A round that no longer fits the main line as it was made cannot be replayed: the proposal becomes one commit on the new main line, with exactly the proposed content.
+  put('a.mjs', 'export const a = 5\n')
+  git(dir, 'commit', '-q', '-m', 'päähaara muutti samaa riviä', '--', 'a.mjs')
+  const flat = review(dir, 'fxtive/t-1', fixed, 'Otsikko', {}, 'Korjaukset')
+  assert.deepEqual([flat.rebased, flat.squashed, git(dir, 'log', '--format=%s', 'HEAD..fxtive/t-1').stdout, git(dir, 'rev-list', '--merges', '--count', 'HEAD..fxtive/t-1').stdout], [true, true, 'Otsikko\n', '0\n'])
+  assert.deepEqual([git(dir, 'show', 'fxtive/t-1:a.mjs').stdout, git(dir, 'show', 'fxtive/t-1:uusi/c.mjs').stdout], ['export const a = 2\n', 'export const c = 2\n'])
+  // Still nothing of the person's own is touched: no checkout, no index, no current branch.
+  assert.equal(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout, before[1].split('\n')[1] + '\n')
   // Only Fxtive's own branches are written or removed, never a path outside the repository, and nothing identical is a branch.
   assert.match(review(dir, 'main', files, 'x').note, /vain fxtive\/-alkuisen/)
   assert.match(review(dir, 'fxtive/t-2', [{ name: '../ulos.mjs', text: 'x' }], 'x').note, /Virheellinen tiedostonimi/)
-  assert.match(review(dir, 'fxtive/t-2', [{ name: 'a.mjs', text: 'export const a = 1\n' }], 'x').note, /ei ole muutoksia/)
+  assert.match(review(dir, 'fxtive/t-2', [{ name: 'a.mjs', text: 'export const a = 5\n' }], 'x').note, /ei ole muutoksia/)
   assert.equal(git(dir, 'branch', '--list', 'fxtive/t-2').stdout, '')
   const main = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()
   git(dir, 'branch', 'oma')
@@ -204,7 +227,7 @@ test('a review branch shows proposed files as one commit on the present state wi
   assert.deepEqual(git(dir, 'branch', '--format=%(refname:short)').stdout.trim().split('\n').sort(), [main, 'oma'].sort())
 })
 
-test('a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does', (t) => {
+test("a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen", (t) => {
   const home = tmp(t)
   const dir = path.join(home, 'projekti'),
     far = path.join(home, 'etä.git')
@@ -253,6 +276,21 @@ test('a push sends exactly the shown commits of one branch to the configured rem
   const split = outgoing(dir)
   assert.match(push(dir, 'origin', main, split.tip).note, /rejected|hylä|non-fast-forward|fetch first/)
   assert.equal(there('refs/heads/' + main), second.tip)
+  assert.equal(split.rewrite, undefined)
+  // A review branch of Fxtive's own that was rebuilt on a moved main line replaces what the remote has, and says so before it leaves.
+  git(dir, 'branch', '-q', 'fxtive/t-9', second.tip)
+  const shown = outgoing(dir, 'fxtive/t-9')
+  assert.deepEqual([shown.fresh, shown.rewrite, push(dir, 'origin', 'fxtive/t-9', shown.tip).ok], [true, undefined, true])
+  git(dir, 'branch', '-q', '-f', 'fxtive/t-9', split.tip)
+  const rebuilt = outgoing(dir, 'fxtive/t-9')
+  assert.deepEqual([rebuilt.rewrite, rebuilt.commits.map((c) => c.subject)], [true, ['haarautui']])
+  assert.equal(push(dir, 'origin', 'fxtive/t-9', rebuilt.tip).ok, true)
+  assert.equal(there('refs/heads/fxtive/t-9'), split.tip)
+  // Only over the state that was seen here: a branch somebody else moved at the remote is left as it is.
+  spawnSync('git', ['-C', far, 'update-ref', 'refs/heads/fxtive/t-9', first.tip])
+  git(dir, 'branch', '-q', '-f', 'fxtive/t-9', second.tip)
+  assert.match(push(dir, 'origin', 'fxtive/t-9', second.tip).note, /rejected|stale|hylä/)
+  assert.equal(there('refs/heads/fxtive/t-9'), first.tip)
 })
 test('the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look', async (t) => {
   const home = tmp(t)
@@ -290,7 +328,7 @@ test('the way of working is chosen per project outside the project: review by de
     },
     root: home,
   }
-  const engine = createEngine({ ...options, vcs: { commit, review, drop, outgoing, push, request: (root, ask) => (asked.push(ask), { url: 'https://github.com/oma/repo/pull/8' }) } })
+  const engine = createEngine({ ...options, vcs: { commit, review, drop, has, outgoing, push, request: (root, ask) => (asked.push(ask), { url: 'https://github.com/oma/repo/pull/8' }) } })
   const bare = createEngine({ ...options, projects: [p], vcs: { commit, review, drop } })
   t.after(async () => {
     await engine.close()
@@ -309,7 +347,7 @@ test('the way of working is chosen per project outside the project: review by de
   // Reviewed: the worker's proposal is on its branch as soon as it arrives, and the folder is as it was.
   let chat = await run('new')
   chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', dir: path.join(home, 'w1') })
-  const branch = 'fxtive/tehtava-' + chat.id
+  const branch = 'fxtive/vaihda-luku-' + chat.id.slice(0, 8)
   assert.match(chat.body.at(-1).text, new RegExp('Katselmointihaara ' + branch))
   assert.equal(git(dir, 'show', branch + ':example.js').stdout, 'const number = 7')
   assert.deepEqual([fs.readFileSync(path.join(dir, 'example.js'), 'utf8'), git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()], ['const number = 42', main])
@@ -331,13 +369,20 @@ test('the way of working is chosen per project outside the project: review by de
   // With the permission standing, the next proposal's branch leaves by itself with its pull request. Nothing else does.
   let auto = await run('new')
   auto = await run('delegate', { id: auto.id, rev: auto.rev, model: 'vm-fable', text: 'Vaihda luku', dir: path.join(home, 'w3') })
-  assert.match(auto.body.at(-1).text, /Katselmointihaara fxtive\/tehtava-[\s\S]*\nPushattu origin \(.*\) · PR avattu: https:\/\/github\.com\/oma\/repo\/pull\/8$/)
-  assert.deepEqual([there('refs/heads/fxtive/tehtava-' + auto.id), asked.length, asked[1].branch], [git(dir, 'rev-parse', 'fxtive/tehtava-' + auto.id).stdout.trim(), 2, 'fxtive/tehtava-' + auto.id])
+  assert.match(auto.body.at(-1).text, /Katselmointihaara fxtive\/vaihda-luku-[\s\S]*\nPushattu origin \(.*\) · PR avattu: https:\/\/github\.com\/oma\/repo\/pull\/8$/)
+  const autoBranch = 'fxtive/vaihda-luku-' + auto.id.slice(0, 8)
+  assert.deepEqual([there('refs/heads/' + autoBranch), asked.length, asked[1].branch], [git(dir, 'rev-parse', autoBranch).stdout.trim(), 2, autoBranch])
+  // A conversation whose branch was made under the old kind of name keeps that branch, so an open pull request is not left behind.
+  let old = await run('new')
+  git(dir, 'branch', '-q', 'fxtive/tehtava-' + old.id, 'HEAD')
+  old = await run('delegate', { id: old.id, rev: old.rev, model: 'vm-fable', text: 'Ääkköset: Öljy & Åke!', dir: path.join(home, 'w4') })
+  assert.match(old.body.at(-1).text, new RegExp('haara(an)? fxtive/tehtava-' + old.id))
+  assert.equal(git(dir, 'branch', '--list', 'fxtive/aakkoset*').stdout, '')
   // Without a conversation it is the checked-out branch.
   const whole = await run('push')
   // A branch the remote does not have yet is told as new, also when its commits are already there under another branch.
   assert.deepEqual([whole.branch, whole.fresh, (await run('push', { id: chat.id })).fresh], [main, true, false])
-  assert.deepEqual([whole.pr, asked.length], [false, 2])
+  assert.deepEqual([whole.pr, asked.length], [false, 3])
   // Direct: no branch is made for the next proposal. Taking the permission away stops a push at once.
   assert.deepEqual(await run('policy', { mode: 'direct', push: false }), { mode: 'direct', push: false })
   await assert.rejects(run('push', { confirm: whole.token }), /ei ole annettu push-lupaa/)
@@ -346,7 +391,7 @@ test('the way of working is chosen per project outside the project: review by de
   other = await run('delegate', { id: other.id, rev: other.rev, model: 'vm-fable', text: 'Vaihda luku', dir: path.join(home, 'w2') })
   assert.ok(other.body.some((m) => m.batch))
   assert.equal(other.body.some((m) => /Katselmointihaara/.test(m.text)), false)
-  assert.equal(git(dir, 'branch', '--list', 'fxtive/tehtava-' + other.id).stdout, '')
+  assert.equal(git(dir, 'branch', '--list', 'fxtive/*' + other.id.slice(0, 8)).stdout, '')
   // The choice is made when the project is created, and it is the new project's own.
   const fresh = await run('create', { name: 'kokeilu', mode: 'direct', push: true })
   assert.deepEqual(await engine.execute({ v: 1, op: 'policy', project: fresh.project.id }), { mode: 'direct', push: true })

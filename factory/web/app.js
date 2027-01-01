@@ -1150,6 +1150,7 @@ async function pushDialog(whole) {
   dialog(
     'Push etärepoon',
     el('p', 'Haara ' + x.branch + ' → ' + x.remote + ' (' + x.url + ')' + (x.fresh ? ' · uusi haara etärepossa' : '')),
+    ...(x.rewrite ? [el('p', 'Haara on rakennettu uudelleen päähaaran päälle, joten etärepon haara korvataan. Korvaus tehdään vain, jos etärepossa on yhä se tila, joka täällä viimeksi nähtiin.', 'warning')] : []),
     none ? el('p', 'Ei puskettavaa: etärepossa on jo sama tila.') : el('pre', x.commits.map((k) => k.id + '  ' + k.subject).join('\n') + (x.more ? '\n…' : '')),
     ...(x.pr ? [el('p', 'Samalla avataan PR GitHubiin, ellei se ole jo auki (oma gh-kirjautumisesi).')] : []),
     el('small', 'Fxtive ei koskaan pakota pushia eikä poista haaroja. Käytössä ovat oman Git-asennuksesi tunnukset.'),

@@ -3932,7 +3932,7 @@
     },
     {
       "id": "FX-GIT-02",
-      "must": "Keskustelun avoimet muutosjoukot voi näyttää katselmointihaarana ennen kuin mitään testataan tai tallennetaan: haara fxtive/tehtava-TUNNUS saa yhden commitin nykyisen tilan päälle, ja sen voi lukea millä tahansa Git-työkalulla tai puskea itse. Projektin kansio, käyttäjän indeksi ja valittu haara eivät muutu, eikä hookeja ajeta. Uudelleen näytettynä olemassa olevaan haaraan vain lisätään: korjattu tila on uusi commit haaran päällä, muuttumaton tila ei lisää mitään, ja edennyt päähaara tulee haaraan yhdistämiscommitina, joten haaraa ei koskaan rakenneta uudestaan eikä sen puskeminen vaadi pakotusta. Välivaiheet tiivistyvät yhdeksi commitiksi vasta tallennuksessa. Tiedosto säilyttää suoritusoikeutensa. Fxtive kirjoittaa ja poistaa vain omia fxtive/-alkuisia haarojaan eikä kirjoita repon ulkopuolelle; muutokseton ehdotus ei tee haaraa. Kun tallennus vie kaikki avoimet muutosjoukot päähaaraan yhtenä commitina, katselmointihaara poistetaan.",
+      "must": "Keskustelun avoimet muutosjoukot voi näyttää katselmointihaarana ennen kuin mitään testataan tai tallennetaan: haara fxtive/[VAATIMUS-]NIMI-LYHYTTUNNUS (nimi lukitaan haaran syntyessä keskustelun nimestä ja tehtävän ensimmäisestä vaatimuksesta; aiemmin nimellä fxtive/tehtava-TUNNUS tehty haara säilyttää nimensä) saa yhden commitin nykyisen tilan päälle, ja sen voi lukea millä tahansa Git-työkalulla tai puskea itse. Projektin kansio, käyttäjän indeksi ja valittu haara eivät muutu, eikä hookeja ajeta. Uudelleen näytettynä olemassa olevaan haaraan vain lisätään: korjattu tila on uusi commit haaran päällä, muuttumaton tila ei lisää mitään, ja edennyt päähaara tulee haaraan yhdistämiscommitina, joten haaraa ei koskaan rakenneta uudestaan eikä sen puskeminen vaadi pakotusta. Välivaiheet tiivistyvät yhdeksi commitiksi vasta tallennuksessa. Tiedosto säilyttää suoritusoikeutensa. Fxtive kirjoittaa ja poistaa vain omia fxtive/-alkuisia haarojaan eikä kirjoita repon ulkopuolelle; muutokseton ehdotus ei tee haaraa. Kun tallennus vie kaikki avoimet muutosjoukot päähaaraan yhtenä commitina, katselmointihaara poistetaan. Muutettu tarkoituksella 1.1.2027 (operaattorin linjaus rebase + squash): kun päähaara on edennyt, haara rakennetaan uudelleen sen päälle niin, että jokainen kierros on yhä oma commitinsa eikä yhdistämiscommitia synny; jos kierrosta ei voi toistaa uuden päähaaran päälle, ehdotus tiivistetään yhdeksi commitiksi, jonka sisältö on täsmälleen ehdotus.",
       "files": [
         "factory/vcs.mjs",
         "factory/commands.mjs",
@@ -3941,28 +3941,15 @@
       ],
       "tests": [
         "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch",
-        "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+        "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else",
+        "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
       ],
       "mutations": [
         {
-          "id": "M-REVIEWAPPEND",
-          "file": "factory/vcs.mjs",
-          "before": "parents = has ? [prev] : [prev, parents[0]]",
-          "after": "parents = [parents[0]]",
-          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
-        },
-        {
-          "id": "M-REVIEWMERGE",
-          "file": "factory/vcs.mjs",
-          "before": "parents = has ? [prev] : [prev, parents[0]]",
-          "after": "parents = [prev]",
-          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
-        },
-        {
           "id": "M-REVIEWIDLE",
           "file": "factory/vcs.mjs",
-          "before": "if (has && git(['rev-parse', prev + '^{tree}'])",
-          "after": "if (false && git(['rev-parse', prev + '^{tree}'])",
+          "before": "if (has && treeOf(prev) === want) return",
+          "after": "if (false && treeOf(prev) === want) return",
           "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
         },
         {
@@ -4012,6 +3999,55 @@
           "file": "factory/commands.mjs",
           "before": "if (out.applied.length === open.length) vcs.drop?.(",
           "after": "if (false) vcs.drop?.(",
+          "test": "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+        },
+        {
+          "id": "M-REVIEWAPPEND",
+          "file": "factory/vcs.mjs",
+          "before": "      if (has) parent = prev\n",
+          "after": "      if (false) parent = prev\n",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWREBASE",
+          "file": "factory/vcs.mjs",
+          "before": "const again = git(['commit-tree', into, '-p', at,",
+          "after": "const again = git(['commit-tree', into, '-p', at, '-p', c,",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWCONFLICT",
+          "file": "factory/vcs.mjs",
+          "before": "if (!/^[0-9a-f]{40,64}$/.test(into)) {",
+          "after": "if (false) {",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-REVIEWNOMERGE",
+          "file": "factory/vcs.mjs",
+          "before": "const made = git(['commit-tree', want, '-p', parent,",
+          "after": "const made = git(['commit-tree', want, '-p', parent, ...(prev && prev !== parent ? ['-p', prev] : []),",
+          "test": "factory/tests/vcs.mjs#a review branch shows proposed files as one commit on the present state without touching the folder, the index or the checked-out branch"
+        },
+        {
+          "id": "M-BRANCHFIXED",
+          "file": "factory/commands.mjs",
+          "before": "if (namedBranch(c) || vcs.has?.(p.root, legacyBranch(c))) return reviewBranch(c)",
+          "after": "if (vcs.has?.(p.root, legacyBranch(c))) return reviewBranch(c)",
+          "test": "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
+        },
+        {
+          "id": "M-BRANCHLEGACY",
+          "file": "factory/commands.mjs",
+          "before": "if (namedBranch(c) || vcs.has?.(p.root, legacyBranch(c))) return reviewBranch(c)",
+          "after": "if (namedBranch(c)) return reviewBranch(c)",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-BRANCHREQ",
+          "file": "factory/commands.mjs",
+          "before": "(ids[0] ? ids[0] + '-' : '')",
+          "after": "''",
           "test": "factory/tests/vcs.mjs#saving a task commits the files it wrote under the task title and its requirements, and nothing else"
         }
       ]
@@ -4686,7 +4722,7 @@
     },
     {
       "id": "FX-GIT-03",
-      "must": "Projektin työtapa on käyttäjän oma valinta, joka tehdään projektia luotaessa ja jota voi muuttaa myöhemmin: katselmoitu (oletus) tai kokeileva, ja erikseen lupa puskea etärepoon (oletus: ei). Valinta säilytetään projektin ulkopuolella, joten mikään muutosjoukko ei voi muuttaa sitä. Katselmoidussa työtavassa agentin ehdotus viedään heti saapuessaan omalle haaralleen fxtive/tehtava-TUNNUS projektin kansiota muuttamatta; kokeilevassa haaraa ei tehdä. Push on mahdollinen vain luvan ollessa voimassa. Luvan ollessa voimassa katselmoidun työtavan agenttiehdotuksen oma fxtive/-haara pusketaan ja sen PR avataan heti ilman erillistä vahvistusta (operaattorin päätös 30.12.2026), ja tulos tai epäonnistuminen kirjataan keskusteluun. Kaikki muu push on kaksivaiheinen: ensin näytetään etärepo, haara ja lähtevät commitit mitään lähettämättä tai hakematta, ja vahvistus lähettää täsmälleen näytetyn commitin. Katselun jälkeen muuttunut tila vaatii uuden katselun. Pushia ei koskaan pakoteta, etärepon historiaa ei ylikirjoiteta eikä haaroja poisteta, osoitteeseen kirjoitettua salasanaa ei näytetä, ja etärepo on käyttäjän itse määrittämä: Fxtive ei luo eikä valitse sitä. Luvan poistaminen estää pushin heti. Kun keskustelun katselmointihaara pusketaan GitHubissa olevaan etärepoon, samalla vahvistuksella avataan PR käyttäjän omalla gh-kirjautumisella yhdellä kiinteällä komennolla: kanta on valittu haara, otsikko keskustelun otsikko. Jo auki olevaan PR:ään vain viitataan, tavallinen haaran push ei avaa PR:ää, muualla kuin GitHubissa työkalua ei kutsuta, ja PR:n epäonnistuminen kerrotaan pushin rinnalla perumatta sitä. Agentti ei näe GitHubia eikä tunnuksia.",
+      "must": "Projektin työtapa on käyttäjän oma valinta, joka tehdään projektia luotaessa ja jota voi muuttaa myöhemmin: katselmoitu (oletus) tai kokeileva, ja erikseen lupa puskea etärepoon (oletus: ei). Valinta säilytetään projektin ulkopuolella, joten mikään muutosjoukko ei voi muuttaa sitä. Katselmoidussa työtavassa agentin ehdotus viedään heti saapuessaan omalle haaralleen fxtive/tehtava-TUNNUS projektin kansiota muuttamatta; kokeilevassa haaraa ei tehdä. Push on mahdollinen vain luvan ollessa voimassa. Luvan ollessa voimassa katselmoidun työtavan agenttiehdotuksen oma fxtive/-haara pusketaan ja sen PR avataan heti ilman erillistä vahvistusta (operaattorin päätös 30.12.2026), ja tulos tai epäonnistuminen kirjataan keskusteluun. Kaikki muu push on kaksivaiheinen: ensin näytetään etärepo, haara ja lähtevät commitit mitään lähettämättä tai hakematta, ja vahvistus lähettää täsmälleen näytetyn commitin. Katselun jälkeen muuttunut tila vaatii uuden katselun. Pushia ei koskaan pakoteta, etärepon historiaa ei ylikirjoiteta eikä haaroja poisteta, osoitteeseen kirjoitettua salasanaa ei näytetä, ja etärepo on käyttäjän itse määrittämä: Fxtive ei luo eikä valitse sitä. Luvan poistaminen estää pushin heti. Kun keskustelun katselmointihaara pusketaan GitHubissa olevaan etärepoon, samalla vahvistuksella avataan PR käyttäjän omalla gh-kirjautumisella yhdellä kiinteällä komennolla: kanta on valittu haara, otsikko keskustelun otsikko. Jo auki olevaan PR:ään vain viitataan, tavallinen haaran push ei avaa PR:ää, muualla kuin GitHubissa työkalua ei kutsuta, ja PR:n epäonnistuminen kerrotaan pushin rinnalla perumatta sitä. Agentti ei näe GitHubia eikä tunnuksia. Poikkeus 1.1.2027: Fxtiven oma, uudelleen rakennettu katselmointihaara korvaa etärepon haaran, mutta vain jos etärepossa on yhä täällä viimeksi nähty tila, ja korvaus kerrotaan ennen lähetystä. Mitään muuta haaraa ei koskaan pakoteta.",
       "files": [
         "factory/vcs.mjs",
         "factory/commands.mjs",
@@ -4695,7 +4731,7 @@
         "factory/web/index.html"
       ],
       "tests": [
-        "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does",
+        "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen",
         "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look",
         "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
       ],
@@ -4752,30 +4788,30 @@
         {
           "id": "M-PUSHFORCE",
           "file": "factory/vcs.mjs",
-          "before": "'push', remote, tip + ':refs/heads/' + branch]",
-          "after": "'push', remote, '+' + tip + ':refs/heads/' + branch]",
-          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+          "before": "...lease, remote, tip + ':refs/heads/' + branch]",
+          "after": "...lease, remote, '+' + tip + ':refs/heads/' + branch]",
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen"
         },
         {
           "id": "M-PUSHPINNED",
           "file": "factory/vcs.mjs",
           "before": "remote, tip + ':refs/heads/' + branch],",
           "after": "remote, 'refs/heads/' + branch + ':refs/heads/' + branch],",
-          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen"
         },
         {
           "id": "M-PUSHSECRET",
           "file": "factory/vcs.mjs",
           "before": ".replace(/\\/\\/[^/@]*@/, '//')",
           "after": "",
-          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen"
         },
         {
           "id": "M-PUSHTARGET",
           "file": "factory/vcs.mjs",
           "before": " || !/^[0-9a-f]{40}$/.test(String(tip)))",
           "after": ")",
-          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote, never forced, and tells what leaves before anything does"
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen"
         },
         {
           "id": "M-PRPLAIN",
@@ -4811,6 +4847,27 @@
           "before": "policyOf(p).push && vcs.outgoing && vcs.push) {",
           "after": "vcs.outgoing && vcs.push) {",
           "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-PUSHLEASEOWN",
+          "file": "factory/vcs.mjs",
+          "before": "const rewrite = own(branch) && known.status === 0 &&",
+          "after": "const rewrite = known.status === 0 &&",
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen"
+        },
+        {
+          "id": "M-PUSHLEASE",
+          "file": "factory/vcs.mjs",
+          "before": "['--force-with-lease=refs/heads/' + branch + ':' + known.stdout.trim()]",
+          "after": "['--force']",
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen"
+        },
+        {
+          "id": "M-PUSHREWRITESHOWN",
+          "file": "factory/vcs.mjs",
+          "before": "...(rewrite ? { rewrite: true } : {}) }",
+          "after": "}",
+          "test": "factory/tests/vcs.mjs#a push sends exactly the shown commits of one branch to the configured remote and tells what leaves before anything does: never forced, except a rebuilt branch of Fxtive's own, and that only over the state that was seen"
         }
       ]
     },

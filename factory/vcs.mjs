@@ -70,26 +70,63 @@ export function review(root, branch, files, message, env = {}, later = message) 
     if (tree.status !== 0) return { note: said(tree) }
     const changed = git(['diff-tree', '-r', '--name-only', 'HEAD', tree.stdout.trim()]).stdout.split('\n').filter(Boolean).sort()
     if (!changed.length) return { note: 'Ehdotuksessa ei ole muutoksia nykyiseen tilaan.' }
-    // A branch that is already there is only added to: a correction is one more commit on it, and a
-    // main line that moved comes in as a merge. Squashing happens when the task is saved.
+    // A correction is one more commit on the branch. When the main line has moved, the branch is
+    // rebuilt on top of it (a rebase): each round is made again as a commit of its own, and no
+    // merge commit appears. A round that no longer fits the main line as it was made cannot be
+    // made again, so the proposal then becomes one commit. Squashing happens when the task is saved.
     const tip = run(root, ['rev-parse', '--verify', '-q', 'refs/heads/' + branch + '^{commit}'], env)
     const prev = tip.status === 0 ? tip.stdout.trim() : ''
     const onto = run(root, ['rev-parse', '--abbrev-ref', 'HEAD'], env).stdout.trim()
-    let parents = [head.stdout.trim()]
+    const want = tree.stdout.trim()
+    const treeOf = (x) => git(['rev-parse', x + '^{tree}']).stdout.trim()
+    let parent = head.stdout.trim(),
+      rebased = false,
+      squashed = false
     if (prev) {
-      const has = run(root, ['merge-base', '--is-ancestor', parents[0], prev], env).status === 0
-      if (has && git(['rev-parse', prev + '^{tree}']).stdout.trim() === tree.stdout.trim()) return { branch, id: prev.slice(0, 7), onto, files: changed, same: true }
-      parents = has ? [prev] : [prev, parents[0]]
+      const has = run(root, ['merge-base', '--is-ancestor', parent, prev], env).status === 0
+      if (has && treeOf(prev) === want) return { branch, id: prev.slice(0, 7), onto, files: changed, same: true }
+      if (has) parent = prev
+      else {
+        rebased = true
+        const fork = run(root, ['merge-base', parent, prev], env).stdout.trim()
+        const rounds = fork ? run(root, ['rev-list', '--reverse', '--first-parent', fork + '..' + prev], env).stdout.split('\n').filter(Boolean) : []
+        let at = parent
+        for (const c of rounds) {
+          // The change of one round, made on the new main line without a checkout. No round is a merge after this.
+          const step = git(['merge-tree', '--write-tree', '--merge-base=' + c + '^', at, c])
+          const into = step.status === 0 ? step.stdout.trim().split('\n')[0] : ''
+          if (!/^[0-9a-f]{40,64}$/.test(into)) {
+            squashed = true
+            break
+          }
+          // A round whose change the main line already has adds nothing.
+          if (into === treeOf(at)) continue
+          const again = git(['commit-tree', into, '-p', at, '-m', plain(run(root, ['log', '-1', '--format=%B', c], env).stdout.trim() || later)])
+          if (again.status !== 0) return { note: said(again) }
+          at = again.stdout.trim()
+        }
+        if (!rounds.length) squashed = true
+        if (!squashed) {
+          parent = at
+          if (treeOf(at) === want) {
+            const put = run(root, ['branch', '-q', '-f', branch, at], env)
+            if (put.status !== 0) return { note: said(put) }
+            return { branch, id: at.slice(0, 7), onto, files: changed, rebased: true }
+          }
+        }
+      }
     }
-    const made = git(['commit-tree', tree.stdout.trim(), ...parents.flatMap((x) => ['-p', x]), '-m', plain(prev ? later : message)])
+    const made = git(['commit-tree', want, '-p', parent, '-m', plain(prev && !squashed ? later : message)])
     if (made.status !== 0) return { note: said(made) }
     const moved = run(root, ['branch', '-q', '-f', branch, made.stdout.trim()], env)
     if (moved.status !== 0) return { note: said(moved) }
-    return { branch, id: made.stdout.trim().slice(0, 7), onto, files: changed, ...(prev ? { added: true } : {}) }
+    return { branch, id: made.stdout.trim().slice(0, 7), onto, files: changed, ...(prev && !rebased ? { added: true } : {}), ...(rebased ? { rebased: true } : {}), ...(squashed ? { squashed: true } : {}) }
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true })
   }
 }
+/** Whether a branch of Fxtive's own is there. */
+export const has = (root, branch, env = {}) => own(branch) && inside(root, env) && run(root, ['rev-parse', '--verify', '-q', 'refs/heads/' + branch + '^{commit}'], env).status === 0
 /** Removes a review branch of Fxtive's own. Any other branch is never touched. */
 export function drop(root, branch, env = {}) {
   if (own(branch) && inside(root, env)) run(root, ['branch', '-q', '-D', branch], env)
@@ -116,7 +153,9 @@ export function outgoing(root, branch, env = {}) {
   const log = run(root, ['log', '--format=%h%x09%s', '-n', '51', tip.stdout.trim(), '--not', ...(fresh ? ['--remotes=' + remote] : [known.stdout.trim()])], env)
   if (log.status !== 0) return { note: said(log) }
   const rows = log.stdout.split('\n').filter(Boolean).map((l) => ({ id: l.split('\t')[0], subject: plain(l.slice(l.indexOf('\t') + 1)).slice(0, 120) }))
-  return { remote, url, branch: name, tip: tip.stdout.trim(), fresh, commits: rows.slice(0, 50), more: rows.length > 50 }
+  // Whether the push would replace commits the remote has: only a rebuilt review branch of Fxtive's own ever does.
+  const rewrite = !fresh && own(name) && run(root, ['merge-base', '--is-ancestor', known.stdout.trim(), tip.stdout.trim()], env).status !== 0
+  return { remote, url, branch: name, tip: tip.stdout.trim(), fresh, commits: rows.slice(0, 50), more: rows.length > 50, ...(rewrite ? { rewrite: true } : {}) }
 }
 /**
  * Sends one named commit as the tip of one branch. Never forced, so history at the remote is not
@@ -127,7 +166,12 @@ export function outgoing(root, branch, env = {}) {
 export function push(root, remote, branch, tip, env = {}) {
   if (!inside(root, env)) return { note: 'Projekti ei ole Git-repo.' }
   if (!safe(remote) || !safe(branch) || !/^[0-9a-f]{40}$/.test(String(tip))) return { note: 'Virheellinen push-kohde.' }
-  const r = spawnSync('git', ['-C', root, 'push', remote, tip + ':refs/heads/' + branch], { encoding: 'utf8', timeout: 120000, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: '0' } })
+  // A review branch of Fxtive's own that was rebuilt replaces what the remote has, and only if the
+  // remote still has what was last seen here. Any other branch is only ever added to.
+  const known = run(root, ['rev-parse', '--verify', '-q', 'refs/remotes/' + remote + '/' + branch + '^{commit}'], env)
+  const rewrite = own(branch) && known.status === 0 && run(root, ['merge-base', '--is-ancestor', known.stdout.trim(), tip], env).status !== 0
+  const lease = rewrite ? ['--force-with-lease=refs/heads/' + branch + ':' + known.stdout.trim()] : []
+  const r = spawnSync('git', ['-C', root, 'push', ...lease, remote, tip + ':refs/heads/' + branch], { encoding: 'utf8', timeout: 120000, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: '0' } })
   if (r.status !== 0) return { note: said(r) }
   return { ok: true, lines: plain(r.stderr || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12).map((l) => l.slice(0, 300)) }
 }

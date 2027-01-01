@@ -459,13 +459,26 @@ export function createEngine({
     const news = out.fresh || out.commits.length > 0
     const sent = news ? vcs.push(p.root, out.remote, out.branch, out.tip) : { ok: true, lines: [] }
     ensure(sent.ok, 'Push ei onnistunut: ' + sent.note)
-    const done = { pushed: news ? out.commits.length : 0, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines }
+    const done = { pushed: news ? out.commits.length : 0, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines, ...(out.rewrite ? { rewrite: true } : {}) }
     if (!c) return done
     const ids = [...new Set((openScope(c) || []).map((r) => r.split('/')[0]))].sort()
     const asked = vcs.request(p.root, { branch: out.branch, title: (c.title || 'Fxtive-ehdotus').split('\n')[0], body: 'Fxtiven ehdotus katselmoitavaksi. Ei vielä testattu eikä tallennettu Fxtivessä.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '') })
     return { ...done, ...(asked?.url ? { pr: asked } : asked?.note ? { prNote: asked.note } : {}) }
   }
-  const reviewBranch = (c) => 'fxtive/tehtava-' + String(c.id).replace(/[^\w-]/g, '').slice(0, 40)
+  // The review branch of a conversation. Its name is fixed when the branch is first made, so that
+  // renaming the conversation never moves it: the requirement the work is for, the conversation's
+  // name and a short mark of the conversation. One made under the older kind of name keeps it.
+  const legacyBranch = (c) => 'fxtive/tehtava-' + String(c.id).replace(/[^\w-]/g, '').slice(0, 40)
+  // Kept with the conversation's first message, since a conversation is stored as its name and its messages.
+  const namedBranch = (c) => c.body.find((m) => typeof m.branch === 'string' && /^fxtive\/[\w.-]{1,80}$/.test(m.branch))?.branch
+  const reviewBranch = (c) => namedBranch(c) || legacyBranch(c)
+  const nameBranch = (p, c, ids) => {
+    if (namedBranch(c) || vcs.has?.(p.root, legacyBranch(c))) return reviewBranch(c)
+    const words = shownTitle(c.title, c.body[0]?.role === 'user' ? c.body[0].text : undefined).toLowerCase().replace(/[äå]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '')
+    const name = 'fxtive/' + (ids[0] ? ids[0] + '-' : '') + (words || 'tehtava') + '-' + String(c.id).replace(/[^\w]/g, '').slice(0, 8)
+    db.amend(p, c.id, (now) => (now.body[0].branch = name))
+    return name
+  }
   // The criteria of a task that has not been closed since they were named.
   const openScope = (c) => (c.body.findLastIndex((m) => m.scope) > c.body.findLastIndex((m) => m.done) ? scopeOf(c) : [])
   const short = (v, max, msg) => {
@@ -932,10 +945,10 @@ export function createEngine({
           texts.set(f.name, next)
         }
       const ids = [...new Set([...(openScope(c) || []), ...open.flatMap((m) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
-      const made = vcs.review(p.root, reviewBranch(c), [...texts].map(([name, text]) => (Buffer.isBuffer(text) ? { name, bytes: text } : { name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 60))
+      const made = vcs.review(p.root, nameBranch(p, c, ids), [...texts].map(([name, text]) => (Buffer.isBuffer(text) ? { name, bytes: text } : { name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 60))
       ensure(made, 'Projekti ei ole Git-repo.')
       ensure(!made.note, 'Katselmointihaaraa ei syntynyt: ' + made.note)
-      return { review: made, lines: [(made.same ? 'Katselmointihaara on jo ajan tasalla: ' : made.added ? 'Korjaukset lisätty uutena commitina haaraan ' : 'Katselmointihaara ') + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
+      return { review: made, lines: [(made.same ? 'Katselmointihaara on jo ajan tasalla: ' : made.squashed ? 'Päähaara on edennyt, eikä aiempia kierroksia voitu toistaa sen päälle: ehdotus on nyt yksi commit päähaaran päällä haarassa ' : made.rebased ? 'Päähaara on edennyt: haara rakennettu uudelleen sen päälle (rebase), kierrokset omina commiteinaan, haara ' : made.added ? 'Korjaukset lisätty uutena commitina haaraan ' : 'Katselmointihaara ') + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
     }
     if (a.op === 'land') {
       // One review of the result: every open change set of the conversation is tested and saved in
@@ -1699,7 +1712,7 @@ export function createEngine({
             // pull request. Only this branch of Fxtive's own: any other push is looked at and confirmed.
             if (line && !line.startsWith('Katselmointihaaraa ei') && policyOf(p).push && vcs.outgoing && vcs.push) {
               try {
-                const out = vcs.outgoing(p.root, reviewBranch(c))
+                const out = vcs.outgoing(p.root, reviewBranch(db.get(p, c.id)))
                 ensure(out && !out.note, out?.note || 'Projekti ei ole Git-repo.')
                 const sent = deliver(p, out, vcs.request ? db.get(p, c.id) : undefined)
                 line += '\nPushattu ' + sent.remote + ' (' + sent.url + ')' + (sent.pr ? ' · PR ' + (sent.pr.existing ? 'on jo auki: ' : 'avattu: ') + sent.pr.url : sent.prNote ? ' · PR:ää ei avattu: ' + sent.prNote : '')

@@ -1466,3 +1466,36 @@ test('new work can continue on top of the unsaved change of another conversation
   assert.equal(c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length, 1)
   assert.ok(first)
 })
+
+test('an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping', async (t) => {
+  const { run, file, home } = setup(t, {
+    history: true,
+    edit: true,
+    allowNode: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir) => {
+      fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7')
+      return { ok: true, stopped: '', summary: 'Vaihdoin luvun.' }
+    },
+  })
+  const beside = () => fs.readdirSync(home).filter((n) => n !== 'project').sort()
+  let chat = await run('new')
+  await assert.rejects(run('discard', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', talk: true })
+  // Without a single test nothing can be shown to work, and the stop says how to go on.
+  const stuck = await run('land', { id: chat.id, confirm: (await run('land', { id: chat.id })).token })
+  assert.deepEqual([stuck.applied, /^Projektissa ei ole yhtään ajettavaa testiä.*Pyydä tässä keskustelussa testi tälle muutokselle/.test(stuck.stopped)], [[], true])
+  // First what would go. Nothing is thrown away yet.
+  const seen = await run('discard', { id: chat.id })
+  assert.deepEqual([seen.files, seen.copies, beside().length], [['example.js'], 1, 2])
+  await assert.rejects(run('discard', { id: chat.id, confirm: 'muu' }), /Muutosjoukot muuttuivat/)
+  // Thrown away: the proposal is closed and marked so, its copy is gone, and the project and the conversation are as they were.
+  chat = await run('discard', { id: chat.id, confirm: seen.token })
+  const old = chat.body.find((m) => m.batch)
+  assert.deepEqual([old.superseded, old.discarded, beside(), fs.readFileSync(file, 'utf8'), chat.body.at(-1).text], [true, true, [], 'const number = 42', 'Hylkäsit muutoksen: 1 tiedosto. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen.'])
+  assert.equal(chat.body.some((m) => m.role === 'user' && m.text === 'Vaihda luku'), true)
+  await assert.rejects(run('discard', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
+  await assert.rejects(run('land', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
+  const plain = setup(t, { history: true })
+  await assert.rejects(plain.run('discard', {}), /estetty/)
+})

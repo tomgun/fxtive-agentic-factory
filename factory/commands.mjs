@@ -199,7 +199,7 @@ export function createEngine({
     ...(db && edit && trust ? ['scope', 'done'] : []),
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
-    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land', 'redraft'] : []),
+    ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land', 'redraft', 'discard'] : []),
     ...(db && edit && vcs?.review ? ['branch'] : []),
     ...(plans ? ['plan'] : []),
     ...(atlas ? ['atlas'] : []),
@@ -986,6 +986,27 @@ export function createEngine({
       ensure(!made.note, 'Katselmointihaaraa ei syntynyt: ' + made.note)
       return { review: made, lines: [(made.same ? 'Katselmointihaara on jo ajan tasalla: ' : made.squashed ? 'Päähaara on edennyt, eikä aiempia kierroksia voitu toistaa sen päälle: ehdotus on nyt yksi commit päähaaran päällä haarassa ' : made.rebased ? 'Päähaara on edennyt: haara rakennettu uudelleen sen päälle (rebase), kierrokset omina commiteinaan, haara ' : made.added ? 'Korjaukset lisätty uutena commitina haaraan ' : 'Katselmointihaara ') + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
     }
+    if (a.op === 'discard') {
+      // A change the person does not want: the open change sets of one conversation are closed
+      // unsaved, after a look at exactly what goes. The conversation stays, and so does the project.
+      const c = upgrade(p, db.get(p, a.id))
+      ensure(!running.has(c.id), 'Vastaus on kesken')
+      const open = c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded)
+      ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
+      const files = [...new Set(open.flatMap((m) => m.batch.changes.map((f) => f.name)))].sort()
+      const token = sum(['discard', c.id, open.map((m) => m.batch.id)])
+      if (a.confirm === undefined) return { files, copies: madeCopies(c).filter((dir) => copyThere(dir)).length, ...(vcs?.has?.(p.root, reviewBranch(c)) ? { branch: reviewBranch(c) } : {}), token }
+      ensure(a.confirm === token, 'Muutosjoukot muuttuivat. Katso ne uudelleen.')
+      db.amend(p, c.id, (now) => {
+        for (const m of now.body) if (m.batch && !m.batch.applied && !m.superseded) Object.assign(m, { superseded: true, discarded: true })
+        now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Hylkäsit muutoksen: ' + files.length + (files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen.' })
+      })
+      clearCopies(p, db.get(p, c.id))
+      try {
+        vcs?.drop?.(p.root, reviewBranch(c))
+      } catch {}
+      return publicChat(db.get(p, c.id))
+    }
     if (a.op === 'land') {
       // One review of the result: every open change set of the conversation is tested and saved in
       // order, the tests are linked by their names, and the task is closed if the evidence allows.
@@ -1024,6 +1045,8 @@ export function createEngine({
         for (const { index } of open) {
           c = await call('verify', { index, ...(proof ? { proof } : {}) })
           const r = c.body[index].report
+          // A project without a single test cannot show anything to work. The stop says how to go on.
+          ensure(!r.missing, 'Projektissa ei ole yhtään ajettavaa testiä, joten muutosta ei voi osoittaa toimivaksi eikä tallentaa. Pyydä tässä keskustelussa testi tälle muutokselle: agentti lisää sen samaan muutokseen, ja tallennus onnistuu sen jälkeen.')
           const failed = r.stages.filter((x) => !x.ok).map((x) => x.name)
           ensure(r.ok, 'Testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + (failed.includes(redStage) && open.every(({ m }) => m.batch.accept) ? '. Jos testit osoittavat käytöstä, joka toimii jo, tallenna ne todistavina testeinä.' : ''))
           c = await call('apply', { index, digest: c.body[index].batch.id })

@@ -5265,7 +5265,7 @@
     },
     {
       "id": "FX-WORK-07",
-      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen. Vapaasta viestistä alkava uusi työ ei ala huomaamatta, kun toisessa arkistoimattomassa keskustelussa on tallentamaton työkopion muutos: käyttäjälle nimetään se keskustelu ja kerrotaan, ettei uusi työ näkisi sitä, eikä tekijää käynnistetä eikä kutsua kuluteta ennen kuin käyttäjä päättää aloittaa erikseen. Vaihtoehtoisesti uusi työ voi jatkaa toisen keskustelun tallentamattoman agentin muutoksen päältä: työkopio alkaa projektista sellaisena kuin se olisi sen muutoksen kanssa, ehdotus on tavallinen ehdotus tallennettua projektia vasten ja sisältää molemmat, ja sen tallennus merkitsee toisen keskustelun ehdotuksen tallennetuksi vain, jos se on yhä täsmälleen se, joka otettiin mukaan. Nimetyn vaatimuksen työn päältä ei jatketa toisesta keskustelusta.",
+      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen. Vapaasta viestistä alkava uusi työ ei ala huomaamatta, kun toisessa arkistoimattomassa keskustelussa on tallentamaton työkopion muutos: käyttäjälle nimetään se keskustelu ja kerrotaan, ettei uusi työ näkisi sitä, eikä tekijää käynnistetä eikä kutsua kuluteta ennen kuin käyttäjä päättää aloittaa erikseen. Vaihtoehtoisesti uusi työ voi jatkaa toisen keskustelun tallentamattoman agentin muutoksen päältä: työkopio alkaa projektista sellaisena kuin se olisi sen muutoksen kanssa, ehdotus on tavallinen ehdotus tallennettua projektia vasten ja sisältää molemmat, ja sen tallennus merkitsee toisen keskustelun ehdotuksen tallennetuksi vain, jos se on yhä täsmälleen se, joka otettiin mukaan. Nimetyn vaatimuksen työn päältä ei jatketa toisesta keskustelusta. Muutoksen, jota käyttäjä ei halua, voi hylätä poistamatta keskustelua: ensin näytetään täsmälleen, mitä hylätään, ja vahvistuksen jälkeen avoimet muutosjoukot suljetaan hylätyiksi merkittyinä ja niiden työkopio ja paikallinen katselmointihaara poistetaan; projekti ja keskustelun viestit jäävät ennalleen. Kun projektissa ei ole yhtään ajettavaa testiä, tallennuksen pysähdys kertoo syyn ja miten jatketaan.",
       "files": [
         "factory/commands.mjs",
         "factory/verify.mjs",
@@ -5276,7 +5276,8 @@
         "factory/tests/commands.mjs#the copy Fxtive made for a worker is removed once everything from it is saved, and a copy the person named is left alone",
         "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched",
         "factory/tests/commands.mjs#a new piece of work does not start silently beside unsaved work of another conversation: the person is told it would not see that work, and decides",
-        "factory/tests/commands.mjs#new work can continue on top of the unsaved change of another conversation: its proposal then holds both, and saving it settles the other one"
+        "factory/tests/commands.mjs#new work can continue on top of the unsaved change of another conversation: its proposal then holds both, and saving it settles the other one",
+        "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping"
       ],
       "mutations": [
         {
@@ -5341,6 +5342,34 @@
           "before": "if (m.batch && !m.batch.applied && w.batches.includes(m.batch.id)) m.superseded = true",
           "after": "if (false) m.superseded = true",
           "test": "factory/tests/commands.mjs#new work can continue on top of the unsaved change of another conversation: its proposal then holds both, and saving it settles the other one"
+        },
+        {
+          "id": "M-DISCARDSEEN",
+          "file": "factory/commands.mjs",
+          "before": "ensure(a.confirm === token, 'Muutosjoukot muuttuivat. Katso ne uudelleen.')",
+          "after": "",
+          "test": "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping"
+        },
+        {
+          "id": "M-DISCARDMARK",
+          "file": "factory/commands.mjs",
+          "before": "Object.assign(m, { superseded: true, discarded: true })",
+          "after": "Object.assign(m, { superseded: true })",
+          "test": "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping"
+        },
+        {
+          "id": "M-DISCARDCOPY",
+          "file": "factory/commands.mjs",
+          "before": "      clearCopies(p, db.get(p, c.id))\n",
+          "after": "",
+          "test": "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping"
+        },
+        {
+          "id": "M-NOTESTSSAID",
+          "file": "factory/commands.mjs",
+          "before": "ensure(!r.missing, 'Projektissa ei ole yhtään ajettavaa testiä",
+          "after": "ensure(true, 'Projektissa ei ole yhtään ajettavaa testiä",
+          "test": "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping"
         }
       ]
     },

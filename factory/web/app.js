@@ -825,6 +825,26 @@ async function planDialog() {
   $('modal').classList.add('wide')
   draw()
 }
+// Throwing an agent's change away: first exactly what goes, then one confirmation. The conversation stays.
+async function discardDialog() {
+  const x = await api('discard')
+  dialog(
+    'Hylkää muutos',
+    el('p', 'Muutos suljetaan tallentamatta. Projektiin ei ole kirjoitettu siitä mitään, ja keskustelu jää talteen.'),
+    el('p', 'Hylätään ' + x.files.length + (x.files.length === 1 ? ' tiedoston muutos: ' : ' tiedoston muutokset: ') + x.files.slice(0, 12).join(', ') + (x.files.length > 12 ? ' ja ' + (x.files.length - 12) + ' muuta' : '')),
+    ...(x.copies ? [el('p', 'Myös työkopio projektin vierestä poistetaan.')] : []),
+    ...(x.branch ? [el('p', 'Paikallinen katselmointihaara ' + x.branch + ' poistetaan. Jos haara on jo GitHubissa, se ja sen PR eivät poistu täältä: sulje ne GitHubissa.', 'warning')] : []),
+  )
+  action(
+    'Hylkää muutos',
+    async () => {
+      const chat = await api('discard', { confirm: x.token })
+      close()
+      show(chat)
+    },
+    true,
+  )
+}
 // The work board: every requirement that still needs work and every task as a card in the column
 // where its work stands. A card is moved with its button or by dragging it; both do the same two
 // things (into the queue, out of it) and start nothing. The run of the queue is confirmed apart.
@@ -1552,7 +1572,7 @@ function message(m, index) {
       if (rows.length) a.append(btn('Lähetä ' + rows.length + (rows.length === 1 ? ' kommentti' : ' kommenttia') + ' agentille korjattavaksi', () => reviewDialog(), 'primary'))
     }
     if (r) a.append(...testResult(r))
-    if (m.superseded) a.append(el('small', 'Korvattu uudella kierroksella.'))
+    if (m.superseded) a.append(el('small', m.discarded ? 'Hylätty. Tätä muutosta ei tallennettu.' : 'Korvattu uudella kierroksella.'))
     else if (!c.busy) {
       if (!d.applied) {
         const test = btn('Testaa ehdotus', async () => {
@@ -1574,6 +1594,7 @@ function message(m, index) {
         // One review of the whole result: the same gates as the single steps, in order.
         if (conf.edit && conf.operations.includes('land'))
           a.append(btn('Katselmoi ja tallenna kaikki', () => landDialog(), 'primary'))
+          if (conf.operations.includes('discard')) a.append(btn('Hylkää muutos', () => discardDialog(), 'quiet'))
         if (conf.operations.includes('branch')) a.append(btn('Näytä Git-haarana', () => branchDialog()))
         if (conf.allowNode)
           a.append(

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { project, list, read, change, apply } from '../project.mjs'
+import { project, list, read, readAsset, change, apply } from '../project.mjs'
+import { workCopy } from '../verify.mjs'
 import { prepare } from '../chat.mjs'
 import { store } from '../store.mjs'
 const dir = fs.mkdtempSync(path.join(tmpdir(), 'fx-spec-'))
@@ -116,4 +117,39 @@ test('a correction request carries the open proposal whole, an accepted one is o
   const two = { ...open, body: [...open.body, { role: 'user', text: 'korjaa' }, { role: 'assistant', model: 'fable', proposal: {}, text: 'uusi ehdotus' }] }
   assert(!prepare(p, two, ask).prompt.includes('viimeinen kohta y'))
   assert(JSON.parse(prepare(p, two, ask).prompt.slice(prepare(p, two, ask).prompt.indexOf('{"project"'))).proposal.text === 'uusi ehdotus')
+})
+
+test('what the project leaves out of Git is left out here too: never listed, read, or copied for a worker, by the rules of every .gitignore on the way', (t) => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'fx-ignore-')))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const root = path.join(home, 'projekti')
+  const put = (name, text = 'x\n') => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
+    fs.writeFileSync(path.join(root, name), text)
+  }
+  put('.gitignore', ['# paikalliset', '', 'production.json', '/local/', '*.env.json', '!keep.env.json', 'build-info/', 'docs/**/draft-*.md', '/only-root.js', 'shots/', 'tila[0-9].json', 'väli\\ lyönti.md  ', '\\#risu.md'].join('\n') + '\n')
+  put('sub/.gitignore', 'gen.js\n!production.json\n/deep/*.md\n')
+  const kept = ['docs/final.md', 'gen.js', 'keep.env.json', 'src/local/a.js', 'src/only-root.js', 'sub/deep/x/c.md', 'sub/production.json', 'tilax.json', 'build-info.md']
+  const left = ['production.json', 'src/production.json', 'local/a.js', 'x.env.json', 'src/y.env.json', 'build-info/x.js', 'src/build-info/y.js', 'docs/a/b/draft-1.md', 'docs/draft-2.md', 'only-root.js', 'sub/gen.js', 'sub/deep/b.md', 'tila7.json', 'väli lyönti.md', '#risu.md']
+  for (const name of [...kept, ...left]) put(name)
+  put('shots/kuva.png', 'png')
+  put('art/logo.png', 'png')
+  const p = project(root)
+  const seen = list(p)
+  assert.deepEqual([seen.files, seen.assets], [[...kept].sort(), ['art/logo.png']])
+  // A name that is left out cannot be read by asking for it, and neither can anything under a folder that is left out.
+  for (const name of left) assert.throws(() => read(p, name), /Tiedostoa ei voi lukea/, name)
+  assert.throws(() => readAsset(p, 'shots/kuva.png'), /Resurssi ei kelpaa/)
+  assert.equal(read(p, 'sub/production.json').text, 'x\n')
+  assert.equal(readAsset(p, 'art/logo.png').size, 3)
+  // The worker's copy holds exactly what is listed, so a local file with an ordinary name never reaches it.
+  const copy = workCopy(p, path.join(home, 'kopio'))
+  assert.deepEqual(list(project(copy.dir)).files, [...kept].sort())
+  assert.equal(fs.existsSync(path.join(copy.dir, 'production.json')), false)
+  // Without such a file nothing changes, and a rule file that is a link is not followed.
+  const plain = path.join(home, 'tavallinen')
+  fs.mkdirSync(plain)
+  fs.writeFileSync(path.join(plain, 'production.json'), '{}')
+  fs.symlinkSync(path.join(root, '.gitignore'), path.join(plain, '.gitignore'))
+  assert.deepEqual(list(project(plain)).files, ['production.json'])
 })

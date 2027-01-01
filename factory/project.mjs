@@ -35,13 +35,83 @@ export function project(input) {
 function safe(n) {
   return n && !ignored.test(n) && !privateName.test(n) && !/[\x00-\x1f\\]/.test(n)
 }
+// What a project leaves out of Git it leaves out of here too: a local file with an ordinary name
+// (a key file, a database dump) must not reach a model or a worker because its name looked harmless.
+// The rules of one .gitignore, for paths below the folder it lies in. Read as Git reads them:
+// a later rule wins, ! takes back, a trailing / means a folder, and a rule with a / inside is
+// tied to its own folder. A rule file that is a link, or over 64 kB, gives no rules.
+function rulesOf(dir, base) {
+  const file = path.join(dir, '.gitignore')
+  const s = fs.lstatSync(file, { throwIfNoEntry: false })
+  if (!s?.isFile() || s.size > 65536) return []
+  const out = []
+  for (let line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    if (!line || line.startsWith('#')) continue
+    // Spaces at the end count only when escaped.
+    line = line.replace(/(?<!\\)\s+$/, '')
+    const neg = line.startsWith('!')
+    if (neg) line = line.slice(1)
+    const folder = line.endsWith('/')
+    if (folder) line = line.slice(0, -1)
+    if (!line) continue
+    const tied = line.includes('/')
+    if (line.startsWith('/')) line = line.slice(1)
+    let re = ''
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]
+      if (ch === '\\' && i + 1 < line.length) re += line[++i].replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+      else if (ch === '*' && line[i + 1] === '*') {
+        const whole = (i === 0 || line[i - 1] === '/') && (i + 2 === line.length || line[i + 2] === '/')
+        if (whole && line[i + 2] === '/') ((re += '(?:.*/)?'), (i += 2))
+        else ((re += '.*'), (i += 1))
+      } else if (ch === '*') re += '[^/]*'
+      else if (ch === '?') re += '[^/]'
+      else if (ch === '[') {
+        const end = line.indexOf(']', i + 2)
+        if (end < 0) re += '\\['
+        else {
+          const body = line.slice(i + 1, end)
+          re += '[' + (body[0] === '!' ? '^' + body.slice(1) : body).replace(/\\/g, '\\\\') + ']'
+          i = end
+        }
+      } else re += ch.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+    }
+    try {
+      out.push({ base, neg, folder, re: new RegExp('^' + (tied ? '' : '(?:.*/)?') + re + '$') })
+    } catch {
+      // A rule that cannot be read leaves nothing out.
+    }
+  }
+  return out
+}
+const leftOut = (rules, name, isDir) => {
+  let out = false
+  for (const r of rules) if (name.startsWith(r.base) && (isDir || !r.folder) && r.re.test(name.slice(r.base.length))) out = !r.neg
+  return out
+}
+/** Whether a path of the project is left out by the .gitignore files on its way, itself or through a folder above it. */
+export function ignoredPath(p, name) {
+  const parts = name.split('/')
+  let rules = [],
+    dir = p.root,
+    base = ''
+  for (let i = 0; i < parts.length; i++) {
+    rules = [...rules, ...rulesOf(dir, base)]
+    base += parts[i]
+    if (leftOut(rules, base, i < parts.length - 1)) return true
+    dir = path.join(dir, parts[i])
+    base += '/'
+  }
+  return false
+}
 export function list(p) {
   const files = [],
     assets = []
   let visited = 0,
     other = 0
-  function walk(dir, base, depth) {
+  function walk(dir, base, depth, above = []) {
     if (depth > 20 || visited >= 30000 || control(dir)) return
+    const rules = [...above, ...rulesOf(dir, base)]
     let entries
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true })
@@ -52,7 +122,8 @@ export function list(p) {
       if (++visited > 30000) break
       if (!safe(d.name) || d.isSymbolicLink()) continue
       const k = base + d.name
-      if (d.isDirectory()) walk(path.join(dir, d.name), k + '/', depth + 1)
+      if (rules.length && leftOut(rules, k, d.isDirectory())) continue
+      if (d.isDirectory()) walk(path.join(dir, d.name), k + '/', depth + 1, rules)
       else if (d.isFile() && textName.test(k)) files.push(k)
       else if (d.isFile() && assetName.test(k)) assets.push(k)
       else if (d.isFile()) other++
@@ -67,6 +138,7 @@ export function read(p, name) {
     typeof name === 'string' && textName.test(name) && name.split('/').every(safe),
     'Tiedostoa ei voi lukea',
   )
+  ensure(!ignoredPath(p, name), 'Tiedostoa ei voi lukea')
   const file = path.join(p.root, name)
   ensure(fs.realpathSync(file) === file && file.startsWith(p.root + '/'), 'Linkkejä ei seurata')
   for (let dir = path.dirname(file); dir !== p.root; dir = path.dirname(dir)) ensure(!control(dir))
@@ -87,7 +159,7 @@ export function read(p, name) {
 // The bytes of an asset file, from the project or from a work copy. Never a link, never empty.
 // kind: which names are taken. The preview reads a text file this way too, whatever its size.
 export function readAsset(p, name, kind = assetName) {
-  ensure(typeof name === 'string' && kind.test(name) && name.split('/').every(safe), 'Resurssi ei kelpaa: ' + name)
+  ensure(typeof name === 'string' && kind.test(name) && name.split('/').every(safe) && !ignoredPath(p, name), 'Resurssi ei kelpaa: ' + name)
   const file = path.join(p.root, name)
   const s = fs.lstatSync(file, { throwIfNoEntry: false })
   ensure(

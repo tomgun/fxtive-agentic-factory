@@ -245,12 +245,13 @@
     },
     {
       "id": "FX-DATA-01",
-      "must": "Yksityiset polut, linkit ja ohjainrepo on rajattava projektin ulkopuolelle.",
+      "must": "Yksityiset polut, linkit ja ohjainrepo on rajattava projektin ulkopuolelle. Myös se, minkä projekti jättää Gitin ulkopuolelle .gitignore-tiedostoillaan, jätetään pois: sitä ei listata, lueta eikä kopioida tekijälle. Säännöt luetaan kuten Git lukee ne (myöhempi sääntö voittaa, ! palauttaa, kansion sääntö koskee kaikkea sen alla, alikansion oma tiedosto täydentää), eikä linkkinä olevaa sääntötiedostoa seurata.",
       "files": [
         "factory/project.mjs"
       ],
       "tests": [
-        "factory/tests/check.mjs#ignore private paths, traversal, links and control workspace"
+        "factory/tests/check.mjs#ignore private paths, traversal, links and control workspace",
+        "factory/tests/check.mjs#what the project leaves out of Git is left out here too: never listed, read, or copied for a worker, by the rules of every .gitignore on the way"
       ],
       "mutations": [
         {
@@ -259,6 +260,48 @@
           "before": "!privateName.test(n)",
           "after": "true",
           "test": "factory/tests/check.mjs#ignore private paths, traversal, links and control workspace"
+        },
+        {
+          "id": "M-IGNLIST",
+          "file": "factory/project.mjs",
+          "before": "      if (rules.length && leftOut(rules, k, d.isDirectory())) continue\n",
+          "after": "",
+          "test": "factory/tests/check.mjs#what the project leaves out of Git is left out here too: never listed, read, or copied for a worker, by the rules of every .gitignore on the way"
+        },
+        {
+          "id": "M-IGNREAD",
+          "file": "factory/project.mjs",
+          "before": "  ensure(!ignoredPath(p, name), 'Tiedostoa ei voi lukea')\n",
+          "after": "",
+          "test": "factory/tests/check.mjs#what the project leaves out of Git is left out here too: never listed, read, or copied for a worker, by the rules of every .gitignore on the way"
+        },
+        {
+          "id": "M-IGNASSET",
+          "file": "factory/project.mjs",
+          "before": " && !ignoredPath(p, name), 'Resurssi ei kelpaa: ' + name)",
+          "after": ", 'Resurssi ei kelpaa: ' + name)",
+          "test": "factory/tests/check.mjs#what the project leaves out of Git is left out here too: never listed, read, or copied for a worker, by the rules of every .gitignore on the way"
+        },
+        {
+          "id": "M-IGNNEG",
+          "file": "factory/project.mjs",
+          "before": "out = !r.neg",
+          "after": "out = true",
+          "test": "factory/tests/check.mjs#what the project leaves out of Git is left out here too: never listed, read, or copied for a worker, by the rules of every .gitignore on the way"
+        },
+        {
+          "id": "M-IGNLINK",
+          "file": "factory/project.mjs",
+          "before": "if (!s?.isFile() || s.size > 65536) return []",
+          "after": "if (!s || s.size > 65536) return []",
+          "test": "factory/tests/check.mjs#what the project leaves out of Git is left out here too: never listed, read, or copied for a worker, by the rules of every .gitignore on the way"
+        },
+        {
+          "id": "M-IGNTIED",
+          "file": "factory/project.mjs",
+          "before": "(tied ? '' : '(?:.*/)?')",
+          "after": "'(?:.*/)?'",
+          "test": "factory/tests/check.mjs#what the project leaves out of Git is left out here too: never listed, read, or copied for a worker, by the rules of every .gitignore on the way"
         }
       ]
     },

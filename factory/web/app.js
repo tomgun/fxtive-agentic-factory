@@ -753,11 +753,35 @@ async function planDialog() {
       grid.append(cap, side, main)
       page.append(head, grid)
     }
+    // The person's own map program, when their settings name one. Its address is on this machine
+    // only, so it is offered only to a browser on this machine.
+    if (map !== undefined && !x.found) {
+      const aim = x.detail && !seen.open.startsWith('idea:') ? seen.open : undefined
+      const ask = async (what) => {
+        try {
+          map = (await api('atlas', what)).running
+        } catch (e) {
+          toast(e.message)
+        }
+        draw()
+      }
+      const line = el('div', null, 'patlas')
+      if (map) {
+        const a = el('a', 'Avaa Atlas uuteen välilehteen')
+        a.href = map.url
+        a.target = '_blank'
+        a.rel = 'noopener noreferrer'
+        line.append(el('small', 'Atlas on auki tämän projektin tietonäkymällä. Se ei päivity itsestään: avaa uudelleen, kun haluat tuoreen tilanteen.'), tools(a, btn(aim ? 'Avaa tästä kohteesta' : 'Päivitä näkymä', () => ask({ open: true, ...(aim ? { focus: aim } : {}) })), btn('Sulje Atlas', () => ask({ stop: true }), 'quiet')))
+      } else line.append(el('small', 'Sama tilanne karttana toisessa työkalussa. Atlas lukee vain tietonäkymän, ei projektin tiedostoja, eikä tee analyysia.'), tools(btn(aim ? 'Avaa tämä Atlaksessa' : 'Avaa Atlaksessa', () => ask({ open: true, ...(aim ? { focus: aim } : {}) }))))
+      page.append(line)
+    }
     body.replaceChildren(page)
     icons()
     body.scrollTop = seen.scroll
     body.onscroll = () => (seen.scroll = body.scrollTop)
   }
+  let map
+  if (conf.operations.includes('atlas') && ['127.0.0.1', 'localhost'].includes(location.hostname)) map = (await api('atlas')).running
   dialog('Projekti · ' + x.name)
   $('modal').classList.add('wide')
   draw()

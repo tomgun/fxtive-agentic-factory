@@ -14,6 +14,7 @@ import { invoke, command, auth, work, codexChoice, codexLimits } from './provide
 import { readSettings, addProject, removeProject } from './settings.mjs'
 import { createIn, retireDir } from './scaffold.mjs'
 import { answer, hostOk, copies } from './preview.mjs'
+import { createAtlas } from './atlas.mjs'
 import { wanted, plan } from './tailnet.mjs'
 import { createRunner } from './runner.mjs'
 import { commit, review, drop, outgoing, push, request } from './vcs.mjs'
@@ -198,6 +199,8 @@ const engine = createEngine({
   runner,
   prefs: projectPrefs(path.join(dir, 'projects')),
   plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
+  // Only from the person's own settings file, and only for a program file that is there.
+  atlas: settings?.atlas && fs.existsSync(settings.atlas.program) ? createAtlas({ program: settings.atlas.program, dir: path.join(dir, 'atlas') }) : undefined,
   vcs: { commit, review, drop, outgoing, push, request },
   operator: userInfo().username,
   async authenticate() {

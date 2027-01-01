@@ -21,7 +21,7 @@ export function readSettings(text, { home, has }) {
   } catch {
     fail('JSON ei kelpaa')
   }
-  only(o, ['projects', 'root', 'preview', 'assets', 'tailscale', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
+  only(o, ['projects', 'root', 'preview', 'assets', 'atlas', 'tailscale', 'port', 'origin', 'allow', 'models', 'roles', 'limits', 'onLimit', 'awake'], 'asetukset')
   const dirs = o.projects ?? []
   if (!Array.isArray(dirs) || !dirs.length || dirs.length > 12 || !dirs.every((d) => typeof d === 'string' && d && !d.startsWith('--')))
     fail('projects: anna 1–12 projektikansiota')
@@ -41,6 +41,13 @@ export function readSettings(text, { home, has }) {
     const { port, origin } = o.preview
     if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === o.port) fail('preview.port: 1024–65535, eri kuin port')
     if (origin !== undefined && !(typeof origin === 'string' && /^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(origin))) fail('preview.origin: https://NIMI[:PORTTI] ilman polkua')
+  }
+  // The person's own map program for looking at a project's view. One program file, named whole:
+  // a project can never say which program is started on this machine.
+  if (o.atlas !== undefined) {
+    if (!o.atlas || typeof o.atlas !== 'object' || Array.isArray(o.atlas)) fail('atlas: anna { "path": "/polku/atlas.pyz" }')
+    for (const k of Object.keys(o.atlas)) if (k !== 'path') fail('atlas: tuntematon kenttä ' + k)
+    if (typeof o.atlas.path !== 'string' || !/^(~|)\/[^\0]*\.pyz$/.test(o.atlas.path) || o.atlas.path.includes('/--')) fail('atlas.path: anna ohjelmatiedoston atlas.pyz koko polku')
   }
   const flags = []
   if (o.port !== undefined) {
@@ -81,6 +88,7 @@ export function readSettings(text, { home, has }) {
     dirs: dirs.map(expand),
     ...(o.root === undefined ? {} : { root: expand(o.root) }),
     ...(o.preview === undefined ? {} : { preview: { ...o.preview } }),
+    ...(o.atlas === undefined ? {} : { atlas: { program: expand(o.atlas.path) } }),
     ...(o.assets === undefined ? {} : { assets: { ...(o.assets.fileMb ? { file: o.assets.fileMb * 1048576 } : {}), ...(o.assets.totalMb ? { total: o.assets.totalMb * 1048576 } : {}) } }),
     roles,
     limits,

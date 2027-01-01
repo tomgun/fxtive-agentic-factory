@@ -179,6 +179,8 @@ export function createEngine({
   runner,
   // The person's settings for one project, outside the project: { load(p), save(p, o), drop(p) }.
   prefs,
+  // Opens the person's own map program on an exported view: { open({ key, text, focus }), stop(key), running(key), close() }.
+  atlas,
   // Where an idea about Fxtive itself is written down: { add(entry) → how many wait }.
   feedback,
   // Keeps pictures that show a result outside the project: { put(p, bytes), get(p, digest), drop(p) }.
@@ -199,6 +201,7 @@ export function createEngine({
     ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land', 'redraft'] : []),
     ...(db && edit && vcs?.review ? ['branch'] : []),
     ...(plans ? ['plan'] : []),
+    ...(atlas ? ['atlas'] : []),
     ...(db && edit && work ? ['delegate', 'series'] : []),
     ...(db && edit && create ? ['create'] : []),
     ...(db && edit && retire ? ['remove'] : []),
@@ -220,6 +223,7 @@ export function createEngine({
   async function close() {
     closed = true
     await Promise.allSettled([...serving.values()].map((s) => s.stop()))
+    await atlas?.close()
     for (const c of running.values()) c.abort()
     await Promise.allSettled([...pending.values()])
   }
@@ -650,11 +654,13 @@ export function createEngine({
       const max = Number.isInteger(a.max) ? Math.min(20000, Math.max(500, a.max)) : 6000
       return brief({ refs: a.refs, decision, register: candidate.register, baseline: t.baseline, max })
     }
-    if (a.op === 'export') {
+    if (a.op === 'export' || a.op === 'atlas') {
+      if (a.op === 'atlas' && a.stop === true) await atlas.stop(p.id)
+      if (a.op === 'atlas' && a.open !== true) return { running: atlas.running(p.id) }
       const { t, candidate, decision } = judge(p)
       // The arrangement goes along only when somebody has made one. One person's order of work never does.
       const shared = plans?.load(p).shared
-      return exportView({
+      const seen = exportView({
         organization: shared && shared.areas.length + shared.features.length ? shared : undefined,
         project: candidate.register.project || p.name,
         candidate,
@@ -662,6 +668,18 @@ export function createEngine({
         baseline: t.baseline,
         producer: { name: 'fxtive', version: candidate.checker },
       })
+      if (a.op === 'export') return seen
+      // The person's own map program is opened on exactly this view. It may be aimed at one thing
+      // of the view, named as the project view names it and only when it is there, so nothing
+      // that was typed reaches the program's command line as it came.
+      let focus
+      if (a.focus !== undefined) {
+        const [kind, id] = typeof a.focus === 'string' ? a.focus.split(':') : []
+        const there = kind === 'requirement' ? candidate.register.requirements.some((r) => r.id === id) : kind === 'feature' ? shared?.features.some((f) => f.id === id) : kind === 'area' && shared?.areas.some((x) => x.id === id)
+        ensure(there && a.focus === kind + ':' + id, 'Kohdetta ei ole projektin tietonäkymässä.')
+        focus = kind === 'requirement' ? a.focus : id
+      }
+      return { running: await atlas.open({ key: p.id, text: JSON.stringify(seen), focus }) }
     }
     if (a.op === 'adopt') {
       // What the project already has, and a register built from it as a preview. Written only on

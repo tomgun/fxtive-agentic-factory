@@ -4988,6 +4988,115 @@
           "test": "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
         }
       ]
+    },
+    {
+      "id": "FX-ATLAS-01",
+      "must": "Projektinäkymästä voi avata käyttäjän oman karttaohjelman (Software Atlas) projektin tietonäkymällä, kun käyttäjän omat asetukset nimeävät ohjelmatiedoston koko polullaan. Ilman asetusta toimintoa ei ole, eikä mikään projektin tiedosto voi nimetä käynnistettävää ohjelmaa. Fxtive kirjoittaa täsmälleen saman sisällön kuin vienti antaa projektikohtaiseen kansioon projektin ulkopuolelle, ensin viereen ja sitten paikalleen, vain käyttäjän luettavaksi, ja käynnistää ohjelman ilman komentotulkkia ja ilman ohjelman omaa selainta omassa työkansiossaan. Ohjelmalle ei anneta projektin tiedostoja eikä Fxtive tee tai tilaa analyysia. Näkymän voi kohdistaa vain vaatimukseen, ominaisuuteen tai alueeseen, joka on tietonäkymässä, eikä kirjoitettu teksti päädy komentoriville sellaisenaan. Linkiksi kelpaa vain ohjelman itse ilmoittama tämän koneen osoite. Projektilla on yksi kartta kerrallaan: uusi avaus korvaa edellisen, epäonnistunut käynnistys kertoo syyn ja ohjelman tulosteen eikä jätä prosessia käyntiin, ja kartat sammuvat pyynnöstä ja moottorin sulkeutuessa. Avaus ei muuta projektia, hyväksyntöjä eikä vientiä.",
+      "files": [
+        "factory/atlas.mjs",
+        "factory/commands.mjs",
+        "factory/settings.mjs",
+        "factory/server.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/atlas.mjs#the map program is opened on a freshly written view in a folder of its own outside the project, one per project, and a start that fails says why and leaves nothing running",
+        "factory/tests/atlas.mjs#the place of the map program is the person's own setting: one absolute program file, and without it nothing is offered",
+        "factory/tests/atlas.mjs#opening the map from the project view sends exactly what the export gives, aimed only at a thing that exists, and changes nothing in the project or its approvals"
+      ],
+      "mutations": [
+        {
+          "id": "M-ATLASLOCAL",
+          "file": "factory/atlas.mjs",
+          "before": "(http:\\/\\/127\\.0\\.0\\.1:\\d{1,5}\\/",
+          "after": "(http:\\/\\/[\\w.]+:\\d{1,5}\\/",
+          "test": "factory/tests/atlas.mjs#the map program is opened on a freshly written view in a folder of its own outside the project, one per project, and a start that fails says why and leaves nothing running"
+        },
+        {
+          "id": "M-ATLASATOMIC",
+          "file": "factory/atlas.mjs",
+          "before": "fs.renameSync(part, file)",
+          "after": "fs.copyFileSync(part, file)",
+          "test": "factory/tests/atlas.mjs#the map program is opened on a freshly written view in a folder of its own outside the project, one per project, and a start that fails says why and leaves nothing running"
+        },
+        {
+          "id": "M-ATLASONE",
+          "file": "factory/atlas.mjs",
+          "before": "      await stop(key)\n      const home",
+          "after": "      const home",
+          "test": "factory/tests/atlas.mjs#the map program is opened on a freshly written view in a folder of its own outside the project, one per project, and a start that fails says why and leaves nothing running"
+        },
+        {
+          "id": "M-ATLASKILL",
+          "file": "factory/atlas.mjs",
+          "before": "if (!over) child.kill()",
+          "after": "if (false) child.kill()",
+          "test": "factory/tests/atlas.mjs#the map program is opened on a freshly written view in a folder of its own outside the project, one per project, and a start that fails says why and leaves nothing running"
+        },
+        {
+          "id": "M-ATLASKEY",
+          "file": "factory/atlas.mjs",
+          "before": "/^[\\w-]{1,64}$/.test(key)",
+          "after": "key !== undefined",
+          "test": "factory/tests/atlas.mjs#the map program is opened on a freshly written view in a folder of its own outside the project, one per project, and a start that fails says why and leaves nothing running"
+        },
+        {
+          "id": "M-ATLASMODE",
+          "file": "factory/atlas.mjs",
+          "before": "fs.writeFileSync(part, text, { mode: 0o600 })",
+          "after": "fs.writeFileSync(part, text)",
+          "test": "factory/tests/atlas.mjs#the map program is opened on a freshly written view in a folder of its own outside the project, one per project, and a start that fails says why and leaves nothing running"
+        },
+        {
+          "id": "M-ATLASNOBROWSER",
+          "file": "factory/atlas.mjs",
+          "before": ", '--no-browser'], { cwd: work,",
+          "after": "], { cwd: work,",
+          "test": "factory/tests/atlas.mjs#the map program is opened on a freshly written view in a folder of its own outside the project, one per project, and a start that fails says why and leaves nothing running"
+        },
+        {
+          "id": "M-ATLASPATH",
+          "file": "factory/settings.mjs",
+          "before": " || o.atlas.path.includes('/--')",
+          "after": "",
+          "test": "factory/tests/atlas.mjs#the place of the map program is the person's own setting: one absolute program file, and without it nothing is offered"
+        },
+        {
+          "id": "M-ATLASFIELD",
+          "file": "factory/settings.mjs",
+          "before": "if (k !== 'path') fail('atlas: tuntematon kenttä ' + k)",
+          "after": "if (false) fail('atlas: tuntematon kenttä ' + k)",
+          "test": "factory/tests/atlas.mjs#the place of the map program is the person's own setting: one absolute program file, and without it nothing is offered"
+        },
+        {
+          "id": "M-ATLASFOCUS",
+          "file": "factory/commands.mjs",
+          "before": "ensure(there && a.focus === kind + ':' + id,",
+          "after": "ensure(a.focus === kind + ':' + id,",
+          "test": "factory/tests/atlas.mjs#opening the map from the project view sends exactly what the export gives, aimed only at a thing that exists, and changes nothing in the project or its approvals"
+        },
+        {
+          "id": "M-ATLASGATE",
+          "file": "factory/commands.mjs",
+          "before": "...(atlas ? ['atlas'] : []),",
+          "after": "'atlas',",
+          "test": "factory/tests/atlas.mjs#opening the map from the project view sends exactly what the export gives, aimed only at a thing that exists, and changes nothing in the project or its approvals"
+        },
+        {
+          "id": "M-ATLASCLOSE",
+          "file": "factory/commands.mjs",
+          "before": "    await atlas?.close()\n",
+          "after": "",
+          "test": "factory/tests/atlas.mjs#opening the map from the project view sends exactly what the export gives, aimed only at a thing that exists, and changes nothing in the project or its approvals"
+        },
+        {
+          "id": "M-ATLASAIM",
+          "file": "factory/commands.mjs",
+          "before": "focus = kind === 'requirement' ? a.focus : id",
+          "after": "focus = a.focus",
+          "test": "factory/tests/atlas.mjs#opening the map from the project view sends exactly what the export gives, aimed only at a thing that exists, and changes nothing in the project or its approvals"
+        }
+      ]
     }
   ]
 }

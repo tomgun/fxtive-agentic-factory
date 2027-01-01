@@ -233,6 +233,8 @@ Tekemättä: `toteuta` selaimessa (agenttiajo kestää jopa puoli tuntia eikä s
 
 **Mitä puuttuu.** Katso ROADMAP C10.
 
+**Lisäys 1.1.2027 · avaus Atlakseen (FX-ATLAS-01).** Operaattorin linjaus: avaus Fxtivestä on hyvä, mutta Atlaksen analyysi on oma työnsä. Siksi Fxtive vain kirjoittaa viennin ja käynnistää käyttäjän asetuksissa nimetyn ohjelman sen päälle; karttaa lähdekoodista se ei tee eikä tilaa. Ohjelma ajetaan isäntäkoneella, koska se on käyttäjän itse asentama työkalu eikä projektin koodia: polku tulee vain käyttäjän omasta asetustiedostosta, ohjelmalle annetaan vain vientitiedosto ja tyhjä työkansio projektin ulkopuolella, ja kohdistus muodostetaan tietonäkymän omista tunnisteista. Hylätty: polku projektin tiedostossa (muutosjoukko voisi vaihtaa käynnistettävän ohjelman) ja ajo virtuaalikoneessa (Atlas ei ole projektin koodia, ja kone hidastaisi avausta kymmeniä sekunteja). Kumpikaan työkalu ei edelleenkään vaadi toista: ilman asetusta toimintoa ei ole.
+
 ## D22 · Resurssitiedostot hyväksyntäpolussa, äänet ja Claude Design — 29.12.2026
 
 **Operaattorin linjaukset.** Binääriresurssit kuuluvat työkaluun, koska niitä tarvitaan monessa ohjelmassa. Maksullisia äänipalveluita ei integroida. Claude Design kytketään automaattisesti, jos se onnistuu kätevästi; arkkitehtoninen este on hyväksyttävä syy jättää se käsin tehtäväksi.

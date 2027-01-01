@@ -1686,3 +1686,15 @@ dialog.wide #buttons {
 .draftreq details p {
   margin: 2px 0;
 }
+
+/* The person's own map program, offered at the foot of the project view. */
+.patlas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}

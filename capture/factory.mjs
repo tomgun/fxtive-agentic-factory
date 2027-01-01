@@ -19,7 +19,17 @@ mkdirSync(join(home, 'uudet'))
 writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = Testi\n\temail = testi@example.invalid\n[commit]\n\tgpgsign = false\n')
 mkdirSync(join(home, '.fxtive'), { mode: 0o700 })
 const previewPort = 20000 + (process.pid % 20000)
-writeFileSync(join(home, '.fxtive', 'config.json'), JSON.stringify({ projects: [dir, other], root: join(home, 'uudet'), preview: { port: previewPort }, awake: false }))
+writeFileSync(join(home, '.fxtive', 'config.json'), JSON.stringify({ projects: [dir, other], root: join(home, 'uudet'), preview: { port: previewPort }, atlas: { path: join(home, 'atlas.pyz') }, awake: false }))
+// Stands in for the person's map program: it answers at the address it prints and says what it was aimed at.
+writeFileSync(join(home, 'atlas.pyz'), '')
+writeFileSync(
+  join(home, 'python3'),
+  `#!/usr/bin/env node
+const a=process.argv.slice(2)
+const s=require('node:http').createServer((q,r)=>r.end('kartta '+(a.includes('--focus')?a[a.indexOf('--focus')+1]:'koko')))
+s.listen(0,'127.0.0.1',()=>console.log('Software Atlas: http://127.0.0.1:'+s.address().port+'/avain/'))`,
+  { mode: 0o700 },
+)
 const mock = join(home, 'claude')
 writeFileSync(
   mock,
@@ -468,7 +478,18 @@ try {
   await featureRow.getByRole('button').first().click()
   await page.locator('.pcrumb', { hasText: 'Ulkoasu' }).waitFor()
   await page.locator('.pbox', { hasText: 'R-1/C-1' }).waitFor()
+  // The person's own map program opens on this feature, at an address on this machine, and is closed from the same place.
+  await page.getByRole('button', { name: 'Avaa tämä Atlaksessa' }).click()
+  const mapLink = page.getByRole('link', { name: 'Avaa Atlas uuteen välilehteen' })
+  await mapLink.waitFor()
+  const mapUrl = await mapLink.getAttribute('href')
+  assert.match(mapUrl, /^http:\/\/127\.0\.0\.1:\d+\/avain\/$/)
+  assert.match(await (await fetch(mapUrl)).text(), /^kartta f\d+$/)
   await fits('feature view')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'plan-atlas.png') })
+  await page.getByRole('button', { name: 'Sulje Atlas' }).click()
+  await page.getByRole('button', { name: 'Avaa tämä Atlaksessa' }).waitFor()
+  await assert.rejects(fetch(mapUrl))
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'plan-feature.png') })
   // Closed and opened again, the view is where it was left.
   await click('#close')

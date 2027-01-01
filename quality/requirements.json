@@ -5265,7 +5265,7 @@
     },
     {
       "id": "FX-WORK-07",
-      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen.",
+      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen. Vapaasta viestistä alkava uusi työ ei ala huomaamatta, kun toisessa arkistoimattomassa keskustelussa on tallentamaton työkopion muutos: käyttäjälle nimetään se keskustelu ja kerrotaan, ettei uusi työ näkisi sitä, eikä tekijää käynnistetä eikä kutsua kuluteta ennen kuin käyttäjä päättää aloittaa erikseen.",
       "files": [
         "factory/commands.mjs",
         "factory/verify.mjs",
@@ -5274,7 +5274,8 @@
       ],
       "tests": [
         "factory/tests/commands.mjs#the copy Fxtive made for a worker is removed once everything from it is saved, and a copy the person named is left alone",
-        "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+        "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched",
+        "factory/tests/commands.mjs#a new piece of work does not start silently beside unsaved work of another conversation: the person is told it would not see that work, and decides"
       ],
       "mutations": [
         {
@@ -5304,6 +5305,20 @@
           "before": "copies: madeCopies(c).filter(copyThere).length, ",
           "after": "",
           "test": "factory/tests/commands.mjs#a conversation is removed for good only after what goes with it was shown and confirmed, never while work runs in it, and nothing else is touched"
+        },
+        {
+          "id": "M-APARTASK",
+          "file": "factory/commands.mjs",
+          "before": "if (talk && a.apart !== true) {",
+          "after": "if (false) {",
+          "test": "factory/tests/commands.mjs#a new piece of work does not start silently beside unsaved work of another conversation: the person is told it would not see that work, and decides"
+        },
+        {
+          "id": "M-APARTARCHIVED",
+          "file": "factory/commands.mjs",
+          "before": "x.id !== c.id && !x.archived)",
+          "after": "x.id !== c.id)",
+          "test": "factory/tests/commands.mjs#a new piece of work does not start silently beside unsaved work of another conversation: the person is told it would not see that work, and decides"
         }
       ]
     }

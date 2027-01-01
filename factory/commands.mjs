@@ -1562,6 +1562,15 @@ export function createEngine({
       // question or a change. What was said before is given shortened, so that it can follow.
       const talk = a.talk === true
       ensure(a.talk === undefined || (typeof a.talk === 'boolean' && !(talk && (revise || (a.changes || []).length))), 'Tuntematon valinta.')
+      // Work from a plain message starts from the saved state of the project. A change that waits
+      // unsaved in another conversation would not be in it, and the two could not both be saved as
+      // they are, so the person is told before anything starts and decides.
+      ensure([undefined, true, false].includes(a.apart), 'Tuntematon valinta.')
+      if (talk && a.apart !== true) {
+        const others = db.list(p).filter((x) => x.id !== c.id && !x.archived).map((x) => db.get(p, x.id)).filter((x) => x.body.some((m) => m.batch && !m.batch.applied && !m.superseded && m.model === 'työkopio'))
+        const names = others.slice(0, 3).map((x) => '"' + shownTitle(x.title, x.body[0]?.role === 'user' ? x.body[0].text : undefined) + '"')
+        ensure(!others.length, (others.length === 1 ? 'Keskustelussa ' + names[0] : 'Keskusteluissa ' + names.slice(0, -1).join(', ') + ' ja ' + names.at(-1) + (others.length > 3 ? ' (ja ' + (others.length - 3) + ' muussa)' : '')) + ' on tallentamaton muutos. Uusi työ alkaisi projektin tallennetusta tilasta eikä näkisi sitä. Tallenna tai poista se ensin, tai aloita silti erikseen.')
+      }
       const before = talk
         ? c.body.filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim() && !m.batch).slice(-6).map((m) => (m.role === 'user' ? 'Person: ' : 'Assistant: ') + m.text.trim().replace(/\s+/g, ' ').slice(0, 600)).join('\n')
         : ''

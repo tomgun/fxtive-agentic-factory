@@ -67,6 +67,7 @@ if (key) {
 }
 // Where the person is now, written to the address without adding a step to the browser's history.
 let planAt = null
+let shownWait = ''
 function place() {
   if (!p) return
   history.replaceState(null, '', location.pathname + '#/' + p.id + (c ? '/c/' + c.id : '') + (planAt === null ? '' : '/plan' + (planAt ? '/' + planAt : '')))
@@ -370,6 +371,21 @@ function drawFiles() {
     $('tree').append(
       el('div', all.length ? 'Rajaa hakua. Näytetään 250 ensimmäistä.' : 'Ei tiedostoja.', 'empty'),
     )
+  // The list above is the saved state of the project. What waits unsaved in this conversation is
+  // shown apart, so that nobody takes the list for everything there is.
+  const open = (c?.body || []).filter((m) => m.batch && !m.batch.applied && !m.superseded)
+  const waits = new Map(open.flatMap((m) => m.batch.changes.map((f) => [f.name, f.removed ? 'poistuu' : f.created || f.asset ? 'uusi' : 'muuttuu'])))
+  if (waits.size && !q) {
+    const box = el('div', null, 'unsaved')
+    box.append(el('b', 'Tallentamaton muutos · ' + waits.size + (waits.size === 1 ? ' tiedosto' : ' tiedostoa')), el('small', 'Yllä on projektin tallennettu tila. Nämä ovat vasta ehdotuksessa ja siirtyvät projektiin, kun tallennat muutoksen.'))
+    for (const [name, what] of [...waits].sort().slice(0, 60)) {
+      const line = el('div', null, 'file')
+      line.append(el('span', name, 'fname'), el('small', what))
+      box.append(line)
+    }
+    if (waits.size > 60) box.append(el('small', 'ja ' + (waits.size - 60) + ' muuta'))
+    $('tree').append(box)
+  }
   $('files').replaceChildren(
     ...[...selected].map((n) =>
       btn(n + (ranges.has(n) ? ' · ' + ranges.get(n).start + '–' + ranges.get(n).end : '') + '  ×', () =>
@@ -1510,6 +1526,12 @@ function render() {
   $('limits').textContent = c ? 'Rajat · ' + (c.quota - c.used) : 'Rajat'
   place()
   $('messages').replaceChildren(...(c?.body || []).map(message))
+  // The file panel shows what waits unsaved here, so it follows when a change arrives or is saved.
+  const waitKey = (c?.body || []).filter((m) => m.batch && !m.batch.applied && !m.superseded).map((m) => m.batch.id).join()
+  if (waitKey !== shownWait) {
+    shownWait = waitKey
+    drawFiles()
+  }
   if (c) {
     if (freshFrom !== null && freshFor === c.id) [...$('messages').children].forEach((node, i) => i >= freshFrom && c.body[i].role !== 'user' && node.classList.add('fresh'))
     markSeen(c)
@@ -1819,22 +1841,31 @@ async function submit(repair = null, stage) {
     const worker = conf.operations.includes('delegate') && (conf.models.includes(conf.roles?.work) && conf.roles.work.startsWith('vm-') ? conf.roles.work : conf.models.find((x) => x.startsWith('vm-')))
     if (worker && repair == null && !stage && mode === 'auto' && !selected.size) {
       const review = text.length <= 1000 && c.body.some((m) => m.batch && !m.batch.applied && !m.superseded && m.model === 'työkopio')
-      const go = async (over) => {
-        const chat = await api('delegate', { model: worker, background: true, ...(review ? { comments: [{ text }] } : { text, talk: true }), ...(over ? { over: true } : {}) })
+      const go = async (leave) => {
+        const chat = await api('delegate', { model: worker, background: true, ...(review ? { comments: [{ text }] } : { text, talk: true }), ...leave })
         $('text').value = ''
         $('dock').classList.remove('open')
         drafts.delete(chat.id)
         if ($('modal').open) close()
         show(chat)
       }
-      try {
-        await go(false)
-      } catch (e) {
-        if (!/raja on täynnä/.test(e.message)) throw e
-        // A full subscription: the person may still start this one work.
-        dialog('Tilauksen raja', el('p', e.message, 'warning'))
-        action('Lähetä silti', () => go(true), true)
+      const attempt = async (leave = {}) => {
+        try {
+          await go(leave)
+        } catch (e) {
+          if (/raja on täynnä/.test(e.message)) {
+            // A full subscription: the person may still start this one work.
+            dialog('Tilauksen raja', el('p', e.message, 'warning'))
+            action('Lähetä silti', () => attempt({ ...leave, over: true }), true)
+          } else if (/on tallentamaton muutos/.test(e.message)) {
+            // Work that waits unsaved elsewhere: the new work would not see it. The person decides.
+            dialog('Tallentamaton työ odottaa', el('p', e.message, 'warning'), el('p', 'Suositus: avaa odottava muutos aloitusnäkymästä ja paina Katselmoi ja tallenna kaikki. Sen jälkeen uusi työ jatkaa sen päältä.'))
+            action('Näytä odottavat muutokset', () => (close(), show(null)), true)
+            action('Aloita silti erikseen', () => attempt({ ...leave, apart: true }))
+          } else throw e
+        }
       }
+      await attempt()
       return
     }
     // Without a selection of their own the user still expects the model to read the project:

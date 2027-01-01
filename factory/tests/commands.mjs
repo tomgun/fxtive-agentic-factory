@@ -1379,3 +1379,38 @@ test('a conversation left with the placeholder name is shown by its first messag
   const long = db.create(p, 'Uusi keskustelu', [{ role: 'user', model: 'manual', text: 'y'.repeat(90), at: 1 }])
   assert.equal((await run('get', { id: long.id })).title.length, 60)
 })
+
+test('a new piece of work does not start silently beside unsaved work of another conversation: the person is told it would not see that work, and decides', async (t) => {
+  const seen = []
+  const { run } = setup(t, {
+    history: true,
+    edit: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir) => {
+      seen.push(dir)
+      if (/Vaihda/.test(prompt)) fs.writeFileSync(path.join(dir, 'example.js'), 'const number = ' + (50 + seen.length))
+      return { ok: true, stopped: '', summary: 'Valmis.' }
+    },
+  })
+  const say = async (chat, text, extra = {}) => run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text, talk: true, ...extra })
+  let first = await run('new')
+  first = await say(first, 'Vaihda luku ensimmäisen kerran')
+  assert.ok(first.body.some((m) => m.batch))
+  // Another conversation: the unsaved change is named, and no worker is started and no call is spent.
+  let second = await run('new')
+  await assert.rejects(say(second, 'Vaihda luku toisin'), /Keskustelussa "Vaihda luku ensimmäisen kerran" on tallentamaton muutos\. Uusi työ alkaisi projektin tallennetusta tilasta eikä näkisi sitä\./)
+  assert.deepEqual([seen.length, (await run('get', { id: second.id })).body.length], [1, 0])
+  await assert.rejects(say(second, 'x', { apart: 'kyllä' }), /Tuntematon valinta/)
+  // The person may start it anyway, knowingly.
+  second = await say(second, 'Vaihda luku toisin', { apart: true })
+  assert.deepEqual([seen.length, second.body.some((m) => m.batch)], [2, true])
+  // A third one names both, and an archived or removed conversation no longer counts.
+  let third = await run('new')
+  await assert.rejects(say(third, 'Kysymys'), /Keskusteluissa "Vaihda luku toisin" ja "Vaihda luku ensimmäisen kerran" on tallentamaton muutos/)
+  first = await run('get', { id: first.id })
+  await run('archive', { id: first.id, rev: first.rev })
+  second = await run('get', { id: second.id })
+  await run('erase', { id: second.id, rev: second.rev, confirm: (await run('erase', { id: second.id, rev: second.rev })).token })
+  third = await say(third, 'Kysymys').catch((e) => e)
+  assert.equal(third.body?.at(-1).text, 'Valmis.', third.message)
+})

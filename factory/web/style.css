@@ -1743,3 +1743,26 @@ dialog.wide #buttons {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+
+/* What waits unsaved in the open conversation, below the saved files. */
+.unsaved {
+  margin-top: 14px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.unsaved > small {
+  display: block;
+  margin: 4px 0 8px;
+  color: var(--muted);
+}
+.unsaved .file {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.unsaved .file small {
+  color: var(--muted);
+  white-space: nowrap;
+}

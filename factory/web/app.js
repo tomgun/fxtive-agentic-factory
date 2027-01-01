@@ -1487,6 +1487,20 @@ function message(m, index) {
         )
     }
   }
+  // The worker's latest answer says where its unsaved change is tried, in the conversation itself:
+  // the address is Fxtive's to give, from the copy it made, and the worker is told not to guess one.
+  if (m.role === 'assistant' && String(m.model).startsWith('vm-') && conf.preview && index === c.body.findLastIndex((x) => x.role === 'assistant' && String(x.model).startsWith('vm-'))) {
+    const open = c.body.findLast((x) => x.copy && x.batch && !x.batch.applied && !x.superseded)
+    if (open) {
+      const line = el('p', 'Fxtive: muutos on työkopiossa, ei vielä projektissa. Kokeile sitä tästä: ', 'tryline')
+      const link = el('a', previewBase() + '/' + encodeURIComponent(open.copy) + '/', 'tryout')
+      link.href = previewBase() + '/' + encodeURIComponent(open.copy) + '/'
+      link.target = '_blank'
+      link.rel = 'noopener'
+      line.append(link)
+      a.append(line)
+    }
+  }
   return a
 }
 function render() {
@@ -1650,7 +1664,7 @@ function hint() {
   $('hint').textContent = note
     ? 'Tallennetaan vain tälle koneelle.'
     : !document.body.classList.contains('advanced')
-      ? 'Kysy tai pyydä muutosta. Näet ennen lähetystä, mitä mallille lähtee.'
+      ? 'Kysy tai pyydä muutosta. Näet ennen lähetystä, mitä mallille lähtee. Enter lähettää, Shift+Enter tekee rivinvaihdon.'
       : 'Syöte ≤ ' +
       { small: 12, normal: 32, large: 96 }[budget] +
       ' kt · Esikatselu ennen lähetystä · ⌘ / Ctrl + Enter'
@@ -1677,8 +1691,16 @@ document.querySelectorAll('[data-start]').forEach(
       $('text').focus()
     }),
 )
+// Enter sends and Shift+Enter makes a new line, as in other places where people write messages.
+// On a touch keyboard Enter stays a new line, since there is no Shift to hold, and the button sends.
+// A key that only finishes a composed character (as in Japanese input) sends nothing.
 $('text').onkeydown = (e) => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('send').click()
+  if (e.key !== 'Enter' || e.isComposing) return
+  const touch = matchMedia('(pointer: coarse)').matches
+  if (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && !touch)) {
+    e.preventDefault()
+    if (!$('send').disabled) $('send').click()
+  }
 }
 
 function testResult(r) {

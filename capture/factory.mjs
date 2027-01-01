@@ -200,8 +200,12 @@ try {
   await button('Tallenna')
   await q('#modal').waitFor({ state: 'hidden' })
   await page.getByText('Rajat · 1',{ exact: true }).waitFor()
+  // Shift+Enter makes a new line and sends nothing. Enter alone sends.
   await q('#text').fill('simulate-error')
-  await click('#send')
+  await q('#text').press('Shift+Enter')
+  assert.equal(await q('#text').inputValue(), 'simulate-error\n')
+  assert.equal(await q('#modal').isVisible(), false)
+  await q('#text').press('Enter')
   await button('Lähetä nyt')
   await q('.error').waitFor()
   await q('#text').fill('blocked')

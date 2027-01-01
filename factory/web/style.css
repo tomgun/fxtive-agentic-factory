@@ -1720,3 +1720,18 @@ dialog.wide #buttons {
   flex-basis: 100%;
   color: var(--muted);
 }
+
+#trynow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+}
+#trynow[hidden] {
+  display: none;
+}

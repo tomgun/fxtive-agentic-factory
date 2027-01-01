@@ -539,6 +539,10 @@ try {
   await q('#modal').waitFor({ state: 'hidden' })
   await page.getByText('Muutosjoukko työkopiosta labwork').waitFor()
   assert.match(await q('.draftreq').textContent(), /Tämä muutos toteuttaa: Tekijän rivi on sinivihreä\.Luonnos, ei vielä hyväksytty vaatimus/)
+  // Where the unsaved change is tried is said at the foot of the view too, with the copy's own address.
+  assert.match(await q('#trynow a').getAttribute('href'), /\/labwork\/$/)
+  assert.match(await q('.tryrow').textContent(), /Missä kokeilen\?/)
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'trynow.png') })
   // The person words it themselves before anything is recorded.
   await q('.draftreq').getByRole('button', { name: 'Muokkaa' }).click()
   await q('#modal').getByLabel('Vaatimus').fill('Tekijän rivi erottuu värillä.')
@@ -550,7 +554,7 @@ try {
   await page.getByText('.worker { color: teal }').first().waitFor()
   await page.waitForFunction(() => document.querySelector('.shots img')?.naturalWidth === 1)
   // The change set can be tried from the work copy before it is saved.
-  assert.equal(await q('a.tryout').getAttribute('href'), 'http://127.0.0.1:' + previewPort + '/labwork/')
+  assert.equal(await q('.tryrow a.tryout').getAttribute('href'), 'http://127.0.0.1:' + previewPort + '/labwork/')
   assert.match(await (await fetch('http://127.0.0.1:' + previewPort + '/labwork/style.css')).text(), /\.worker \{ color: teal \}/)
   assert.match(await (await fetch('http://127.0.0.1:' + previewPort + '/')).text(), /Agentin työkopiot, ei vielä tallennettu.*href="\/labwork\/"/s)
   assert.equal(await q('.shots figcaption').textContent(), 'mobile.png · 1 kt')

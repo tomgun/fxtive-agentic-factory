@@ -619,6 +619,7 @@ async function planDialog() {
       const reqDetail = (r) => {
         const box = el('div', null, 'pbox')
         box.append(row(r.id + ' · ' + r.text, r.status, r.reason + (r.also.length > 1 ? ' · myös: ' + r.also.join(', ') : '') + (r.waits.length ? ' · odottaa: ' + r.waits.join(', ') : ''), openIt(r.ref), r.working, tools(...nextBtn(r.ref))))
+        if (r.wording) box.append(el('small', r.wording + ' Hyväksyntä on eri asia.', 'pword'))
         for (const c of r.criteria) {
           const line = el('div', null, 'pcrit ' + (c.verification === 'passed' ? 'ok' : ''))
           line.append(el('span', c.ref, 'pref'), el('span', c.text), el('small', c.says + (c.because && !c.says.includes(c.because) ? ' (' + c.because + ')' : '')))

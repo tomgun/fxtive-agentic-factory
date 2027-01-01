@@ -16,7 +16,7 @@ const billing = () => ({
   requirements: [
     { id: 'R-17', intent: 'accepted', text: 'Tuonti hyväksyy täsmälleen 100 riviä.', depends: [] },
     { id: 'R-18', intent: 'accepted', text: 'Lasku saa juoksevan numeron.', depends: [] },
-    { id: 'R-19', intent: 'draft', text: 'Tuonti näyttää edistymisen.', depends: ['R-17'] },
+    { id: 'R-19', intent: 'draft', text: 'Tuonti näyttää edistymisen.', depends: ['R-17'], author: 'agent' },
     { id: 'R-20', intent: 'retired', text: 'Vanha vienti.', depends: [] },
   ],
   criteria: [crit('R-17/C-1', 'passed'), crit('R-17/C-2', 'missing', { because: 'Testitiedosto ei ole testivalinnassa.' }), crit('R-18/C-1', 'passed'), crit('R-18/C-2', 'passed'), crit('R-19/C-1', 'unlinked', { intent: 'draft', accepted: false }), crit('R-20/C-1', 'retired', { intent: 'retired' })],
@@ -37,6 +37,12 @@ test('a project nobody has arranged shows its requirements with what is shown to
   const d = view(emptyPlan('p'), billing(), { open: 'requirement:R-17' }).detail
   assert.deepEqual(d.criteria.map((c) => [c.ref, c.verification, c.because]), [['R-17/C-1', 'passed', undefined], ['R-17/C-2', 'missing', 'Testitiedosto ei ole testivalinnassa.']])
   assert.deepEqual(d.findings.map((f) => f.code), ['EVIDENCE-MISSING', 'DOC-CONFLICT'])
+  // Who worded the text is said where the register knows it, as its own fact beside the standing. Where it does not, nothing is said.
+  const worded = (id) => view(emptyPlan('p'), { ...billing(), requirements: billing().requirements.map((r) => (r.id === 'R-19' && id ? { ...r, author: id } : r)) }, { open: 'requirement:R-19' })
+  assert.deepEqual([d.author, d.wording, worded().detail.author, worded().detail.wording, worded().detail.status], ['', '', 'agent', 'Tekstin muotoili agentti.', 'planned'])
+  assert.deepEqual([worded('mixed').detail.wording, worded('human').detail.wording, worded('joku').detail.wording, worded('joku').detail.author], ['Tekstin muotoilivat agentti ja ihminen yhdessä.', 'Tekstin muotoili ihminen.', '', ''])
+  assert.match(lines(worded(), 'laskutus').join('\n'), /\n  Tekstin muotoili agentti\.\n/)
+  assert.doesNotMatch(lines(view(emptyPlan('p'), billing(), { open: 'requirement:R-17' }), 'laskutus').join('\n'), /muotoili/)
   // Without the conflict the same requirement is accepted behaviour that is not yet shown, not a problem and not work under way.
   const calm = { ...billing(), findings: billing().findings.slice(0, 1) }
   assert.deepEqual([view(emptyPlan('p'), calm).unsorted[0].status, view(emptyPlan('p'), calm).unsorted[0].reason], ['unverified', 'R-17/C-2: testiä ei ole ajettu'])
@@ -212,6 +218,7 @@ const sources = {
     requirements: [
       {
         id: 'R-17',
+        author: 'mixed',
         text: 'Laskurivien tuonnilla on kiinteä yläraja.',
         source: 'docs/ohje.md',
         criteria: [
@@ -265,6 +272,7 @@ test('billing: a change idea goes to the head of the Next list and survives reop
   assert.deepEqual(v.inbox.map((i) => i.text), ['Nosta tuonnin raja 200 riviin'])
   assert.deepEqual(v.detail.criteria.map((c) => [c.ref, c.text, c.intent, c.verification]), [['R-17/C-1', 'Tuonti hyväksyy täsmälleen 100 riviä.', 'accepted', 'passed'], ['R-17/C-2', 'Tuonti hylkää 101 riviä.', 'accepted', 'missing']])
   assert.deepEqual(v.detail.findings.map((f) => f.code).sort(), ['DOC-CONFLICT', 'EVIDENCE-MISSING'])
+  assert.equal(v.detail.wording, 'Tekstin muotoilivat agentti ja ihminen yhdessä.')
   assert.match(v.lines.join('\n'), /R-17\/C-2 · Tuonti hylkää 101 riviä\. · testiä ei ole ajettu \(Testitiedosto/)
   // Arranging changed nothing that is trusted: not the project, not the approvals or evidence, not what another tool reads.
   assert.deepEqual({ digest: snapshot(p).digest, trust: trusted(), view: JSON.stringify(await run('export')) }, before)

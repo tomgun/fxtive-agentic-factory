@@ -167,6 +167,7 @@ const order = ['attention', 'unverified', 'verified', 'planned']
 export const words = { attention: 'Huomiota', unverified: 'Osoittamatta', verified: 'Osoitettu', planned: 'Suunniteltu', retired: 'Poistettu', gone: 'Kohde puuttuu' }
 const why = { missing: 'testiä ei ole ajettu', stale: 'näyttö on vanhentunut', unassessed: 'testin kattavuutta uudelle tekstille ei ole arvioitu', unlinked: 'testi puuttuu', skipped: 'testi ohitettiin', failed: 'testi epäonnistuu', invalid: 'testin tulos ei kelpaa' }
 // A criterion's state in the person's words.
+const wordings = { agent: 'Tekstin muotoili agentti.', mixed: 'Tekstin muotoilivat agentti ja ihminen yhdessä.', human: 'Tekstin muotoili ihminen.' }
 const says = { passed: 'osoitettu testillä', missing: 'testiä ei ole ajettu', stale: 'näyttö vanhentunut', unassessed: 'kattavuus arvioimatta', unlinked: 'testi puuttuu', skipped: 'testi ohitettu', failed: 'testi epäonnistuu', invalid: 'tulos ei kelpaa', retired: 'poistettu' }
 const meant = { draft: 'luonnos', proposed: 'muutosehdotus', approved: 'hyväksytty muutos', retired: 'poistettu' }
 const cut = (t, n) => (Array.from(t).length > n ? Array.from(t).slice(0, n - 1).join('') + '…' : t)
@@ -299,8 +300,12 @@ export function view(plan, facts, { open, find } = {}) {
   }
   if (typeof open === 'string') {
     const id = open.slice(open.indexOf(':') + 1)
+    // Who worded the text, where the register knows it. It says nothing about approval or proof.
+    const authorOf = (id) => facts.requirements.find((x) => x.id === id)?.author
     const detail = (r) => ({
       ...reqRow(r),
+      author: Object.hasOwn(wordings, authorOf(r.id) || '') ? authorOf(r.id) : '',
+      wording: (Object.hasOwn(wordings, authorOf(r.id) || '') && wordings[authorOf(r.id)]) || '',
       criteria: facts.criteria.filter((c) => c.requirement === r.id).map((c) => ({ ref: c.ref, text: c.text, intent: c.intent, verification: c.verification, says: [meant[c.intent], says[c.verification] || c.verification].filter(Boolean).join(' · '), ...(c.verification !== 'passed' && why[c.verification] ? { because: c.because || why[c.verification] } : {}) })),
       findings: facts.findings.filter((f) => f.about === r.id || f.about?.startsWith(r.id + '/')).map((f) => ({ level: f.level, code: f.code, about: f.about, message: f.message })),
       tasks: facts.tasks.filter((t) => (t.criteria || []).some((ref) => ref.split('/')[0] === r.id)).map((t) => ({ chat: t.chat, title: t.title, stage: t.stage, label: t.label })),
@@ -331,6 +336,7 @@ export function lines(v, name = '') {
     const d = v.detail
     const req = (r) => {
       out.push(r.id + ' · ' + r.text, '  ' + mark(r) + ' · ' + r.reason + (r.also.length > 1 ? ' · myös: ' + r.also.join(', ') : '') + (r.waits.length ? ' · odottaa: ' + r.waits.join(', ') : ''))
+      if (r.wording) out.push('  ' + r.wording)
       for (const c of r.criteria) out.push('    ' + c.ref + ' · ' + c.text + ' · ' + c.says + (c.because && c.because !== says[c.verification] ? ' (' + c.because + ')' : ''))
       for (const f of r.findings) out.push('    ! ' + f.code + ' · ' + f.message)
       for (const k of r.tasks) out.push('    Tehtävä: ' + k.title + ' · ' + k.label)

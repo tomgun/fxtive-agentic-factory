@@ -1201,7 +1201,7 @@ export function createEngine({
       }
       const start = await action({ v: protocol, op: 'home', project: p.id })
       const facts = {
-        requirements: seen.requirements.map((r) => ({ id: r.id, intent: r.intent, text: (r.accepted || r.proposed).text, depends: (r.accepted || r.proposed).depends })),
+        requirements: seen.requirements.map((r) => ({ id: r.id, intent: r.intent, text: (r.accepted || r.proposed).text, depends: (r.accepted || r.proposed).depends, author: (r.accepted || r.proposed).author })),
         criteria: seen.criteria.map((c) => {
           const now = c.accepted || c.proposed
           return { ref: c.ref, requirement: c.requirement, intent: c.intent, accepted: Boolean(c.accepted), pending: Boolean(c.accepted && c.proposed), text: now.text, verification: now.verification, because: now.checks.find((k) => k.state !== 'passed')?.because }

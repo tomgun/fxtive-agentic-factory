@@ -545,6 +545,8 @@ try {
   assert.match(await q('.draftreq').textContent(), /Tämä muutos toteuttaa: Tekijän rivi on sinivihreä\.Luonnos, ei vielä hyväksytty vaatimus/)
   // Where the unsaved change is tried is said at the foot of the view too, with the copy's own address.
   assert.match(await q('#trynow a').getAttribute('href'), /\/labwork\/$/)
+  // The line is only a link: a message can still be sent while the change waits.
+  assert.equal(await q('#send').isDisabled(), false)
   assert.match(await q('.tryrow').textContent(), /Missä kokeilen\?/)
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'trynow.png') })
   // The person words it themselves before anything is recorded.

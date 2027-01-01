@@ -1529,11 +1529,11 @@ function render() {
   $('busy').hidden = !c?.busy
   // An unsaved change of this conversation can always be tried from the foot of the view, where the
   // person is when they ask about it, and not only from its card further up.
-  const waiting = conf.preview && c?.body.findLast((m) => m.copy && m.batch && !m.batch.applied && !m.superseded)
-  $('trynow').hidden = !waiting
-  if (waiting) {
+  const unsaved = conf.preview && c?.body.findLast((m) => m.copy && m.batch && !m.batch.applied && !m.superseded)
+  $('trynow').hidden = !unsaved
+  if (unsaved) {
     const link = el('a', 'Kokeile muutosta selaimessa', 'tryout')
-    link.href = previewBase() + '/' + encodeURIComponent(waiting.copy) + '/'
+    link.href = previewBase() + '/' + encodeURIComponent(unsaved.copy) + '/'
     link.target = '_blank'
     link.rel = 'noopener'
     $('trynow').replaceChildren(el('span', 'Tässä keskustelussa on tallentamaton muutos.'), link)

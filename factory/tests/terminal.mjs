@@ -395,3 +395,21 @@ test('the terminal has the work board and the two ways to drop work, in the engi
   assert.match(out, /Keskustelu poistettu\./)
   assert.equal(fs.readFileSync(path.join(root, 'src/kartta.mjs'), 'utf8'), 'export const reitti = 1\n')
 })
+
+test('a Markdown file is shown in its shape in the terminal, and any other file as numbered lines', (t) => {
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-viewterm-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const root = path.join(home, 'retki')
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'docs/ohje.md'), '# Retken ohje\n\nPakkaa **kevyesti**.\n\n- teltta\n- keitin\n\n```\nnpm test\n```\n')
+  fs.writeFileSync(path.join(root, 'kartta.mjs'), 'export const reitti = 1\nexport const pituus = 2\n')
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../terminal.mjs', import.meta.url)), root], { env: { HOME: home, PATH: home }, encoding: 'utf8', input: '/view docs/ohje.md\n/view docs/ohje.md source\n/view kartta.mjs\n/view\n/view puuttuu.md\n/quit\n', timeout: 30000 })
+  assert.equal(r.status, 0, r.stderr)
+  // Shaped: the heading without its mark, the list as a list, code set apart.
+  assert.match(r.stdout, /docs\/ohje\.md · muotoiltuna \(lähde: \/view docs\/ohje\.md source\)\nRetken ohje\n\nPakkaa kevyesti\.\n\n[-•] teltta\n[-•] keitin\n\n  npm test\n/)
+  // The source on request, and a file that is not Markdown, as numbered lines.
+  assert.match(r.stdout, /docs\/ohje\.md\n +1  # Retken ohje\n +2  \n +3  Pakkaa \*\*kevyesti\*\*\./)
+  assert.match(r.stdout, /kartta\.mjs\n +1  export const reitti = 1\n +2  export const pituus = 2\n/)
+  assert.match(r.stdout, /Virhe: Käyttö: \/view POLKU \[source\]/)
+  assert.match(r.stdout, /Virhe: /)
+})

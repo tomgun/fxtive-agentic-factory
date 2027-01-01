@@ -86,6 +86,7 @@ const allowed = {
   'screen.mjs': ['./tui.mjs'],
   'terminal.mjs': [
     './screen.mjs',
+    './tui.mjs',
     'node:fs',
     'node:path',
     'node:url',

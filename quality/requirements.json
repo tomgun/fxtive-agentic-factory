@@ -4703,12 +4703,14 @@
     },
     {
       "id": "FX-WEB-01",
-      "must": "Selaimen kenttiin voi kirjoittaa ja painikkeita painaa: tapahtumankäsittelijä ei peru näppäintä tai napsautusta palautusarvollaan. Näppäinkäsittelijä on aina lohko, eikä muukaan peruttavan tapahtuman käsittelijä palauta ehtolausekkeen arvoa. Selaimen osoite kertoo avoimen projektin, keskustelun ja projektinäkymän kohdan, joten sivun lataus palaa samaan paikkaan; avain ei jää osoitteeseen.",
+      "must": "Selaimen kenttiin voi kirjoittaa ja painikkeita painaa: tapahtumankäsittelijä ei peru näppäintä tai napsautusta palautusarvollaan. Näppäinkäsittelijä on aina lohko, eikä muukaan peruttavan tapahtuman käsittelijä palauta ehtolausekkeen arvoa. Selaimen osoite kertoo avoimen projektin, keskustelun ja projektinäkymän kohdan, joten sivun lataus palaa samaan paikkaan; avain ei jää osoitteeseen. Markdown-tiedosto näytetään muotoiltuna samalla tekstin lukutavalla kuin viesti, selaimessa ja päätteessä (`/view POLKU`), ja lähdeteksti on yhden toimen päässä; muu tiedosto näytetään riveinä.",
       "files": [
-        "factory/web/app.js"
+        "factory/web/app.js",
+        "factory/terminal.mjs"
       ],
       "tests": [
-        "factory/tests/web.mjs#a browser event handler never cancels a key or a click by what it returns"
+        "factory/tests/web.mjs#a browser event handler never cancels a key or a click by what it returns",
+        "factory/tests/terminal.mjs#a Markdown file is shown in its shape in the terminal, and any other file as numbered lines"
       ],
       "mutations": [
         {
@@ -4717,6 +4719,20 @@
           "before": "    idea.onkeydown = (e) => {\n      if (e.key === 'Enter') save()\n    }",
           "after": "    idea.onkeydown = (e) => e.key === 'Enter' && save()",
           "test": "factory/tests/web.mjs#a browser event handler never cancels a key or a click by what it returns"
+        },
+        {
+          "id": "M-VIEWSHAPED",
+          "file": "factory/terminal.mjs",
+          "before": "if (/\\.(md|markdown)$/i.test(name) && !how) {",
+          "after": "if (false) {",
+          "test": "factory/tests/terminal.mjs#a Markdown file is shown in its shape in the terminal, and any other file as numbered lines"
+        },
+        {
+          "id": "M-VIEWSOURCE",
+          "file": "factory/terminal.mjs",
+          "before": "if (/\\.(md|markdown)$/i.test(name) && !how) {",
+          "after": "if (/\\.(md|markdown)$/i.test(name)) {",
+          "test": "factory/tests/terminal.mjs#a Markdown file is shown in its shape in the terminal, and any other file as numbered lines"
         }
       ]
     },

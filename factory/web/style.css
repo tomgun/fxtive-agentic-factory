@@ -1861,3 +1861,12 @@ dialog.wide #buttons {
 .fate.stays {
   background: #eef7f1;
 }
+
+/* A Markdown file shown in its shape. */
+.mdfile {
+  margin: 8px 0;
+}
+.source[hidden],
+.mdfile[hidden] {
+  display: none;
+}

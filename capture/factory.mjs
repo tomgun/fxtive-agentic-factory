@@ -651,6 +651,15 @@ try {
   assert.equal(await q('#messages .flink').count(), 2)
   await q('#messages .flink').first().click()
   await page.waitForFunction(() => document.querySelector('#heading').textContent === 'README.md' && document.querySelector('#body .source'))
+  // A Markdown file opens in its shape: the heading is a heading, and the source is one press away and back.
+  assert.deepEqual([await q('#body .mdfile .h').first().isVisible(), await q('#body .source').isVisible()], [true, false])
+  assert.doesNotMatch(await q('#body .mdfile').textContent(), /^#/)
+  await fits('markdown file')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'markdown.png') })
+  await button('Näytä lähde')
+  assert.deepEqual([await q('#body .mdfile').isVisible(), await q('#body .source').isVisible()], [false, true])
+  await button('Näytä muotoiltuna')
+  assert.equal(await q('#body .mdfile').isVisible(), true)
   await click('#close')
   // The start view has one next step and lists the waiting proposal by what was asked. Its button
   // opens the review and accepts nothing.

@@ -13,6 +13,7 @@ import { invoke, auth, work, codexChoice } from './provider.mjs'
 import { readSettings, chatArgs } from './settings.mjs'
 import { commit, review, drop, has } from './vcs.mjs'
 import { screen } from './screen.mjs'
+import { prose as shaped } from './tui.mjs'
 process.umask(0o077)
 process.on('exit', () => {
   const d = process.env.FX_RUNTIME
@@ -37,6 +38,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /context TEHTÄVÄ · /add POLKU · /files · /clear · /history [recent|none|pinned]
 /verify [N | stale] · /repair N · /apply N · /undo N · /plan (projektin ominaisuudet, ideat ja Seuraavaksi-lista; /plan help) · /idea TEKSTI · /next · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /board näyttää työtaulun (/board queue R-1 · /board unqueue NUMERO) · /discard hylkää avoimen muutoksen · /erase poistaa keskustelun. Molemmat näyttävät ensin, mitä poistetaan ja mitä ei.
+/view POLKU näyttää tiedoston: Markdownin muotoiltuna, muut rivinumeroin (/view POLKU source näyttää lähteen).
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
 /workcopy KANSIO tekee tekijälle kopion ilman Git-tietoja ja yksityisiä tiedostoja.
@@ -415,6 +417,22 @@ async function main() {
         }
         if (op === '/clear') {
           files = []
+          continue
+        }
+        if (op === '/view') {
+          // A file as it is read: a Markdown file in its shape, with the same reading of the text
+          // as a message gets, and any other file as numbered lines.
+          const [name, how] = arg.split(/\s+/)
+          ensure(name && (!how || how === 'source'), 'Käyttö: /view POLKU [source]')
+          const x = await api('read', { name })
+          if (/\.(md|markdown)$/i.test(name) && !how) {
+            say(name + ' · muotoiltuna (lähde: /view ' + name + ' source)')
+            for (const row of shaped(x.text, Math.max(40, Math.min(process.stdout.columns || 100, 120)))) say(row.map((part) => part[1]).join(''))
+          } else {
+            say(name)
+            const rows = x.text.replace(/\n$/, '').split('\n')
+            rows.forEach((row, i) => say(String(i + 1).padStart(String(rows.length).length + 1) + '  ' + row))
+          }
           continue
         }
         if (op === '/files') {

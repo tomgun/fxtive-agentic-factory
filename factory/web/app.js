@@ -301,7 +301,18 @@ async function viewFile(name, marks = [], applied = false) {
   }
   range.placeholder = 'Rivit, esim. 5-18 (tyhjä = koko tiedosto)'
   if (ranges.has(name)) range.value = ranges.get(name).start + '-' + ranges.get(name).end
-  dialog(name, ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), pre, range)
+  // A Markdown file is shown in its shape, and its source is one press away. With a change marked in it the source is shown, since the marks are its lines.
+  const shaped = /\.(md|markdown)$/i.test(name) && !marks.length && prose ? el('div', null, 'bubble mdfile') : null
+  const flip = btn('Näytä lähde', () => {
+    pre.hidden = !pre.hidden
+    shaped.hidden = !pre.hidden
+    flip.textContent = pre.hidden ? 'Näytä lähde' : 'Näytä muotoiltuna'
+  }, 'quiet')
+  if (shaped) {
+    shapeInto(shaped, data.text)
+    pre.hidden = true
+  }
+  dialog(name, ...(shaped ? [flip, shaped] : []), ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), pre, range)
   first?.scrollIntoView({ block: 'center' })
   // How well the tests guard this file: small deliberate breaks on a private copy, no model involved.
   if (conf.edit && conf.allowNode && conf.operations.includes('probe') && /\.(?:[cm]?jsx?|tsx?)$/.test(name) && !/(^|\/)tests?\/|\.test\./.test(name))
@@ -331,6 +342,39 @@ async function viewFile(name, marks = [], applied = false) {
   )
 }
 // A word of a reply that names a project file opens that file.
+// A written text in its shape: headings, lists, quotes and code, with bold, code and file names
+// inside a line. The same reading as in the terminal, for a message and for a Markdown file alike.
+function shapeInto(content, text) {
+  // Bold, code and file names inside one line. A file name opens the file.
+  const inline = (to, chunk) => {
+    for (const [i, bold] of chunk.split('**').entries())
+      for (const [k, t] of bold.split('`').entries())
+        if (!t) continue
+        else if (k % 2) to.append(fileOf(t) ? fileLink(t, fileOf(t)) : el('code', t))
+        else if (i % 2) to.append(el('strong', t))
+        else for (const word of t.split(/(\s+)/)) if (word) to.append(fileOf(word) ? fileLink(word, fileOf(word)) : el('span', word))
+    return to
+  }
+  if (prose)
+    // The same reading of the text as in the terminal: headings, lists, quotes and code keep their shape.
+    for (const b of prose.blocks(text)) {
+      if (b.type === 'code') content.append(el('pre', b.lines.join('\n')))
+      else if (b.type === 'gap') content.append(el('div', null, 'gap'))
+      else if (b.type === 'rule') content.append(el('hr'))
+      else if (b.type === 'heading') content.append(inline(el('div', null, 'h h' + Math.min(b.level, 3)), b.text))
+      else if (b.type === 'quote') content.append(inline(el('div', null, 'quote'), b.text))
+      else if (b.type === 'item') {
+        const row = el('div', null, 'li d' + b.depth)
+        row.append(el('span', b.mark, 'mark'), inline(el('div'), b.text))
+        content.append(row)
+      } else content.append(inline(el('div', null, 'p'), b.text))
+    }
+  else
+    for (const [j, chunk] of text.split('```').entries()) {
+      if (j % 2) content.append(el('pre', chunk.replace(/^\w*\n/, '')))
+      else inline(content, chunk)
+    }
+}
 function fileOf(word) {
   const w = word.replace(/^[(\[«"']+|[)\]»"'.,;:!?]+$/g, '').replace(/^\.\//, '')
   if (!w || !/[./]/.test(w)) return
@@ -1410,35 +1454,7 @@ function message(m, index) {
   const content = el('div', null, 'bubble')
   let text = m.batch || m.proposal ? m.text.split('~~~fxtive')[0] : m.text
   if (m.role === 'pending' && c.busy) text = 'Vastaus on tekeillä…'
-  // Bold, code and file names inside one line. A file name opens the file.
-  const inline = (to, chunk) => {
-    for (const [i, bold] of chunk.split('**').entries())
-      for (const [k, t] of bold.split('`').entries())
-        if (!t) continue
-        else if (k % 2) to.append(fileOf(t) ? fileLink(t, fileOf(t)) : el('code', t))
-        else if (i % 2) to.append(el('strong', t))
-        else for (const word of t.split(/(\s+)/)) if (word) to.append(fileOf(word) ? fileLink(word, fileOf(word)) : el('span', word))
-    return to
-  }
-  if (prose)
-    // The same reading of the text as in the terminal: headings, lists, quotes and code keep their shape.
-    for (const b of prose.blocks(text)) {
-      if (b.type === 'code') content.append(el('pre', b.lines.join('\n')))
-      else if (b.type === 'gap') content.append(el('div', null, 'gap'))
-      else if (b.type === 'rule') content.append(el('hr'))
-      else if (b.type === 'heading') content.append(inline(el('div', null, 'h h' + Math.min(b.level, 3)), b.text))
-      else if (b.type === 'quote') content.append(inline(el('div', null, 'quote'), b.text))
-      else if (b.type === 'item') {
-        const row = el('div', null, 'li d' + b.depth)
-        row.append(el('span', b.mark, 'mark'), inline(el('div'), b.text))
-        content.append(row)
-      } else content.append(inline(el('div', null, 'p'), b.text))
-    }
-  else
-    for (const [j, chunk] of text.split('```').entries()) {
-      if (j % 2) content.append(el('pre', chunk.replace(/^\w*\n/, '')))
-      else inline(content, chunk)
-    }
+  shapeInto(content, text)
   a.append(content)
   if (m.usage) {
     const u = m.usage

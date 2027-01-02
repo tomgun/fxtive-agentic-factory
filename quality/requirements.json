@@ -5571,6 +5571,64 @@
           "test": "factory/tests/terminal.mjs#the terminal shows how the project differs from a branch: the files, then one file's lines, in the engine's own rows"
         }
       ]
+    },
+    {
+      "id": "FX-FILES-01",
+      "must": "Projektin tiedostot saa moottorista kansiopuuna: pyydetyn kansion taso, kansiot ennen tiedostoja ja jokaisella kansiolla sen kaikkien tiedostojen määrä. Kansion sisältö on mukana vain, kun kansio on nimetty avatuksi, ja samalla alulla alkava toinen nimi on eri kansio. Kansio, jota ei ole tai jossa ei ole luettavia tiedostoja, on virhe. Samat rivit näkyvät päätteessä (`/ls [KANSIO]`) ja selaimen tiedostopaneelissa, jossa kansio avautuu paikallaan ja haku listaa osumat kaikista kansioista. Leveällä näytöllä selaimessa avattu tiedosto jää auki keskustelun viereen, kunnes se suljetaan tai avataan toinen; kapealla ja ikkunan sisältä avattuna se on ikkuna.",
+      "files": [
+        "factory/home.mjs",
+        "factory/commands.mjs",
+        "factory/terminal.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/home.mjs#the project files are given as a folder tree: folders first with their file counts, a folder's content only when it is open, and any folder can be the root",
+        "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so"
+      ],
+      "mutations": [
+        {
+          "id": "M-TREEOPEN",
+          "file": "factory/home.mjs",
+          "before": "if (shown.has(path)) level(path, depth + 1)",
+          "after": "if (false) level(path, depth + 1)",
+          "test": "factory/tests/home.mjs#the project files are given as a folder tree: folders first with their file counts, a folder's content only when it is open, and any folder can be the root"
+        },
+        {
+          "id": "M-TREECOUNT",
+          "file": "factory/home.mjs",
+          "before": "files: under.filter((f) => f.startsWith(path)).length })",
+          "after": "files: under.length })",
+          "test": "factory/tests/home.mjs#the project files are given as a folder tree: folders first with their file counts, a folder's content only when it is open, and any folder can be the root"
+        },
+        {
+          "id": "M-TREELEVEL",
+          "file": "factory/home.mjs",
+          "before": "under.filter((f) => inner(f) < 0).sort()",
+          "after": "under.sort()",
+          "test": "factory/tests/home.mjs#the project files are given as a folder tree: folders first with their file counts, a folder's content only when it is open, and any folder can be the root"
+        },
+        {
+          "id": "M-TREEROOT",
+          "file": "factory/home.mjs",
+          "before": "const base = dir ? slashed(dir) : ''",
+          "after": "const base = ''",
+          "test": "factory/tests/home.mjs#the project files are given as a folder tree: folders first with their file counts, a folder's content only when it is open, and any folder can be the root"
+        },
+        {
+          "id": "M-TREEMISSING",
+          "file": "factory/commands.mjs",
+          "before": "ensure(made.files || !made.dir, 'Kansiota ei ole",
+          "after": "ensure(true, 'Kansiota ei ole",
+          "test": "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so"
+        },
+        {
+          "id": "M-TREELS",
+          "file": "factory/terminal.mjs",
+          "before": "arg ? { dir: arg } : {}",
+          "after": "{}",
+          "test": "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so"
+        }
+      ]
     }
   ]
 }

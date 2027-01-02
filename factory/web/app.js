@@ -77,6 +77,8 @@ let conf,
   p,
   c,
   items = [],
+  rows = [],
+  opened = new Set(),
   chats = [],
   arch = false,
   selected = new Set(),
@@ -271,6 +273,10 @@ $('attach').onclick = () => {
 window.addEventListener('resize', () => drawer())
 // One file in the dialog, as it is on disk. Marked parts show a change in its place: lines that
 // go are red, lines that come are green. Reading a file is the same read the file tree uses.
+function shutReader() {
+  $('reader').hidden = true
+  $('reader').replaceChildren()
+}
 async function viewFile(name, marks = [], applied = false) {
   const data = await api('read', { name })
   const lines = data.text.split('\n'),
@@ -312,17 +318,48 @@ async function viewFile(name, marks = [], applied = false) {
     shapeInto(shaped, data.text)
     pre.hidden = true
   }
-  dialog(name, ...(shaped ? [flip, shaped] : []), ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), pre, range)
+  const parts = [...(shaped ? [flip, shaped] : []), ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), pre, range]
+  // On a wide screen the file stays open beside the conversation until it is closed or another
+  // file is opened. On a narrow one, and from inside a dialog, it is a dialog as before.
+  const docked = innerWidth >= 1400 && !$('modal').open
+  let act = action,
+    shut = close
+  if (docked) {
+    const head = el('div', null, 'row'),
+      body = el('div', null, 'rbody'),
+      bar = el('div', null, 'rbuttons'),
+      x = btn('✕', shutReader)
+    x.setAttribute('aria-label', 'Sulje tiedosto')
+    head.append(el('h2', name), x)
+    body.append(...parts)
+    $('reader').replaceChildren(head, body, bar)
+    $('reader').hidden = false
+    act = (label, fn, primary) => {
+      const b = btn(
+        label,
+        async () => {
+          b.disabled = true
+          try {
+            await fn()
+          } finally {
+            b.disabled = false
+          }
+        },
+        primary ? 'primary' : '',
+      )
+      bar.append(b)
+    }
+    shut = () => viewFile(name, marks, applied)
+  } else dialog(name, ...parts)
   first?.scrollIntoView({ block: 'center' })
   // How well the tests guard this file: small deliberate breaks on a private copy, no model involved.
   if (conf.edit && conf.allowNode && conf.operations.includes('probe') && /\.(?:[cm]?jsx?|tsx?)$/.test(name) && !/(^|\/)tests?\/|\.test\./.test(name))
-    action('Rikkomiskoe', async () => {
-      $('buttons').replaceChildren()
-      $('body').replaceChildren(el('p', 'Ajetaan enintään 12 pientä rikkomusta yksityisessä kopiossa ja koko testivalinta jokaiselle. Projektia ei muuteta. Tämä voi kestää hetken.'))
+    act('Rikkomiskoe', async () => {
+      dialog('Rikkomiskoe · ' + name, el('p', 'Ajetaan enintään 12 pientä rikkomusta yksityisessä kopiossa ja koko testivalinta jokaiselle. Projektia ei muuteta. Tämä voi kestää hetken.'))
       const x = await api('probe', { auto: true, file: name })
       dialog('Rikkomiskoe · ' + name, ...x.lines.slice(0, 40).map((l) => el('p', l)), el('small', 'Huomaamatta jäänyt rikkomus tarkoittaa, ettei mikään testi vahdi sitä riviä. Kaikki rikkomukset eivät muuta käytöstä, joten katso rivi ennen kuin pyydät testiä.'))
     })
-  action('Liitä rivit', () => {
+  act('Liitä rivit', () => {
     const match = range.value.trim().match(/^(\d+)[-–](\d+)$/)
     if (!match || +match[1] < 1 || +match[1] > +match[2] || +match[2] > lines.length)
       throw Error('Anna kelvollinen riviväli.')
@@ -330,13 +367,13 @@ async function viewFile(name, marks = [], applied = false) {
     ranges.set(name, { start: +match[1], end: +match[2] })
     selected.add(name)
     drawFiles()
-    close()
+    shut()
   })
-  action(
+  act(
     selected.has(name) ? 'Poista valinta' : 'Liitä viestiin',
     () => {
       toggle(name)
-      close()
+      shut()
     },
     true,
   )
@@ -397,11 +434,7 @@ function drawFiles() {
     all.length +
     ($('count').dataset.limited === 'true' ? '+' : '') +
     ' tiedostoa'
-  let prev
-  for (const name of all.slice(0, 250)) {
-    const parent = name.slice(0, name.lastIndexOf('/') + 1)
-    if (parent !== prev) $('tree').append(el('div', parent || p.name + '/', 'path'))
-    prev = parent
+  const fileLine = (name, label, depth = 0) => {
     const line = el('div', null, 'file'),
       box = el('input')
     box.type = 'checkbox'
@@ -410,14 +443,44 @@ function drawFiles() {
     box.onchange = () => toggle(name)
     const view = btn(null, () => viewFile(name))
     view.title = name
-    view.append(el('span', name.slice(parent.length), 'fname'))
+    view.append(el('span', label, 'fname'))
     line.append(box, view)
+    line.style.paddingLeft = depth * 14 + 'px'
     $('tree').append(line)
   }
-  if (!all.length || all.length > 250)
-    $('tree').append(
-      el('div', all.length ? 'Rajaa hakua. Näytetään 250 ensimmäistä.' : 'Ei tiedostoja.', 'empty'),
-    )
+  // Without a search the files are a folder tree, as the engine gives it: a folder opens and closes
+  // in place. A search gives the matching files of every folder as one list.
+  let prev
+  if (q)
+    for (const name of all.slice(0, 250)) {
+      const parent = name.slice(0, name.lastIndexOf('/') + 1)
+      if (parent !== prev) $('tree').append(el('div', parent || p.name + '/', 'path'))
+      prev = parent
+      fileLine(name, name.slice(parent.length))
+    }
+  else
+    for (const r of rows.slice(0, 400)) {
+      if (r.kind === 'file') {
+        fileLine(r.path, r.name, r.depth)
+        continue
+      }
+      const b = btn(
+        null,
+        () => {
+          if (r.open) opened.delete(r.path)
+          else opened.add(r.path)
+          loadTree()
+        },
+        'folder',
+      )
+      b.setAttribute('aria-expanded', String(r.open))
+      b.title = r.path + '/'
+      b.append(el('span', (r.open ? '▾ ' : '▸ ') + r.name, 'fname'), el('small', String(r.files)))
+      b.style.paddingLeft = 4 + r.depth * 14 + 'px'
+      $('tree').append(b)
+    }
+  const many = q ? all.length > 250 : rows.length > 400
+  if (!all.length || many) $('tree').append(el('div', !all.length ? 'Ei tiedostoja.' : q ? 'Rajaa hakua. Näytetään 250 ensimmäistä.' : 'Sulje kansioita tai etsi nimellä. Näytetään 400 ensimmäistä riviä.', 'empty'))
   // The list above is the saved state of the project. What waits unsaved in this conversation is
   // shown apart, so that nobody takes the list for everything there is.
   const open = (c?.body || []).filter((m) => m.batch && !m.batch.applied && !m.superseded)
@@ -457,6 +520,16 @@ $('clear').onclick = () => {
   drawFiles()
 }
 $('filter').oninput = drawFiles
+// The folder tree with the folders the person has opened. The place in the list is kept.
+async function loadTree() {
+  const id = p.id,
+    pos = $('tree').scrollTop,
+    x = await api('tree', { open: [...opened] })
+  if (id !== p.id) return
+  rows = x.rows
+  drawFiles()
+  $('tree').scrollTop = pos
+}
 async function refresh() {
   const id = p.id,
     data = await api('list')
@@ -464,7 +537,7 @@ async function refresh() {
   chats = data.chats
   items = data.files
   $('count').dataset.limited = data.limited
-  drawFiles()
+  await loadTree()
   await sidebar()
 }
 $('refresh').onclick = refresh
@@ -1221,6 +1294,9 @@ async function projectChange() {
   budget = 'small'
   p = conf.projects.find((x) => x.id === $('projects').value)
   selected.clear()
+  opened = new Set()
+  rows = []
+  shutReader()
   $('text').value = ''
   $('projects').title = p.root
   // The project's own pages open from another address than this view, also from another device.

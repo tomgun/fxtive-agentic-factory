@@ -414,6 +414,22 @@ test('a Markdown file is shown in its shape in the terminal, and any other file 
   assert.match(r.stdout, /Virhe: /)
 })
 
+test('the terminal lists the project as folders: one level at a time, in the engine\'s own rows, and a folder that is not there is said so', (t) => {
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-lsterm-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const root = path.join(home, 'retki')
+  fs.mkdirSync(path.join(root, 'docs/kuvat'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'docs/ohje.md'), '# Ohje\n')
+  fs.writeFileSync(path.join(root, 'docs/kuvat/kartta.md'), '# Kartta\n')
+  fs.writeFileSync(path.join(root, 'kartta.mjs'), 'export const reitti = 1\n')
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../terminal.mjs', import.meta.url)), root], { env: { HOME: home, PATH: home }, encoding: 'utf8', input: '/ls\n/ls docs\n/ls puuttuu\n/ls a b\n/quit\n', timeout: 30000 })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /\.\/ · 3 tiedostoa\n  docs\/  \(2\)\n  kartta\.mjs\n/)
+  assert.match(r.stdout, /docs\/ · 2 tiedostoa\n  kuvat\/  \(1\)\n  ohje\.md\n/)
+  assert.match(r.stdout, /Virhe: Kansiota ei ole tai siinä ei ole luettavia tiedostoja: puuttuu/)
+  assert.match(r.stdout, /Virhe: Käyttö: \/ls \[KANSIO\]/)
+})
+
 test('the terminal shows how the project differs from a branch: the files, then one file\'s lines, in the engine\'s own rows', (t) => {
   const home = fs.mkdtempSync(path.join(tmpdir(), 'fx-diffterm-'))
   t.after(() => fs.rmSync(home, { recursive: true, force: true }))

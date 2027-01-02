@@ -192,3 +192,27 @@ export function boardLines(b) {
   if (b.drafts) out.push('Luonnoksia, joita ei voi vielä toteuttaa: ' + b.drafts + '.')
   return out
 }
+
+// The project's files as a folder tree, for any interface. Only what is asked for is given: the
+// level of the root folder, and under a folder named in `open` its own level. Folders come before
+// files, and a folder says how many files it holds in all, so it can stay closed.
+export function tree(files, { dir = '', open = [] } = {}) {
+  const slashed = (d) => d.replace(/\/+$/, '') + '/'
+  const base = dir ? slashed(dir) : ''
+  const shown = new Set(open.map(slashed))
+  const rows = []
+  const level = (at, depth) => {
+    const under = files.filter((f) => f.startsWith(at))
+    const inner = (f) => f.indexOf('/', at.length)
+    for (const path of [...new Set(under.filter((f) => inner(f) > 0).map((f) => f.slice(0, inner(f) + 1)))].sort()) {
+      rows.push({ kind: 'dir', path: path.slice(0, -1), name: path.slice(at.length, -1), depth, open: shown.has(path), files: under.filter((f) => f.startsWith(path)).length })
+      if (shown.has(path)) level(path, depth + 1)
+    }
+    for (const f of under.filter((f) => inner(f) < 0).sort()) rows.push({ kind: 'file', path: f, name: f.slice(at.length), depth })
+  }
+  level(base, 0)
+  return { dir: base.slice(0, -1), files: files.filter((f) => f.startsWith(base)).length, rows }
+}
+export function treeLines(t) {
+  return [(t.dir || '.') + '/ · ' + t.files + (t.files === 1 ? ' tiedosto' : ' tiedostoa'), ...t.rows.map((r) => '  '.repeat(r.depth + 1) + (r.kind === 'dir' ? r.name + '/  (' + r.files + ')' : r.name))]
+}

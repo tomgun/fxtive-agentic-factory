@@ -1889,3 +1889,67 @@ dialog.wide #buttons {
 .source .hunk {
   color: var(--muted);
 }
+
+/* The folder tree of the file panel, and a file that stays open beside the conversation. */
+.folder {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  padding: 6px 4px;
+  color: #425650;
+}
+.folder small {
+  font-weight: 400;
+}
+#reader {
+  width: clamp(340px, 34vw, 620px);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+#reader h2 {
+  font-size: 15px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#reader .rbody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#reader .rbody > button {
+  align-self: start;
+}
+#reader .source {
+  max-height: none;
+  flex: 1;
+  min-height: 120px;
+}
+#reader input {
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 8px;
+}
+.rbuttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+.rbuttons button:not(.primary) {
+  border: 1px solid var(--line);
+}
+@media (max-width: 1399px) {
+  #reader {
+    display: none;
+  }
+}

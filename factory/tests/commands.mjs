@@ -34,6 +34,7 @@ test('commands default to local project reads without storage', async (t) => {
     'init',
     'list',
     'read',
+    'tree',
     'profile',
     'context',
     'verify',

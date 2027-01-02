@@ -24,6 +24,7 @@ Ylläpitäjä kehittää tätä repoa suoraan Claude Codessa tai Codexissa. ./de
 | Projektin oman palvelimen ajo virtuaalikoneessa kopiosta, portin varaus ja valmiuden odotus (sovitin; koneen käynnistys `vm.go` `vmRun`) | factory/runner.mjs | node --test factory/tests/runner.mjs ja go test -run TestVMRun . |
 | Käyttäjän oman karttaohjelman (Software Atlas) avaus projektin tietonäkymällä: viennin atominen kirjoitus projektin ulkopuolelle, käynnistys ilman komentotulkkia, vain tämän koneen osoite (sovitin) | factory/atlas.mjs | node --test factory/tests/atlas.mjs |
 | Työtaulu: vaatimukset ja tehtävät sarakkeissa työn vaiheen mukaan (puhdas), siirto jonoon ja pois moottorin komennolla `board` | factory/home.mjs (`board`), factory/commands.mjs | node --test factory/tests/home.mjs factory/tests/board.mjs |
+| Tiedostot kansiopuuna: yksi taso kerrallaan, avatut kansiot mukana (puhdas), moottorin komento `tree` | factory/home.mjs (`tree`), factory/commands.mjs | node --test factory/tests/home.mjs factory/tests/terminal.mjs |
 | Historian pysyvyys | factory/store.mjs | node --test factory/tests/check.mjs |
 | Syöte ja konteksti | factory/chat.mjs, context.mjs, workflow.mjs | node --test factory/tests/workflow.mjs |
 | Tiedostorajat, ehdotukset ja testikopio | factory/project.mjs, batch.mjs, verify.mjs | node --test factory/tests/workflow.mjs |

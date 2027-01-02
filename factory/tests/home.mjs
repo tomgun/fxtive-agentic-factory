@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { home, stageOf, about, board } from '../home.mjs'
+import { home, stageOf, about, board, tree, treeLines } from '../home.mjs'
 
 const crit = (ref, verification = 'passed', intent = 'accepted') => ({ ref, intent, accepted: { verification } })
 const proposal = (request) => ({ role: 'assistant', text: 'Ehdotan.', proposal: { request, items: [] }, at: 5 })
@@ -195,4 +195,27 @@ test('the work board puts every requirement and task in exactly one column by wh
   assert.deepEqual([again.columns[0].cards.map((x) => x.key), again.columns[4].cards.map((x) => x.key)], [['R-1', 'R-5', 'R-8'], ['t', 'R-5:s']])
   // The same input gives the same board.
   assert.deepEqual(board(facts), b)
+})
+
+test('the project files are given as a folder tree: folders first with their file counts, a folder\'s content only when it is open, and any folder can be the root', () => {
+  const files = ['README.md', 'docs/ohje.md', 'docs/kuvat/kartta.md', 'src/a.mjs', 'src/lib/b.mjs', 'src/lib/c.mjs', 'zeta.mjs']
+  const brief = (t) => t.rows.map((r) => '  '.repeat(r.depth) + (r.kind === 'dir' ? r.path + '/ ' + (r.open ? 'auki' : 'kiinni') + ' ' + r.files : r.path))
+  // Closed: only the first level, folders before files, and each folder says how many files it holds in all.
+  const top = tree(files)
+  assert.deepEqual(brief(top), ['docs/ kiinni 2', 'src/ kiinni 3', 'README.md', 'zeta.mjs'])
+  assert.deepEqual([top.dir, top.files], ['', 7])
+  assert.deepEqual(top.rows.map((r) => r.name), ['docs', 'src', 'README.md', 'zeta.mjs'])
+  // An open folder shows its own level under it, and a folder inside it stays closed until it is opened too.
+  assert.deepEqual(brief(tree(files, { open: ['src'] })), ['docs/ kiinni 2', 'src/ auki 3', '  src/lib/ kiinni 2', '  src/a.mjs', 'README.md', 'zeta.mjs'])
+  assert.deepEqual(brief(tree(files, { open: ['src/lib', 'src/'] })), ['docs/ kiinni 2', 'src/ auki 3', '  src/lib/ auki 2', '    src/lib/b.mjs', '    src/lib/c.mjs', '  src/a.mjs', 'README.md', 'zeta.mjs'])
+  // A folder opened inside a closed one is not shown, and a name that only begins alike is another folder.
+  assert.deepEqual(brief(tree([...files, 'srcery/x.mjs'], { open: ['src/lib'] })), ['docs/ kiinni 2', 'src/ kiinni 3', 'srcery/ kiinni 1', 'README.md', 'zeta.mjs'])
+  // Rooted at a folder: its content only, with the whole paths kept for opening a file.
+  const sub = tree(files, { dir: 'src/' })
+  assert.deepEqual(brief(sub), ['src/lib/ kiinni 2', 'src/a.mjs'])
+  assert.deepEqual([sub.dir, sub.files, sub.rows[0].name, sub.rows[1].name], ['src', 3, 'lib', 'a.mjs'])
+  assert.deepEqual(tree(files, { dir: 'puuttuu' }).files, 0)
+  // The same tree as lines for an interface that only prints.
+  assert.deepEqual(treeLines(tree(files, { open: ['docs'] })), ['./ · 7 tiedostoa', '  docs/  (2)', '    kuvat/  (1)', '    ohje.md', '  src/  (3)', '  README.md', '  zeta.mjs'])
+  assert.deepEqual(treeLines(tree(files, { dir: 'docs/kuvat' })), ['docs/kuvat/ · 1 tiedosto', '  kartta.md'])
 })

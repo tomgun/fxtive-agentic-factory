@@ -2,7 +2,7 @@
 import { project, list, read, readAsset, ensure, hash, assetLimits, readable, ignoredPath } from './project.mjs'
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
-import { home, board, boardLines } from './home.mjs'
+import { home, board, boardLines, tree, treeLines } from './home.mjs'
 import { change as changePlan, view as planView, lines as planLines } from './plan.mjs'
 import { mutants } from './mutants.mjs'
 import {
@@ -51,7 +51,7 @@ import {
 export const protocol = 1
 // A file that is a test by its name and place. Whether it holds tests is read when it is taken into use.
 const likelyTest = (n) => (/\.(?:[cm]?js|ts)$/.test(n) && (/(?:^|\/)(?:tests?|__tests__)\//.test(n) || /\.(?:test|spec)\.[cm]?[jt]s$/.test(n))) || /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/.test(n)
-const base = ['init', 'list', 'read', 'profile', 'context', 'verify', 'status', 'home']
+const base = ['init', 'list', 'read', 'tree', 'profile', 'context', 'verify', 'status', 'home']
 // Requirement tracing. Reading needs no permission. Writing needs --edit and the trusted store.
 const tracing = ['req', 'impact', 'brief', 'export', 'adopt', 'propose']
 // Moving accepted state to another machine. Both directions belong to the person, never to a worker.
@@ -1514,6 +1514,13 @@ export function createEngine({
     if (a.op === 'list') return { chats: db ? db.list(p).map(({ first, ...c }) => ({ ...c, title: shownTitle(c.title, first) })) : [], ...list(p) }
     if (a.op === 'find') return db.search(p, a.query)
     if (a.op === 'read') return read(p, a.name)
+    if (a.op === 'tree') {
+      // The files as folders, one level at a time. The rows are the same for every interface.
+      ensure((a.dir === undefined || typeof a.dir === 'string') && (a.open === undefined || (Array.isArray(a.open) && a.open.length <= 200 && a.open.every((d) => typeof d === 'string'))), 'Virheellinen kansio.')
+      const made = tree(list(p).files, { dir: a.dir, open: a.open })
+      ensure(made.files || !made.dir, 'Kansiota ei ole tai siinä ei ole luettavia tiedostoja: ' + made.dir)
+      return { ...made, lines: treeLines(made) }
+    }
     if (a.op === 'import') {
       const data = a.data
       ensure(

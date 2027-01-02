@@ -39,6 +39,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /verify [N | stale] · /repair N · /apply N · /undo N · /plan (projektin ominaisuudet, ideat ja Seuraavaksi-lista; /plan help) · /idea TEKSTI · /next · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /board näyttää työtaulun (/board queue R-1 · /board unqueue NUMERO) · /discard hylkää avoimen muutoksen · /erase poistaa keskustelun. Molemmat näyttävät ensin, mitä poistetaan ja mitä ei.
 /diff [HAARA|.] [TIEDOSTO] näyttää, miten projekti eroaa haarasta (oletus: päähaara).
+/ls [KANSIO] näyttää projektin kansion: alikansiot tiedostomäärineen ja tiedostot.
 /view POLKU näyttää tiedoston: Markdownin muotoiltuna, muut rivinumeroin (/view POLKU source näyttää lähteen).
 /status näyttää vaatimukset, niiden testit ja puutteet.
 /req näyttää poikkeamat, syyn ja seuraavan toimen · /req ask PYYNTÖ luonnostelee vaatimusmuutoksen · /req why VIITE · /req help
@@ -442,6 +443,13 @@ async function main() {
             const rows = x.text.replace(/\n$/, '').split('\n')
             rows.forEach((row, i) => say(String(i + 1).padStart(String(rows.length).length + 1) + '  ' + row))
           }
+          continue
+        }
+        if (op === '/ls') {
+          // One folder of the project, as the engine gives it: its folders with their file counts, then its files.
+          ensure(!/\s/.test(arg), 'Käyttö: /ls [KANSIO]')
+          const x = await api('tree', arg ? { dir: arg } : {})
+          x.lines.forEach((row) => say(row))
           continue
         }
         if (op === '/files') {

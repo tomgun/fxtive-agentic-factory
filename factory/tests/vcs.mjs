@@ -5,7 +5,7 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { commit, start, review, drop, outgoing, push, request, has, compare } from '../vcs.mjs'
+import { commit, start, review, drop, outgoing, push, request, retract, has, compare } from '../vcs.mjs'
 import { project, readable } from '../project.mjs'
 import { store } from '../store.mjs'
 import { trustStore, projectPrefs } from '../ledger.mjs'
@@ -328,7 +328,7 @@ test('the way of working is chosen per project outside the project: review by de
     },
     root: home,
   }
-  const engine = createEngine({ ...options, vcs: { commit, review, drop, has, outgoing, push, request: (root, ask) => (asked.push(ask), { url: 'https://github.com/oma/repo/pull/8' }) } })
+  const engine = createEngine({ ...options, vcs: { commit, review, drop, has, outgoing, push, retract, request: (root, ask) => (asked.push(ask), { url: 'https://github.com/oma/repo/pull/8' }) } })
   const bare = createEngine({ ...options, projects: [p], vcs: { commit, review, drop } })
   t.after(async () => {
     await engine.close()
@@ -378,6 +378,15 @@ test('the way of working is chosen per project outside the project: review by de
   assert.match(auto.body.at(-1).text, /Katselmointihaara fxtive\/vaihda-luku-[\s\S]*\nPushattu origin \(.*\) · PR avattu: https:\/\/github\.com\/oma\/repo\/pull\/8$/)
   const autoBranch = 'fxtive/vaihda-luku-' + auto.id.slice(0, 8)
   assert.deepEqual([there('refs/heads/' + autoBranch), asked.length, asked[1].branch], [git(dir, 'rev-parse', autoBranch).stdout.trim(), 2, autoBranch])
+  // A pushed change the person does not want can be taken back whole: the look offers, in words, to remove the
+  // branch at the remote with its pull request and to put the conversation away. Without the ticks neither happens.
+  const fateAuto = await run('discard', { id: auto.id })
+  assert.deepEqual(fateAuto.options, [{ key: 'remote', on: true, label: 'Sulje myös pull request ja poista haara ' + autoBranch + ' etärepossa origin' }, { key: 'archive', on: true, label: 'Siirrä keskustelu arkistoon' }])
+  assert.notEqual(there('refs/heads/' + autoBranch), '')
+  await assert.rejects(run('discard', { id: auto.id, confirm: fateAuto.token, remote: 'kyllä' }), /Tuntematon valinta/)
+  const goneAuto = await run('discard', { id: auto.id, confirm: fateAuto.token, remote: true, archive: true })
+  assert.deepEqual([there('refs/heads/' + autoBranch), has(dir, autoBranch), goneAuto.archived], ['', false, 1])
+  assert.match(goneAuto.body.at(-1).text, /^Hylkäsit muutoksen: 1 tiedosto\..* Haara fxtive\/vaihda-luku-\S+ poistettiin etärepossa origin\. Keskustelu siirrettiin arkistoon\.$/)
   // A conversation whose branch was made under the old kind of name keeps that branch, so an open pull request is not left behind.
   let old = await run('new')
   git(dir, 'branch', '-q', 'fxtive/tehtava-' + old.id, 'HEAD')
@@ -440,6 +449,11 @@ test('a pull request is opened for a pushed review branch by one fixed command, 
   fs.writeFileSync(path.join(home, 'on'), '')
   assert.deepEqual(request(dir, { ...ask, title: 'Uusi otsikko', body: 'Mitä tehtiin' }, env), { url: 'https://github.com/oma/repo/pull/7', existing: true })
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n').slice(2), ['pr view fxtive/tehtava-1 --json url --jq .url', 'pr edit fxtive/tehtava-1 --title Uusi otsikko --body Mitä tehtiin'])
+  // Taking a branch back closes its pull request by one fixed command, and only for a branch Fxtive made.
+  const before = fs.readFileSync(log, 'utf8').trim().split('\n').length
+  assert.deepEqual([retract(dir, 'origin', 'main', env).removed, fs.readFileSync(log, 'utf8').trim().split('\n').length], [false, before])
+  const back = retract(dir, 'origin', 'fxtive/tehtava-1', env)
+  assert.deepEqual([back.closed, back.removed, typeof back.note, fs.readFileSync(log, 'utf8').trim().split('\n').at(-1)], [true, false, 'string', 'pr close fxtive/tehtava-1'])
   // A refusal is told and nothing else is tried. Without the tool the person is told what is missing.
   fs.rmSync(path.join(home, 'on'))
   fs.writeFileSync(path.join(home, 'rikki'), '')

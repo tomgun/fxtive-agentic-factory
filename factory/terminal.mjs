@@ -435,7 +435,13 @@ async function main() {
           // as a message gets, and any other file as numbered lines.
           const [name, how] = arg.split(/\s+/)
           ensure(name && (!how || how === 'source'), 'Käyttö: /view POLKU [source]')
-          const x = await api('read', { name })
+          // A file that is only in the open change of this conversation is shown as proposed, and said to be so.
+          const x = await api('read', { name }).catch(async (e) => {
+            const made = chat ? await api('read', { name, proposed: true }).catch(() => undefined) : undefined
+            if (!made) throw e
+            say('Tiedosto on vasta tämän keskustelun ehdotuksessa, ei vielä tallennettu projektiin.')
+            return made
+          })
           if (/\.(md|markdown)$/i.test(name) && !how) {
             say(name + ' · muotoiltuna (lähde: /view ' + name + ' source)')
             for (const row of shaped(x.text, Math.max(40, Math.min(process.stdout.columns || 100, 120)))) say(row.map((part) => part[1]).join(''))
@@ -910,7 +916,10 @@ async function main() {
             continue
           }
           if (what === 'discard') {
-            chat = await api('discard', { confirm: x.token })
+            // What may go with it is asked one thing at a time, in the engine's words. Anything but yes leaves it.
+            const chosen = {}
+            for (const o of x.options || []) chosen[o.key] = (await ask(o.label + '? kyllä > ')) === 'kyllä'
+            chat = await api('discard', { confirm: x.token, ...chosen })
             say(chat.body.at(-1).text)
           } else {
             await api('erase', { confirm: x.token })

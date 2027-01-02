@@ -1980,3 +1980,20 @@ dialog.review {
   display: block;
   padding: 6px 12px;
 }
+
+.attachrow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.unsaved .file button {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  justify-content: start;
+  font-size: 13px;
+  padding: 4px 0;
+  text-decoration: underline;
+}

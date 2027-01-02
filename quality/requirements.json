@@ -5281,12 +5281,13 @@
     },
     {
       "id": "FX-WORK-07",
-      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen. Vapaasta viestistä alkava uusi työ ei ala huomaamatta, kun toisessa arkistoimattomassa keskustelussa on tallentamaton työkopion muutos: käyttäjälle nimetään se keskustelu ja kerrotaan, ettei uusi työ näkisi sitä, eikä tekijää käynnistetä eikä kutsua kuluteta ennen kuin käyttäjä päättää aloittaa erikseen. Vaihtoehtoisesti uusi työ voi jatkaa toisen keskustelun tallentamattoman agentin muutoksen päältä: työkopio alkaa projektista sellaisena kuin se olisi sen muutoksen kanssa, ehdotus on tavallinen ehdotus tallennettua projektia vasten ja sisältää molemmat, ja sen tallennus merkitsee toisen keskustelun ehdotuksen tallennetuksi vain, jos se on yhä täsmälleen se, joka otettiin mukaan. Nimetyn vaatimuksen työn päältä ei jatketa toisesta keskustelusta. Muutoksen, jota käyttäjä ei halua, voi hylätä poistamatta keskustelua: ensin näytetään täsmälleen, mitä hylätään, ja vahvistuksen jälkeen avoimet muutosjoukot suljetaan hylätyiksi merkittyinä ja niiden työkopio ja paikallinen katselmointihaara poistetaan; projekti ja keskustelun viestit jäävät ennalleen. Kun projektissa ei ole yhtään ajettavaa testiä, tallennuksen pysähdys kertoo syyn ja miten jatketaan. Sekä hylkäys että keskustelun poisto kertovat ennen vahvistusta kahtena luettelona, mitä poistetaan ja mitä ei: erityisesti sen, että jo etärepoon pushattu haara ja sen pull request eivät poistu Fxtivestä käsin. Hylkäys ja keskustelun poisto ovat myös päätteessä (`/discard`, `/erase`) samoin luetteloin ja selvällä kyllä-vahvistuksella.",
+      "must": "Fxtiven itse tekemä työkopio projektin vieressä ei jää pysyvästi: se poistetaan muistettuine lähtötiloineen, kun kaikki keskustelun avoimet muutosjoukot on tallennettu projektiin yhdellä tallennuksella, ja kun keskustelu poistetaan, jolloin poistuva kopio kerrotaan ennen vahvistusta. Pelkkä katsominen ei poista mitään, kesken jäänyt tallennus jättää kopion, ja käyttäjän itse nimeämä kansio jätetään aina paikalleen. Vapaasta viestistä alkava uusi työ ei ala huomaamatta, kun toisessa arkistoimattomassa keskustelussa on tallentamaton työkopion muutos: käyttäjälle nimetään se keskustelu ja kerrotaan, ettei uusi työ näkisi sitä, eikä tekijää käynnistetä eikä kutsua kuluteta ennen kuin käyttäjä päättää aloittaa erikseen. Vaihtoehtoisesti uusi työ voi jatkaa toisen keskustelun tallentamattoman agentin muutoksen päältä: työkopio alkaa projektista sellaisena kuin se olisi sen muutoksen kanssa, ehdotus on tavallinen ehdotus tallennettua projektia vasten ja sisältää molemmat, ja sen tallennus merkitsee toisen keskustelun ehdotuksen tallennetuksi vain, jos se on yhä täsmälleen se, joka otettiin mukaan. Nimetyn vaatimuksen työn päältä ei jatketa toisesta keskustelusta. Muutoksen, jota käyttäjä ei halua, voi hylätä poistamatta keskustelua: ensin näytetään täsmälleen, mitä hylätään, ja vahvistuksen jälkeen avoimet muutosjoukot suljetaan hylätyiksi merkittyinä ja niiden työkopio ja paikallinen katselmointihaara poistetaan; projekti ja keskustelun viestit jäävät ennalleen. Kun projektissa ei ole yhtään ajettavaa testiä, tallennuksen pysähdys kertoo syyn ja miten jatketaan. Sekä hylkäys että keskustelun poisto kertovat ennen vahvistusta kahtena luettelona, mitä poistetaan ja mitä ei: erityisesti sen, että jo etärepoon pushattu haara ja sen pull request eivät poistu Fxtivestä käsin. Hylkäys ja keskustelun poisto ovat myös päätteessä (`/discard`, `/erase`) samoin luetteloin ja selvällä kyllä-vahvistuksella. Hylkäyksen yhteydessä käyttäjä voi valita, että myös etärepoon jo pushattu Fxtiven oma haara poistetaan ja sen pull request suljetaan, ja että keskustelu siirretään arkistoon; valinnat tarjotaan moottorin sanoin, etähaaran poisto vain push-luvalla, eikä kumpaakaan tehdä ilman valintaa. Tulos kerrotaan keskustelussa.",
       "files": [
         "factory/commands.mjs",
         "factory/verify.mjs",
         "factory/web/app.js",
-        "factory/terminal.mjs"
+        "factory/terminal.mjs",
+        "factory/vcs.mjs"
       ],
       "tests": [
         "factory/tests/commands.mjs#the copy Fxtive made for a worker is removed once everything from it is saved, and a copy the person named is left alone",
@@ -5295,7 +5296,8 @@
         "factory/tests/commands.mjs#new work can continue on top of the unsaved change of another conversation: its proposal then holds both, and saving it settles the other one",
         "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping",
         "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look",
-        "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays"
+        "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays",
+        "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
       ],
       "mutations": [
         {
@@ -5392,7 +5394,7 @@
         {
           "id": "M-FATEREMOTE",
           "file": "factory/commands.mjs",
-          "before": "if (out && !out.note && !out.fresh) far = out.remote",
+          "before": "if (out && !out.note && !out.fresh) return out.remote",
           "after": "",
           "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
         },
@@ -5416,6 +5418,27 @@
           "before": "if ((await ask((what === 'discard' ? 'Hylkää muutos?' : 'Poista keskustelu pysyvästi?') + ' kyllä > ')) !== 'kyllä') {",
           "after": "if (false) {",
           "test": "factory/tests/terminal.mjs#the terminal has the work board and the two ways to drop work, in the engine's own words: what is queued, what goes and what stays"
+        },
+        {
+          "id": "M-RETRACTOWN",
+          "file": "factory/vcs.mjs",
+          "before": "if (!own(branch) || !safe(remote)) return { closed: false",
+          "after": "if (!safe(remote)) return { closed: false",
+          "test": "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
+        },
+        {
+          "id": "M-DISCARDREMOTE",
+          "file": "factory/commands.mjs",
+          "before": "      if (a.remote) {",
+          "after": "      if (false) {",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-DISCARDARCHIVE",
+          "file": "factory/commands.mjs",
+          "before": "if (a.archive) now.archived = 1",
+          "after": "",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
         }
       ]
     },
@@ -5574,7 +5597,7 @@
     },
     {
       "id": "FX-FILES-01",
-      "must": "Projektin tiedostot saa moottorista kansiopuuna: pyydetyn kansion taso, kansiot ennen tiedostoja ja jokaisella kansiolla sen kaikkien tiedostojen määrä. Kansion sisältö on mukana vain, kun kansio on nimetty avatuksi, ja samalla alulla alkava toinen nimi on eri kansio. Kansio, jota ei ole tai jossa ei ole luettavia tiedostoja, on virhe. Samat rivit näkyvät päätteessä (`/ls [KANSIO]`) ja selaimen tiedostopaneelissa, jossa kansio avautuu paikallaan ja haku listaa osumat kaikista kansioista. Leveällä näytöllä selaimessa avattu tiedosto jää auki keskustelun viereen, kunnes se suljetaan tai avataan toinen; kapealla ja ikkunan sisältä avattuna se on ikkuna.",
+      "must": "Projektin tiedostot saa moottorista kansiopuuna: pyydetyn kansion taso, kansiot ennen tiedostoja ja jokaisella kansiolla sen kaikkien tiedostojen määrä. Kansion sisältö on mukana vain, kun kansio on nimetty avatuksi, ja samalla alulla alkava toinen nimi on eri kansio. Kansio, jota ei ole tai jossa ei ole luettavia tiedostoja, on virhe. Samat rivit näkyvät päätteessä (`/ls [KANSIO]`) ja selaimen tiedostopaneelissa, jossa kansio avautuu paikallaan ja haku listaa osumat kaikista kansioista. Leveällä näytöllä selaimessa avattu tiedosto jää auki keskustelun viereen, kunnes se suljetaan tai avataan toinen; kapealla ja ikkunan sisältä avattuna se on ikkuna. Keskustelun avoimen muutoksen tiedoston, myös sellaisen jota projektissa ei vielä ole, voi lukea sellaisena kuin muutos sen jättäisi (selaimessa Tallentamaton muutos -laatikosta, päätteessä `/view`), ja näkymä kertoo, ettei sitä ole vielä tallennettu.",
       "files": [
         "factory/home.mjs",
         "factory/commands.mjs",
@@ -5583,7 +5606,8 @@
       ],
       "tests": [
         "factory/tests/home.mjs#the project files are given as a folder tree: folders first with their file counts, a folder's content only when it is open, and any folder can be the root",
-        "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so"
+        "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so",
+        "factory/tests/commands.mjs#what waits for review is given as a person reads a pull request: the worker's description, then every file with its changed lines against the saved project"
       ],
       "mutations": [
         {
@@ -5627,6 +5651,13 @@
           "before": "arg ? { dir: arg } : {}",
           "after": "{}",
           "test": "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so"
+        },
+        {
+          "id": "M-READPROPOSED",
+          "file": "factory/commands.mjs",
+          "before": "ensure(typeof text === 'string', 'Tiedosto ei ole tämän",
+          "after": "ensure(true, 'Tiedosto ei ole tämän",
+          "test": "factory/tests/commands.mjs#what waits for review is given as a person reads a pull request: the worker's description, then every file with its changed lines against the saved project"
         }
       ]
     },

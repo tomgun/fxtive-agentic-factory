@@ -277,8 +277,9 @@ function shutReader() {
   $('reader').hidden = true
   $('reader').replaceChildren()
 }
-async function viewFile(name, marks = [], applied = false) {
-  const data = await api('read', { name })
+async function viewFile(name, marks = [], applied = false, proposed = false) {
+  // A file of the open change is read as the change would leave it, and the view says it is not saved yet.
+  const data = await api('read', proposed ? { name, proposed: true } : { name })
   const lines = data.text.split('\n'),
     range = el('input'),
     pre = el('pre', null, 'source')
@@ -305,7 +306,11 @@ async function viewFile(name, marks = [], applied = false) {
     if (!span) row(i + 1, lines[i])
     else i += span - 1
   }
-  range.placeholder = 'Rivit, esim. 5-18 (tyhjä = koko tiedosto)'
+  range.placeholder = 'Rivit, esim. 5-18'
+  range.setAttribute('aria-label', 'Viestiin liitettävät rivit')
+  // The field does one thing, and says so: it picks the lines that go to the model with the next message.
+  const pick = el('div', null, 'attachrow')
+  pick.append(el('small', 'Liitä tiedosto seuraavaan viestiin mallin luettavaksi. Vain osa tiedostosta: kirjoita rivit ja paina Liitä rivit.'), range)
   if (ranges.has(name)) range.value = ranges.get(name).start + '-' + ranges.get(name).end
   // A Markdown file is shown in its shape, and its source is one press away. With a change marked in it the source is shown, since the marks are its lines.
   const shaped = /\.(md|markdown)$/i.test(name) && !marks.length && prose ? el('div', null, 'bubble mdfile') : null
@@ -318,7 +323,7 @@ async function viewFile(name, marks = [], applied = false) {
     shapeInto(shaped, data.text)
     pre.hidden = true
   }
-  const parts = [...(shaped ? [flip, shaped] : []), ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), pre, range]
+  const parts = [...(shaped ? [flip, shaped] : []), ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), ...(proposed ? [el('p', 'Tämä tiedosto on vasta keskustelun ehdotuksessa. Se siirtyy projektiin, kun tallennat muutoksen.', 'warning')] : []), pre, ...(proposed ? [] : [pick])]
   // On a wide screen the file stays open beside the conversation until it is closed or another
   // file is opened. On a narrow one, and from inside a dialog, it is a dialog as before.
   const docked = innerWidth >= 1400 && !$('modal').open
@@ -349,9 +354,11 @@ async function viewFile(name, marks = [], applied = false) {
       )
       bar.append(b)
     }
-    shut = () => viewFile(name, marks, applied)
+    shut = () => viewFile(name, marks, applied, proposed)
   } else dialog(name, ...parts)
   first?.scrollIntoView({ block: 'center' })
+  // A file that is not saved yet cannot be attached or broken on purpose: there is nothing in the project to point at.
+  if (proposed) return
   // How well the tests guard this file: small deliberate breaks on a private copy, no model involved.
   if (conf.edit && conf.allowNode && conf.operations.includes('probe') && /\.(?:[cm]?jsx?|tsx?)$/.test(name) && !/(^|\/)tests?\/|\.test\./.test(name))
     act('Rikkomiskoe', async () => {
@@ -490,7 +497,14 @@ function drawFiles() {
     box.append(el('b', 'Tallentamaton muutos · ' + waits.size + (waits.size === 1 ? ' tiedosto' : ' tiedostoa')), el('small', 'Yllä on projektin tallennettu tila. Nämä ovat vasta ehdotuksessa ja siirtyvät projektiin, kun tallennat muutoksen.'))
     for (const [name, what] of [...waits].sort().slice(0, 60)) {
       const line = el('div', null, 'file')
-      line.append(el('span', name, 'fname'), el('small', what))
+      // What would come or change opens as the change would leave it. A file that goes has nothing to show.
+      if (what === 'poistuu' || open.some((m) => m.batch.changes.some((f) => f.name === name && f.asset))) line.append(el('span', name, 'fname'), el('small', what))
+      else {
+        const view = btn(null, () => viewFile(name, [], false, true))
+        view.title = 'Näytä ' + name + ' sellaisena kuin ehdotus sen jättäisi'
+        view.append(el('span', name, 'fname'))
+        line.append(view, el('small', what))
+      }
       box.append(line)
     }
     if (waits.size > 60) box.append(el('small', 'ja ' + (waits.size - 60) + ' muuta'))
@@ -982,17 +996,28 @@ async function compareDialog(base, file) {
       parts.push(row)
     }
   parts.push(el('small', 'Vertailu lukee Gitiä eikä muuta mitään. Mukana ovat commitoidut muutokset ja seurattujen tiedostojen tallentamattomat muokkaukset, eivät uudet seuraamattomat tiedostot.'))
-  dialog('Erot · ' + p.name, ...parts)
+  dialog('Vertaile muutoksia · ' + p.name, ...parts)
   $('modal').classList.add('wide')
 }
 // Throwing an agent's change away: first exactly what goes, then one confirmation. The conversation stays.
 async function discardDialog() {
   const x = await api('discard')
-  dialog('Hylkää muutos', el('p', 'Muutos suljetaan tallentamatta.'), ...fate(x))
+  // What may go with the change is chosen here, each in the engine's own words: the pushed branch with
+  // its pull request, and the conversation out of the way.
+  const ticks = (x.options || []).map((o) => {
+    const row = el('label', null, 'check'),
+      box = el('input')
+    box.type = 'checkbox'
+    box.checked = o.on
+    box.dataset.key = o.key
+    row.append(box, el('span', ' ' + o.label))
+    return { row, box, key: o.key }
+  })
+  dialog('Hylkää muutos', el('p', 'Muutos suljetaan tallentamatta.'), ...fate(x), ...ticks.map((t) => t.row))
   action(
     'Hylkää muutos',
     async () => {
-      const chat = await api('discard', { confirm: x.token })
+      const chat = await api('discard', { confirm: x.token, ...Object.fromEntries(ticks.map((t) => [t.key, t.box.checked])) })
       close()
       show(chat)
     },

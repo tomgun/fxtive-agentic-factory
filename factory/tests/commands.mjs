@@ -1490,6 +1490,10 @@ test('what waits for review is given as a person reads a pull request: the worke
   assert.deepEqual(seen.files[0].rows.map((r) => [r.kind, r.text]), [['hunk', '@@ rivi 1 @@'], ['minus', 'const number = 42'], ['plus', 'const number = 7'], ['plus', 'const other = 1']])
   // The same as lines for an interface that only prints: the description, the files, then each file's lines.
   assert.deepEqual(seen.lines, ['Luku on nyt 7.', '', '## Mitä muuttui', '- example.js: luku vaihdettu', '', 'Muuttuvat tiedostot: 2', '  example.js · muuttuu  +2 −1', '  uusi.js · uusi tiedosto  +1 −0', '', 'example.js · muuttuu', '@@ rivi 1 @@', '-const number = 42', '+const number = 7', '+const other = 1', '', 'uusi.js · uusi tiedosto', '@@ rivi 1 @@', '+export const uusi = true'])
+  // A file of the open change can be read as it would be, also one that is not in the project yet. The saved one stays what it is.
+  assert.deepEqual([(await run('read', { id: chat.id, name: 'uusi.js', proposed: true })).text, (await run('read', { id: chat.id, name: 'example.js', proposed: true })).text, (await run('read', { name: 'example.js' })).text], ['export const uusi = true\n', 'const number = 7\nconst other = 1\n', 'const number = 42'])
+  await assert.rejects(run('read', { id: chat.id, name: 'muu.js', proposed: true }), /ei ole tämän keskustelun avoimessa muutoksessa/)
+  await assert.rejects(run('read', { name: 'uusi.js' }))
   // Looking changes nothing.
   assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 42')
   assert.equal((await run('get', { id: chat.id })).rev, chat.rev)
@@ -1518,6 +1522,8 @@ test('an agent change the person does not want is thrown away without removing t
   // First what would go. Nothing is thrown away yet.
   const seen = await run('discard', { id: chat.id })
   assert.deepEqual([seen.files, seen.copies, beside().length], [['example.js'], 1, 2])
+  // Nothing was pushed, so only putting the conversation away is offered, and it is not done unless asked.
+  assert.deepEqual(seen.options, [{ key: 'archive', on: true, label: 'Siirrä keskustelu arkistoon' }])
   // Said in so many words, so nobody has to guess: what goes, and what does not.
   assert.deepEqual([seen.removes, seen.keeps], [['Tallentamaton muutosehdotus: 1 tiedosto (example.js)', 'Työkopio projektin vierestä'], ['Projektin tiedostot: niihin ei kosketa', 'Keskustelu ja sen viestit']])
   await assert.rejects(run('discard', { id: chat.id, confirm: 'muu' }), /Muutosjoukot muuttuivat/)
@@ -1526,6 +1532,7 @@ test('an agent change the person does not want is thrown away without removing t
   const old = chat.body.find((m) => m.batch)
   assert.deepEqual([old.superseded, old.discarded, beside(), fs.readFileSync(file, 'utf8'), chat.body.at(-1).text], [true, true, [], 'const number = 42', 'Hylkäsit muutoksen: 1 tiedosto. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen.'])
   assert.equal(chat.body.some((m) => m.role === 'user' && m.text === 'Vaihda luku'), true)
+  assert.equal(chat.archived, 0)
   await assert.rejects(run('discard', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
   await assert.rejects(run('land', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
   const plain = setup(t, { history: true })

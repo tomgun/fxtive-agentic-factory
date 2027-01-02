@@ -632,6 +632,12 @@ try {
   assert.match(await q('#trynow a').getAttribute('href'), /\/labwork\/$/)
   // The file list is the saved project, and the files that wait unsaved are shown below it as such.
   assert.match(await q('.unsaved').textContent(), /Tallentamaton muutos · 1 tiedosto.*style\.css.*muuttuu/)
+  // A file of the waiting change opens as the change would leave it, and the view says it is not saved yet.
+  await q('.unsaved .file button').click()
+  await page.getByText('Tämä tiedosto on vasta keskustelun ehdotuksessa.').waitFor()
+  assert.match(await q('#body .source').textContent(), /\.worker \{ color: teal \}/)
+  assert.equal(await q('#buttons button').count(), 0)
+  await click('#close')
   // The line is only a link: a message can still be sent while the change waits.
   assert.equal(await q('#send').isDisabled(), false)
   assert.match(await q('.tryrow').textContent(), /Missä kokeilen\?/)

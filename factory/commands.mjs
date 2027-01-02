@@ -244,14 +244,18 @@ export function createEngine({
   // What goes and what stays when the unsaved work of a conversation is dropped, or the whole
   // conversation with it. Said in the same words in every interface, so nobody has to guess:
   // above all that a branch already pushed, and its pull request, are beyond Fxtive's reach.
+  // The remote that already holds the review branch of a conversation, if one does.
+  const farOf = (p, c) => {
+    try {
+      const branch = reviewBranch(c)
+      const out = vcs?.has?.(p.root, branch) ? vcs.outgoing?.(p.root, branch) : undefined
+      if (out && !out.note && !out.fresh) return out.remote
+    } catch {}
+  }
   const fateOf = (p, c, whole) => {
     const names = [...new Set(c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).flatMap((m) => m.batch.changes.map((f) => f.name)))].sort()
     const branch = reviewBranch(c)
-    let far
-    try {
-      const out = vcs?.has?.(p.root, branch) ? vcs.outgoing?.(p.root, branch) : undefined
-      if (out && !out.note && !out.fresh) far = out.remote
-    } catch {}
+    const far = farOf(p, c)
     const n = (k, one, many) => k + ' ' + (k === 1 ? one : many)
     return {
       removes: [
@@ -1077,11 +1081,28 @@ export function createEngine({
       ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
       const files = [...new Set(open.flatMap((m) => m.batch.changes.map((f) => f.name)))].sort()
       const token = sum(['discard', c.id, open.map((m) => m.batch.id)])
-      if (a.confirm === undefined) return { files, copies: madeCopies(c).filter((dir) => copyThere(dir)).length, ...fateOf(p, c, false), token }
+      // What the person may choose to go with it, each said in words an interface shows beside a tick:
+      // the branch already pushed with its pull request, and the conversation itself out of the way.
+      const far = farOf(p, c),
+        branch = reviewBranch(c)
+      const options = [
+        ...(far && vcs.retract && policyOf(p).push ? [{ key: 'remote', on: true, label: 'Sulje myös pull request ja poista haara ' + branch + ' etärepossa ' + far }] : []),
+        { key: 'archive', on: !c.body.some((m) => m.batch?.applied), label: 'Siirrä keskustelu arkistoon' },
+      ]
+      if (a.confirm === undefined) return { files, copies: madeCopies(c).filter((dir) => copyThere(dir)).length, ...fateOf(p, c, false), options, token }
       ensure(a.confirm === token, 'Muutosjoukot muuttuivat. Katso ne uudelleen.')
+      ensure((a.remote === undefined || typeof a.remote === 'boolean') && (a.archive === undefined || typeof a.archive === 'boolean'), 'Tuntematon valinta.')
+      ensure(!a.remote || options.some((o) => o.key === 'remote'), 'Etärepon haaraa ei voi poistaa: haaraa ei ole pushattu tai projektilla ei ole push-lupaa.')
+      // The remote first, while the local branch still says what was pushed. What it answers is told in the conversation.
+      let told = ''
+      if (a.remote) {
+        const r = vcs.retract(p.root, far, branch)
+        told = r?.removed ? ' Haara ' + branch + ' poistettiin etärepossa ' + far + (r.closed ? ', ja sen pull request suljettiin.' : '.') : ' Haaraa ' + branch + ' ei voitu poistaa etärepossa ' + far + ': ' + (r?.note || 'tuntematon syy') + ' Sulje pull request ja poista haara itse.'
+      }
       db.amend(p, c.id, (now) => {
         for (const m of now.body) if (m.batch && !m.batch.applied && !m.superseded) Object.assign(m, { superseded: true, discarded: true })
-        now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Hylkäsit muutoksen: ' + files.length + (files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen.' })
+        now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Hylkäsit muutoksen: ' + files.length + (files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen.' + told + (a.archive ? ' Keskustelu siirrettiin arkistoon.' : '') })
+        if (a.archive) now.archived = 1
       })
       clearCopies(p, db.get(p, c.id))
       try {
@@ -1559,7 +1580,14 @@ export function createEngine({
     }
     if (a.op === 'list') return { chats: db ? db.list(p).map(({ first, ...c }) => ({ ...c, title: shownTitle(c.title, first) })) : [], ...list(p) }
     if (a.op === 'find') return db.search(p, a.query)
-    if (a.op === 'read') return read(p, a.name)
+    if (a.op === 'read') {
+      if (a.proposed !== true) return read(p, a.name)
+      // The file as the open change of one conversation would leave it: what the person reviews, before it is saved.
+      const open = db.get(p, a.id).body.filter((m) => m.batch && !m.batch.applied && !m.superseded)
+      const text = open.length ? proposedOf(p, open).get(a.name) : undefined
+      ensure(typeof text === 'string', 'Tiedosto ei ole tämän keskustelun avoimessa muutoksessa.')
+      return { name: a.name, text, proposed: true }
+    }
     if (a.op === 'tree') {
       // The files as folders, one level at a time. The rows are the same for every interface.
       ensure((a.dir === undefined || typeof a.dir === 'string') && (a.open === undefined || (Array.isArray(a.open) && a.open.length <= 200 && a.open.every((d) => typeof d === 'string'))), 'Virheellinen kansio.')

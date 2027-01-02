@@ -385,7 +385,7 @@ test('the terminal has the work board and the two ways to drop work, in the engi
   // Dropping work: nothing to drop is said, and a conversation goes only after what goes and what stays was shown and a plain yes.
   put('../kopio/src/kartta.mjs', 'export const reitti = 2\n')
   put('../kopio/fxtive.requirements.json', fs.readFileSync(path.join(root, 'fxtive.requirements.json'), 'utf8'))
-  out = session(['/discard', '/new', '/candidate ' + path.join(home, 'kopio'), '/discard', 'ei', '/discard', 'kyllä', '/log', '/erase', 'ei', '/erase', 'kyllä', '/log'])
+  out = session(['/discard', '/new', '/candidate ' + path.join(home, 'kopio'), '/discard', 'ei', '/discard', 'kyllä', 'ei', '/log', '/erase', 'ei', '/erase', 'kyllä', '/log'])
   assert.match(out, /Virhe: .*(ei ole avoimia muutosjoukkoja|Aloita keskustelu)/)
   assert.match(out, /Poistetaan:\n  - Tallentamaton muutosehdotus: 1 tiedosto \(src\/kartta\.mjs\)\nEi poisteta:\n  - Projektin tiedostot: niihin ei kosketa\n  - Keskustelu ja sen viestit\n/)
   assert.match(out, /Peruttu\. Mitään ei hylätty\./)

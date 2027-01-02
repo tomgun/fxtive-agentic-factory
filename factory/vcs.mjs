@@ -133,6 +133,20 @@ export function drop(root, branch, env = {}) {
 }
 const safe = (name) => typeof name === 'string' && /^[\w][\w./-]{0,120}$/.test(name) && !name.includes('..')
 /**
+ * Takes back a review branch of Fxtive's own from the remote: its open pull request is closed and the
+ * branch is removed there. Only a branch Fxtive made, and only on the person's confirmed request.
+ * @returns {{ closed: boolean, removed: boolean, note?: string } | undefined}
+ */
+export function retract(root, remote, branch, env = {}) {
+  if (!inside(root, env)) return undefined
+  if (!own(branch) || !safe(remote)) return { closed: false, removed: false, note: 'Fxtive poistaa etärepossa vain oman fxtive/-alkuisen haaransa.' }
+  const at = { cwd: root, encoding: 'utf8', timeout: 60000, env: { ...process.env, ...env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } }
+  const hub = /^(https:\/\/([^/@]*@)?|git@|ssh:\/\/git@)github\.com[:/]/.test(run(root, ['remote', 'get-url', '--push', remote], env).stdout.trim())
+  const shut = hub ? spawnSync('gh', ['pr', 'close', branch], at) : undefined
+  const gone = spawnSync('git', ['-C', root, 'push', remote, '--delete', 'refs/heads/' + branch], at)
+  return { closed: shut?.status === 0, removed: gone.status === 0, ...(gone.status === 0 ? {} : { note: said(gone) }) }
+}
+/**
  * What a push of one branch would send, read from the repository alone: nothing is fetched or sent.
  * Without a branch it is the checked-out one. The remote is the person's own: origin, or the only one.
  * @returns {{ remote: string, url: string, branch: string, tip: string, fresh: boolean, commits: { id: string, subject: string }[], more: boolean } | { note: string } | undefined}

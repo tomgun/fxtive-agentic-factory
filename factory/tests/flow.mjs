@@ -9,7 +9,10 @@ test('the description of how work moves is whole in every way of working: each s
     const ids = new Set(f.nodes.map((n) => n.id))
     assert.equal(ids.size, f.nodes.length, mode)
     for (const e of f.edges) assert.ok(ids.has(e.from) && ids.has(e.to) && ['sinä', 'agentti', 'malli', 'Fxtive'].includes(e.by) && e.label, mode + ' ' + JSON.stringify(e))
-    assert.deepEqual(f.edges.map((e) => e.n), f.edges.map((_, i) => i + 1), mode)
+    // Every state and every step has a name of its own: the stage and a letter, and for a step the state it leaves and a small letter.
+    assert.equal(new Set(f.nodes.map((n) => n.code)).size, f.nodes.length, mode)
+    assert.equal(new Set(f.edges.map((e) => e.code)).size, f.edges.length, mode)
+    for (const e of f.edges) assert.equal(e.code, f.nodes.find((n) => n.id === e.from).code + '-' + e.letter, mode)
     // Reached from a start, and only an end has nothing leaving it.
     const seen = new Set(f.nodes.filter((n) => n.kind === 'start').map((n) => n.id))
     for (let grew = true; grew; ) {
@@ -21,7 +24,7 @@ test('the description of how work moves is whole in every way of working: each s
     // For a picture: no two states share a place, and a step that passes layers on its way forward has its own row free in them.
     assert.equal(new Set(f.nodes.map((n) => n.layer + ':' + n.row)).size, f.nodes.length, mode)
     const spot = new Map(f.nodes.map((n) => [n.id, n]))
-    assert.deepEqual(f.edges.filter((e) => f.nodes.some((n) => n.layer > spot.get(e.from).layer && n.layer < spot.get(e.to).layer && n.row === spot.get(e.from).row)).map((e) => e.n), [], mode)
+    assert.deepEqual(f.edges.filter((e) => f.nodes.some((n) => n.layer > spot.get(e.from).layer && n.layer < spot.get(e.to).layer && n.row === spot.get(e.from).row)).map((e) => e.code), [], mode)
     // Nothing goes back to a start except taking a task out of the queue and accepting a requirement.
     assert.deepEqual(f.edges.filter((e) => f.nodes.find((n) => n.id === e.to).kind === 'start').map((e) => e.from + '>' + e.to), ['proposal>requirement', 'queued>requirement'], mode)
   }
@@ -31,7 +34,9 @@ test('the description of how work moves is whole in every way of working: each s
   // As lines: the way of working first, each state with the numbered steps that leave it, the other ways last.
   const lines = flowLines(flowFor('review'))
   assert.deepEqual(lines.slice(0, 2), ['Työn kulku · työtapa: Katselmoitu', 'Oletus. Agentin ehdotus menee heti omalle haaralleen luettavaksi. Mitään ei lähde koneelta.'])
-  const at = lines.indexOf('Tila: Ehdotus odottaa katselmointia')
-  assert.deepEqual(lines.slice(at + 2, at + 6), ['  12. sinä: Lähetä kommentit tai jatkopyyntö: uusi kierros korvaa ehdotuksen → Agentti työssä', '  13. sinä: Katselmoi ja tallenna: Fxtive ajaa testit, tallentaa ja tekee commitin → Tallennettu päähaaraan', '  14. Fxtive: Testit puuttuvat tai eivät mene läpi → Tallennus pysähtyi', '  15. sinä: Hylkää muutos → Hylätty'])
+  // The three starts are the alternatives of stage one.
+  assert.deepEqual(flowFor('review').nodes.filter((n) => n.kind === 'start').map((n) => n.code + ' ' + n.label), ['1A Kysymys tai pyyntö keskustelussa', '1B Uusi tarve omin sanoin', '1C Hyväksytty vaatimus ilman näyttöä'])
+  const at = lines.indexOf('Tila 4B: Ehdotus odottaa katselmointia')
+  assert.deepEqual(lines.slice(at + 2, at + 6), ['  a) sinä: Lähetä kommentit tai jatkopyyntö: uusi kierros korvaa ehdotuksen → 3A Agentti työssä', '  b) sinä: Katselmoi ja yhdistä päähaaraan: Fxtive ajaa testit ja tekee muutoksesta yhden commitin → 6A Yhdistetty päähaaraan', '  c) Fxtive: Testit puuttuvat tai eivät mene läpi → 5A Yhdistäminen pysähtyi', '  d) sinä: Hylkää muutos → 6B Hylätty'])
   assert.deepEqual(lines.slice(-3).map((l) => l.split(':')[0]), ['Muut työtavat', '  Katselmoitu ja push sallittu', '  Kokeileva'])
 })

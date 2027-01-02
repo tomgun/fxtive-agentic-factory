@@ -2091,3 +2091,41 @@ dialog.review {
   margin: 4px 0;
   font-size: 13.5px;
 }
+
+/* Attaching files and lines by hand is an extra: without it nothing about a message is picked by hand. */
+body:not(.advanced) #attach,
+body:not(.advanced) #context,
+body:not(.advanced) #files,
+body:not(.advanced) #clear,
+body:not(.advanced) #tree .file input {
+  display: none;
+}
+
+/* The help picture gets the whole window, so that it is seen at once. */
+dialog.full {
+  width: min(1500px, 98vw);
+  max-width: 98vw;
+  max-height: 96dvh;
+}
+.fnode {
+  flex-direction: column;
+  gap: 1px;
+}
+.fcode {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+.fstates {
+  columns: 2 420px;
+  column-gap: 28px;
+  margin-top: 10px;
+}
+.fstate {
+  break-inside: avoid;
+  margin-bottom: 8px;
+}
+.fsteps {
+  list-style: none;
+  padding-left: 14px;
+}

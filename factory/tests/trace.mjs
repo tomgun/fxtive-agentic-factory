@@ -2423,5 +2423,5 @@ test('a task keeps every accepted criterion until all are proven, and tests for 
     w('src/limits.mjs', 'export const limit = 100 \n')
   })
   chat = await run('candidate', { id: chat.id, rev: chat.rev, dir: wrong, changes: ['R-18'] })
-  await assert.rejects(run('land', { id: chat.id, proof: true }), /Todistavina tallennetaan vain testejä/)
+  await assert.rejects(run('land', { id: chat.id, proof: true }), /Todistavina yhdistetään vain testejä/)
 })

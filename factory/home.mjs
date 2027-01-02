@@ -49,7 +49,7 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   const waiting = []
   // A finished change is reviewed before a new proposal is read.
   const idle = tasks.filter((t) => !t.busy)
-  for (const t of idle) if (t.stage === 3) waiting.push({ text: 'Tarkista ja tallenna muutos', title: t.title, stage: 3, action: { do: 'land', chat: t.chat } })
+  for (const t of idle) if (t.stage === 3) waiting.push({ text: 'Katselmoi ja yhdistä muutos', title: t.title, stage: 3, action: { do: 'land', chat: t.chat } })
   for (const t of idle) if (t.stage === 1) waiting.push({ text: 'Hyväksy tai hylkää vaatimusehdotus', title: t.title, stage: 1, action: { do: 'proposal', chat: t.chat, index: t.index } })
   // A changed requirement or test waits for the person's decision wherever it was made.
   const open = findings.filter((f) => f.key && ['block', 'review'].includes(f.level))
@@ -129,7 +129,7 @@ export function home({ name = '', readme = '', criteria = [], findings = [], tru
   const names = [...new Set(together.flatMap((m) => m.batch.changes.map((f) => f.name)))]
   const changed = saved && { chat: saved.chat, index: saved.index, count: names.length, files: names.slice(0, 6) }
   // The order of the person's decisions: what this is, the one next step, what else waits, what runs, health.
-  const lines = [name + (goal ? ' · ' + goal : ''), ...(finished ? ['Viimeksi valmistui: ' + finished.title] : []), ...(changed ? ['Viimeksi tallennettu muutos: ' + changed.files.join(', ') + (changed.count > changed.files.length ? ' ja ' + (changed.count - changed.files.length) + ' muuta' : '')] : []), '', 'Seuraavaksi: ' + next.text]
+  const lines = [name + (goal ? ' · ' + goal : ''), ...(finished ? ['Viimeksi valmistui: ' + finished.title] : []), ...(changed ? ['Viimeksi yhdistetty muutos: ' + changed.files.join(', ') + (changed.count > changed.files.length ? ' ja ' + (changed.count - changed.files.length) + ' muuta' : '')] : []), '', 'Seuraavaksi: ' + next.text]
   const others = waiting.slice(1, 9)
   if (others.length) {
     lines.push('', 'Odottaa myös sinua:')
@@ -178,7 +178,7 @@ export function board({ requirements = [], criteria = [], chats = [] }) {
       if (seen.has(card.key)) card.key += ':' + card.chat
       seen.add(card.key)
     }
-  const titles = { todo: 'Aloittamatta', queued: 'Jonossa', running: 'Työn alla', review: 'Katselmoitavana', saved: 'Tallennettu' }
+  const titles = { todo: 'Aloittamatta', queued: 'Jonossa', running: 'Työn alla', review: 'Katselmoitavana', saved: 'Yhdistetty' }
   return { columns: Object.keys(titles).map((id) => ({ id, title: titles[id], cards: columns[id] })), drafts: requirements.filter((r) => r.intent === 'draft').length }
 }
 // The board as lines of text, for an interface without columns. The queue is numbered in the order
@@ -187,7 +187,7 @@ export function boardLines(b) {
   const out = ['Työtaulu']
   for (const col of b.columns) {
     out.push(col.title + ' (' + col.cards.length + ')')
-    col.cards.forEach((k, i) => out.push('  ' + (col.id === 'queued' ? i + 1 + '. ' : '') + (k.ids.length ? k.ids.join(', ') + '  ' : '') + k.title + (col.id === 'todo' ? ' · ' + k.open + (k.open === 1 ? ' kriteeri osoittamatta' : ' kriteeriä osoittamatta') : col.id === 'review' ? ' · odottaa tallennustasi' : '')))
+    col.cards.forEach((k, i) => out.push('  ' + (col.id === 'queued' ? i + 1 + '. ' : '') + (k.ids.length ? k.ids.join(', ') + '  ' : '') + k.title + (col.id === 'todo' ? ' · ' + k.open + (k.open === 1 ? ' kriteeri osoittamatta' : ' kriteeriä osoittamatta') : col.id === 'review' ? ' · odottaa katselmointiasi' : '')))
   }
   if (b.drafts) out.push('Luonnoksia, joita ei voi vielä toteuttaa: ' + b.drafts + '.')
   return out

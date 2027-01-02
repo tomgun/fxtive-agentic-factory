@@ -209,7 +209,7 @@ export const actions = [
   { label: 'Seuraavaksi-lista', text: '/next', run: true },
   { label: 'Uusi keskustelu', text: '/new', run: true },
   { label: 'Aja projektin testit', text: '/verify', run: true },
-  { label: 'Katselmoi ja tallenna muutokset', text: '/land', run: true },
+  { label: 'Katselmoi ja yhdistä muutokset päähaaraan', text: '/land', run: true },
   { label: 'Näytä muutokset Git-haarana', text: '/branch', run: true },
   { label: 'Kommentoi agentin ehdotusta…', text: '/review ' },
   { label: 'Lähetä kommentit agentille', text: '/review send', run: true },

@@ -42,12 +42,12 @@ test('the start view gives the goal, exactly one next step and then what else wa
   assert.equal(view.waiting[1].action.index, 2)
   assert.deepEqual(view.waiting.map((w) => w.stage), [3, 1, undefined, 2])
   assert.deepEqual(view.health, { criteria: 2, proven: 1, tests: 'ok' })
-  assert.deepEqual(view.next, { text: 'Tarkista ja tallenna muutos · Kartta', action: { do: 'land', chat: 'b' } })
+  assert.deepEqual(view.next, { text: 'Katselmoi ja yhdistä muutos · Kartta', action: { do: 'land', chat: 'b' } })
   assert.deepEqual(view.running, [{ title: 'Teltan pystytys', chat: 'f' }])
   assert.equal(view.finished, 'Varusteet')
   // The latest saved change names its files. A waiting or archived one is not a saved change.
   assert.deepEqual(view.changed, { chat: 'd', index: 1, count: 1, files: ['src/a.js'] })
-  assert.match(view.lines.join('\n'), /Viimeksi tallennettu muutos: src\/a\.js\n/)
+  assert.match(view.lines.join('\n'), /Viimeksi yhdistetty muutos: src\/a\.js\n/)
   const many = home({ chats: [{ id: 'x', title: 'X', body: [batch(true, 1), scope, batch(true, 9, ['1', '2', '3', '4', '5', '6', '7', '8']), { ...batch(true, 12), superseded: true }] }, { id: 'y', title: 'Y', archived: 1, body: [batch(true, 20)] }] })
   assert.deepEqual([many.changed.index, many.changed.count, many.changed.files.length], [2, 8, 6])
   // Tests and their implementation saved one after the other are one change, and stored evidence
@@ -55,7 +55,7 @@ test('the start view gives the goal, exactly one next step and then what else wa
   const pair = home({ criteria: [crit('R-1/C-1')], trust: 'baseline', chats: [{ id: 'x', title: 'X', body: [batch(true, 5, ['tests/a.test.mjs']), batch(true, 5, ['src/a.js'])] }] })
   assert.deepEqual([pair.changed.index, pair.changed.files], [1, ['src/a.js', 'tests/a.test.mjs']])
   assert.deepEqual([pair.health.tests, pair.facts[1]], ['ok', 'Tallennetun näytön mukaan jokaisen kriteerin testit menevät läpi.'])
-  assert.match(many.lines.join('\n'), /Viimeksi tallennettu muutos: 1, 2, 3, 4, 5, 6 ja 2 muuta/)
+  assert.match(many.lines.join('\n'), /Viimeksi yhdistetty muutos: 1, 2, 3, 4, 5, 6 ja 2 muuta/)
   assert.equal(home({ chats: [{ id: 'x', title: 'X', body: [batch()] }] }).changed, undefined)
   // A plain conversation and an archived one are not tasks.
   assert.deepEqual(view.tasks.map((t) => [t.chat, t.label]), [['a', 'Vaatimus'], ['b', 'Katselmointi'], ['c', 'Toteutus'], ['d', 'Valmis'], ['f', 'Vaatimus']])
@@ -63,7 +63,7 @@ test('the start view gives the goal, exactly one next step and then what else wa
   // The text form keeps the order of the person's decisions and names the next step once.
   const text = view.lines.join('\n')
   assert.ok(text.startsWith('retkipeli · Pelaaja suunnittelee retken'))
-  assert.ok(text.indexOf('Seuraavaksi: Tarkista ja tallenna muutos · Kartta') < text.indexOf('Odottaa myös sinua:'))
+  assert.ok(text.indexOf('Seuraavaksi: Katselmoi ja yhdistä muutos · Kartta') < text.indexOf('Odottaa myös sinua:'))
   assert.ok(text.indexOf('Odottaa myös sinua:') < text.indexOf('Käynnissä: Teltan pystytys'))
   assert.ok(text.indexOf('Käynnissä:') < text.indexOf('Projektin kunto:'))
   assert.equal(text.split('Kartta').length, 2)
@@ -175,7 +175,7 @@ test('the work board puts every requirement and task in exactly one column by wh
   }
   const b = board(facts)
   const col = (id) => b.columns.find((x) => x.id === id).cards
-  assert.deepEqual(b.columns.map((x) => [x.id, x.title]), [['todo', 'Aloittamatta'], ['queued', 'Jonossa'], ['running', 'Työn alla'], ['review', 'Katselmoitavana'], ['saved', 'Tallennettu']])
+  assert.deepEqual(b.columns.map((x) => [x.id, x.title]), [['todo', 'Aloittamatta'], ['queued', 'Jonossa'], ['running', 'Työn alla'], ['review', 'Katselmoitavana'], ['saved', 'Yhdistetty']])
   // Not started: accepted behaviour that is not shown yet and that no open task holds. A draft is only counted, and an archived task holds nothing.
   assert.deepEqual([col('todo').map((x) => [x.key, x.title, x.open, x.chat]), b.drafts], [[['R-1', 'Kartta näyttää reitin.', 1, undefined], ['R-8', 'Yö tulee.', 1, undefined]], 1])
   assert.deepEqual(col('queued').map((x) => [x.key, x.chat, x.ids, x.title]), [['R-2', 'q', ['R-2'], 'Reppu painaa.']])

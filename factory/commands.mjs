@@ -262,14 +262,14 @@ export function createEngine({
     return {
       removes: [
         ...(whole ? ['Keskustelu ja sen ' + n(c.body.length, 'viesti', 'viestiä') + ', pysyvästi'] : []),
-        ...(names.length ? ['Tallentamaton muutosehdotus: ' + n(names.length, 'tiedosto', 'tiedostoa') + ' (' + names.slice(0, 8).join(', ') + (names.length > 8 ? ' ja ' + (names.length - 8) + ' muuta' : '') + ')'] : []),
+        ...(names.length ? ['Yhdistämätön muutosehdotus: ' + n(names.length, 'tiedosto', 'tiedostoa') + ' (' + names.slice(0, 8).join(', ') + (names.length > 8 ? ' ja ' + (names.length - 8) + ' muuta' : '') + ')'] : []),
         ...(madeCopies(c).some((dir) => copyThere(dir)) ? ['Työkopio projektin vierestä'] : []),
         ...(vcs?.has?.(p.root, branch) ? ['Paikallinen katselmointihaara ' + branch] : []),
       ],
       keeps: [
         'Projektin tiedostot: niihin ei kosketa',
         ...(whole ? [] : ['Keskustelu ja sen viestit']),
-        ...(whole && c.body.some((m) => m.batch?.applied) ? ['Projektiin jo tallennetut muutokset. Niitä ei voi enää kumota tästä keskustelusta.'] : []),
+        ...(whole && c.body.some((m) => m.batch?.applied) ? ['Päähaaraan jo yhdistetyt muutokset. Niitä ei voi enää kumota tästä keskustelusta.'] : []),
         ...(far ? ['Haara ' + branch + ' etärepossa ' + far + ' ja sen mahdollinen pull request: Fxtive ei poista niitä. Sulje pull request ja poista haara itse, esimerkiksi GitHubissa.'] : []),
       ],
     }
@@ -303,7 +303,7 @@ export function createEngine({
     const branch = reviewBranch(c)
     db.amend(p, c.id, (now) => {
       for (const m of now.body) if (m.batch && !m.batch.applied && !m.superseded) Object.assign(m, { superseded: true, merged: true })
-      now.body.push({ role: 'note', model: 'manual', at: Date.now(), merged: true, text: 'Tämä muutos on jo projektissa: ' + last.size + (last.size === 1 ? ' tiedosto vastaa' : ' tiedostoa vastaavat') + ' ehdotusta, esimerkiksi koska pull request yhdistettiin ja päähaara haettiin. Muutos merkittiin tallennetuksi, eikä sitä tarvitse enää katselmoida täällä.' })
+      now.body.push({ role: 'note', model: 'manual', at: Date.now(), merged: true, text: 'Tämä muutos on jo projektissa: ' + last.size + (last.size === 1 ? ' tiedosto vastaa' : ' tiedostoa vastaavat') + ' ehdotusta, esimerkiksi koska pull request yhdistettiin ja päähaara haettiin. Muutos merkittiin yhdistetyksi, eikä sitä tarvitse enää katselmoida täällä.' })
     })
     clearCopies(p, db.get(p, c.id))
     try {
@@ -562,7 +562,7 @@ export function createEngine({
     const done = { pushed: news ? out.commits.length : 0, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines, ...(out.rewrite ? { rewrite: true } : {}) }
     if (!c) return done
     const ids = [...new Set((openScope(c) || []).map((r) => r.split('/')[0]))].sort()
-    const asked = vcs.request(p.root, { branch: out.branch, title: subject(c), body: [...toldOf(c), 'Fxtiven ehdotus katselmoitavaksi. Projektin testit menivät läpi Fxtivessä; muutosta ei ole vielä tallennettu päähaaraan. Hyväksy joko yhdistämällä tämä pull request tai tallentamalla Fxtivessä, ei molempia.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '')].join('\n\n') })
+    const asked = vcs.request(p.root, { branch: out.branch, title: subject(c), body: [...toldOf(c), 'Fxtiven ehdotus katselmoitavaksi. Projektin testit menivät läpi Fxtivessä; muutosta ei ole vielä yhdistetty päähaaraan. Hyväksy joko yhdistämällä tämä pull request GitHubissa tai yhdistämällä muutos Fxtivessä, ei molempia.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '')].join('\n\n') })
     return { ...done, ...(asked?.url ? { pr: asked } : asked?.note ? { prNote: asked.note } : {}) }
   }
   // What the project's files would hold with the open change sets of one conversation on top, in order.
@@ -836,7 +836,7 @@ export function createEngine({
       ensure(got, 'Projekti ei ole Git-repo.')
       ensure(got.ok, 'Päähaaraa ei voitu hakea: ' + got.note)
       const settled = waiting.filter((x) => settle(p, x).body.some((m) => m.merged && m.role === 'note') && !x.body.some((m) => m.merged)).map((x) => subject(x))
-      return { pulled: got.lines, settled, lines: [...got.lines, settled.length ? 'Merkitty tallennetuksi, koska muutos on nyt projektissa: ' + settled.join(', ') : 'Yksikään odottava muutos ei ole vielä projektissa.'] }
+      return { pulled: got.lines, settled, lines: [...got.lines, settled.length ? 'Merkitty yhdistetyksi, koska muutos on nyt projektissa: ' + settled.join(', ') : 'Yksikään odottava muutos ei ole vielä projektissa.'] }
     }
     if (a.op === 'board') {
       // The work board: where every requirement and task stands, and two arrangements the person
@@ -1117,7 +1117,7 @@ export function createEngine({
       ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
       const texts = proposedOf(p, open)
       const ids = [...new Set([...(openScope(c) || []), ...open.flatMap((m) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
-      const made = vcs.review(p.root, nameBranch(p, c, ids), [...texts].map(([name, text]) => (Buffer.isBuffer(text) ? { name, bytes: text } : { name, text })), subject(c).slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + subject(c).slice(0, 60))
+      const made = vcs.review(p.root, nameBranch(p, c, ids), [...texts].map(([name, text]) => (Buffer.isBuffer(text) ? { name, bytes: text } : { name, text })), subject(c).slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä yhdistetty.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + subject(c).slice(0, 60))
       ensure(made, 'Projekti ei ole Git-repo.')
       ensure(!made.note, 'Katselmointihaaraa ei syntynyt: ' + made.note)
       return { review: made, lines: [(made.same ? 'Katselmointihaara on jo ajan tasalla: ' : made.squashed ? 'Päähaara on edennyt, eikä aiempia kierroksia voitu toistaa sen päälle: ehdotus on nyt yksi commit päähaaran päällä haarassa ' : made.rebased ? 'Päähaara on edennyt: haara rakennettu uudelleen sen päälle (rebase), kierrokset omina commiteinaan, haara ' : made.added ? 'Korjaukset lisätty uutena commitina haaraan ' : 'Katselmointihaara ') + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
@@ -1173,7 +1173,7 @@ export function createEngine({
       }
       db.amend(p, c.id, (now) => {
         for (const m of now.body) if (m.batch && !m.batch.applied && !m.superseded) Object.assign(m, { superseded: true, discarded: true })
-        now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Hylkäsit muutoksen: ' + files.length + (files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen.' + told + (a.archive ? ' Keskustelu siirrettiin arkistoon.' : '') })
+        now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Hylkäsit muutoksen: ' + files.length + (files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Päähaaraan ei yhdistetty mitään, ja keskustelu jäi talteen.' + told + (a.archive ? ' Keskustelu siirrettiin arkistoon.' : '') })
         if (a.archive) now.archived = 1
       })
       clearCopies(p, db.get(p, c.id))
@@ -1203,7 +1203,7 @@ export function createEngine({
       // says that is what they are, and never together with a change of the implementation.
       const proof = a.proof === true
       ensure(a.proof === undefined || proof, 'Tuntematon valinta.')
-      ensure(!proof || open.every(({ m }) => m.batch.accept), 'Todistavina tallennetaan vain testejä. Tässä on myös toteutuksen muutos.')
+      ensure(!proof || open.every(({ m }) => m.batch.accept), 'Todistavina yhdistetään vain testejä. Tässä on myös toteutuksen muutos.')
       // The draft requirement that goes into the register with this save, as the person last saw it.
       const draft = open.map(({ m }) => m.draft).find(Boolean)
       const token = sum([...(draft ? [draft] : []), open.map(({ m }) => m.batch.id), links, snapshot(p).digest, t.rev || 0, proof])
@@ -1227,12 +1227,12 @@ export function createEngine({
           // The ways on are named as steps, so that an interface offers them and nobody types the request by hand.
           const worker = operations.includes('delegate') && open.some(({ m }) => m.copy)
           const ways = (label, text, more = []) => [...(worker ? [{ do: 'comment', label, text }] : []), ...more]
-          if (r.missing) out.ways = ways('Pyydä agentilta testi', 'Projektissa ei ole yhtään ajettavaa testiä, joten tätä muutosta ei voi tallentaa. Lisää tälle muutokselle ajettava testi uuteen testitiedostoon ja nimeä tiedosto fxtive.tests.json-tiedoston node-listaan. Testin pitää epäonnistua ilman tätä muutosta ja mennä läpi sen kanssa. Älä muuta muuta.', [{ do: 'discard', label: 'Hylkää muutos' }])
-          ensure(!r.missing, 'Projektissa ei ole yhtään ajettavaa testiä, joten muutosta ei voi osoittaa toimivaksi eikä tallentaa. Pyydä tässä keskustelussa testi tälle muutokselle: agentti lisää sen samaan muutokseen, ja tallennus onnistuu sen jälkeen.')
+          if (r.missing) out.ways = ways('Pyydä agentilta testi', 'Projektissa ei ole yhtään ajettavaa testiä, joten tätä muutosta ei voi yhdistää päähaaraan. Lisää tälle muutokselle ajettava testi uuteen testitiedostoon ja nimeä tiedosto fxtive.tests.json-tiedoston node-listaan. Testin pitää epäonnistua ilman tätä muutosta ja mennä läpi sen kanssa. Älä muuta muuta.', [{ do: 'discard', label: 'Hylkää muutos' }])
+          ensure(!r.missing, 'Projektissa ei ole yhtään ajettavaa testiä, joten muutosta ei voi osoittaa toimivaksi eikä yhdistää päähaaraan. Pyydä tässä keskustelussa testi tälle muutokselle: agentti lisää sen samaan muutokseen, ja yhdistäminen onnistuu sen jälkeen.')
           const failed = r.stages.filter((x) => !x.ok).map((x) => x.name)
           const proving = failed.includes(redStage) && open.every(({ m }) => m.batch.accept)
-          if (!r.ok) out.ways = ways('Pyydä agenttia korjaamaan', 'Tallennus pysähtyi, koska testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + '. Korjaa muutos niin, että projektin testit menevät läpi. Älä heikennä olemassa olevia testejä.', [...(proving ? [{ do: 'proof', label: 'Tallenna todistavina testeinä' }] : []), { do: 'discard', label: 'Hylkää muutos' }])
-          ensure(r.ok, 'Testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + (failed.includes(redStage) && open.every(({ m }) => m.batch.accept) ? '. Jos testit osoittavat käytöstä, joka toimii jo, tallenna ne todistavina testeinä.' : ''))
+          if (!r.ok) out.ways = ways('Pyydä agenttia korjaamaan', 'Yhdistäminen pysähtyi, koska testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + '. Korjaa muutos niin, että projektin testit menevät läpi. Älä heikennä olemassa olevia testejä.', [...(proving ? [{ do: 'proof', label: 'Yhdistä todistavina testeinä' }] : []), { do: 'discard', label: 'Hylkää muutos' }])
+          ensure(r.ok, 'Testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + (failed.includes(redStage) && open.every(({ m }) => m.batch.accept) ? '. Jos testit osoittavat käytöstä, joka toimii jo, yhdistä ne todistavina testeinä.' : ''))
           c = await call('apply', { index, digest: c.body[index].batch.id })
           out.applied.push(index)
         }
@@ -1277,7 +1277,7 @@ export function createEngine({
       if (vcs && out.applied.length) {
         const landed = open.filter(({ index }) => out.applied.includes(index))
         const ids = [...new Set([...(seen.scope || []), ...landed.flatMap(({ m }) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
-        const made = vcs.commit(p.root, [...new Set([...landed.flatMap(({ m }) => m.batch.changes.map((f) => f.name)), registerName, configName])], (c.title || 'Fxtive-tallennus').split('\n')[0].slice(0, 72) + '\n\n' + (ids.length ? 'Vaatimukset: ' + ids.join(', ') + '\n' : '') + 'Tallennettu Fxtivellä: ' + landed.length + (landed.length === 1 ? ' muutosjoukko' : ' muutosjoukkoa'))
+        const made = vcs.commit(p.root, [...new Set([...landed.flatMap(({ m }) => m.batch.changes.map((f) => f.name)), registerName, configName])], (c.title || 'Fxtive-muutos').split('\n')[0].slice(0, 72) + '\n\n' + (ids.length ? 'Vaatimukset: ' + ids.join(', ') + '\n' : '') + 'Yhdistetty Fxtivellä: ' + landed.length + (landed.length === 1 ? ' muutosjoukko' : ' muutosjoukkoa'))
         if (made) out.commit = made
         // What was shown for review is now in the main line as one commit, so its branch has done its work.
         if (out.applied.length === open.length) vcs.drop?.(p.root, reviewBranch(start))
@@ -1286,7 +1286,7 @@ export function createEngine({
       // with a word on why, and the branch is removed at the remote.
       if (far && !out.stopped && out.applied.length === open.length) {
         try {
-          const r = vcs.retract(p.root, far, pushed, {}, 'Tallennettu Fxtivessä päähaaraan' + (out.commit?.id ? ' commitina ' + out.commit.id : '') + '. Sama muutos on nyt päähaarassa, joten tämä pull request suljettiin.')
+          const r = vcs.retract(p.root, far, pushed, {}, 'Yhdistetty Fxtivessä päähaaraan' + (out.commit?.id ? ' commitina ' + out.commit.id : '') + '. Sama muutos on nyt päähaarassa, joten tämä pull request suljettiin.')
           out.retracted = { branch: pushed, remote: far, closed: Boolean(r?.closed), removed: Boolean(r?.removed), ...(r?.note ? { note: r.note } : {}) }
         } catch (e) {
           out.retracted = { branch: pushed, remote: far, closed: false, removed: false, note: e.message }
@@ -1314,7 +1314,7 @@ export function createEngine({
           if (!still.length || !still.every((m) => w.batches.includes(m.batch.id))) continue
           db.amend(p, other.id, (now) => {
             for (const m of now.body) if (m.batch && !m.batch.applied && w.batches.includes(m.batch.id)) m.superseded = true
-            now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Tämä muutos tallennettiin keskustelusta "' + nameOf(here) + '", joka jatkoi sen päältä. Täällä ei ole enää tallennettavaa.' })
+            now.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Tämä muutos yhdistettiin keskustelusta "' + nameOf(here) + '", joka jatkoi sen päältä. Täällä ei ole enää yhdistettävää.' })
           })
           clearCopies(p, other)
           try {
@@ -1879,13 +1879,13 @@ export function createEngine({
           other = upgrade(p, db.get(p, a.onto))
         } catch {}
         const waits = other && other.id !== c.id && !other.archived && !running.has(other.id) ? other.body.filter((m) => m.batch && !m.batch.applied && !m.superseded && m.model === 'työkopio') : []
-        ensure(waits.length && !other.body.some((m) => m.work?.changes?.length), 'Valitse keskustelu, jossa on tallentamaton agentin muutos. Nimetyn vaatimuksen työtä jatketaan sen omassa keskustelussa.')
+        ensure(waits.length && !other.body.some((m) => m.work?.changes?.length), 'Valitse keskustelu, jossa on yhdistämätön agentin muutos. Nimetyn vaatimuksen työtä jatketaan sen omassa keskustelussa.')
         onto = { chat: other.id, title: shownTitle(other.title, other.body[0]?.role === 'user' ? other.body[0].text : undefined), batches: waits.map((m) => m.batch.id), over: proposedOf(p, waits) }
       }
       if (talk && a.apart !== true && !onto) {
         const others = db.list(p).filter((x) => x.id !== c.id && !x.archived).map((x) => db.get(p, x.id)).filter((x) => x.body.some((m) => m.batch && !m.batch.applied && !m.superseded && m.model === 'työkopio'))
         const names = others.slice(0, 3).map((x) => '"' + shownTitle(x.title, x.body[0]?.role === 'user' ? x.body[0].text : undefined) + '"')
-        ensure(!others.length, (others.length === 1 ? 'Keskustelussa ' + names[0] : 'Keskusteluissa ' + names.slice(0, -1).join(', ') + ' ja ' + names.at(-1) + (others.length > 3 ? ' (ja ' + (others.length - 3) + ' muussa)' : '')) + ' on tallentamaton muutos. Uusi työ alkaisi projektin tallennetusta tilasta eikä näkisi sitä. Tallenna tai poista se ensin, tai aloita silti erikseen.')
+        ensure(!others.length, (others.length === 1 ? 'Keskustelussa ' + names[0] : 'Keskusteluissa ' + names.slice(0, -1).join(', ') + ' ja ' + names.at(-1) + (others.length > 3 ? ' (ja ' + (others.length - 3) + ' muussa)' : '')) + ' on yhdistämätön muutos. Uusi työ alkaisi päähaaran tilasta eikä näkisi sitä. Yhdistä tai hylkää se ensin, tai aloita silti erikseen.')
       }
       const before = talk
         ? c.body.filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim() && !m.batch).slice(-6).map((m) => (m.role === 'user' ? 'Person: ' : 'Assistant: ') + m.text.trim().replace(/\s+/g, ' ').slice(0, 600)).join('\n')
@@ -1926,7 +1926,7 @@ export function createEngine({
       // Named after its first message, like any conversation, so it can be found again.
       if (!c.body.length && c.title === 'Uusi keskustelu') c.title = text.trim().split('\n')[0].slice(0, 60)
       c.body.push({ role: 'user', text, model: a.model, at: Date.now(), files: [], charged: true, work: { dir: made.dir, turns, minutes, resume: a.resume === true, changes, ...(a.dir === undefined ? {} : { named: true }), ...(onto ? { onto: { chat: onto.chat, batches: onto.batches } } : {}) }, ...(revise ? { review: a.comments.map(({ file, line, text }) => ({ file, line, text: text.trim() })) } : {}) })
-      if (onto) c.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Tämä työ jatkaa keskustelun "' + onto.title + '" tallentamattoman muutoksen päältä. Ehdotus sisältää myös sen muutokset: kun tallennat tämän, ne tallentuvat samalla.' })
+      if (onto) c.body.push({ role: 'note', model: 'manual', at: Date.now(), text: 'Tämä työ jatkaa keskustelun "' + onto.title + '" yhdistämättömän muutoksen päältä. Ehdotus sisältää myös sen muutokset: kun yhdistät tämän, ne yhdistyvät samalla.' })
       db.save(c)
       const controller = new AbortController()
       running.set(c.id, controller)

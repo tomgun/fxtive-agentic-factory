@@ -220,7 +220,7 @@ function dialog(title, ...children) {
   $('heading').textContent = title
   $('body').replaceChildren(...children)
   $('buttons').replaceChildren()
-  $('modal').classList.remove('wide', 'review')
+  $('modal').classList.remove('wide', 'review', 'full')
   planAt = null
   clearInterval(boardTimer)
   if (!$('modal').open) $('modal').showModal()
@@ -309,6 +309,9 @@ async function viewFile(name, marks = [], applied = false, proposed = false) {
   range.placeholder = 'Rivit, esim. 5-18'
   range.setAttribute('aria-label', 'Viestiin liitettävät rivit')
   // The field does one thing, and says so: it picks the lines that go to the model with the next message.
+  // Attaching by hand is an extra the person asks for in the settings. Otherwise the worker reads the
+  // project itself and a model without tools gets the files Fxtive picks, so nothing is attached here.
+  const byHand = !proposed && document.body.classList.contains('advanced')
   const pick = el('div', null, 'attachrow')
   pick.append(el('small', 'Liitä tiedosto seuraavaan viestiin mallin luettavaksi. Vain osa tiedostosta: kirjoita rivit ja paina Liitä rivit.'), range)
   if (ranges.has(name)) range.value = ranges.get(name).start + '-' + ranges.get(name).end
@@ -323,7 +326,7 @@ async function viewFile(name, marks = [], applied = false, proposed = false) {
     shapeInto(shaped, data.text)
     pre.hidden = true
   }
-  const parts = [...(shaped ? [flip, shaped] : []), ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat tallennetusta muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos tallennetaan.')] : []), ...(proposed ? [el('p', 'Tämä tiedosto on vasta keskustelun ehdotuksessa. Se siirtyy projektiin, kun tallennat muutoksen.', 'warning')] : []), pre, ...(proposed ? [] : [pick])]
+  const parts = [...(shaped ? [flip, shaped] : []), ...(marks.length ? [el('small', applied ? 'Vihreät rivit tulivat yhdistetystä muutoksesta, punaiset poistuivat.' : 'Punaiset rivit poistuvat ja vihreät tulevat tilalle, jos muutos yhdistetään.')] : []), ...(proposed ? [el('p', 'Tämä tiedosto on vasta keskustelun ehdotuksessa. Se siirtyy päähaaraan, kun yhdistät muutoksen.', 'warning')] : []), pre, ...(byHand ? [pick] : [])]
   // On a wide screen the file stays open beside the conversation until it is closed or another
   // file is opened. On a narrow one, and from inside a dialog, it is a dialog as before.
   const docked = innerWidth >= 1400 && !$('modal').open
@@ -366,6 +369,7 @@ async function viewFile(name, marks = [], applied = false, proposed = false) {
       const x = await api('probe', { auto: true, file: name })
       dialog('Rikkomiskoe · ' + name, ...x.lines.slice(0, 40).map((l) => el('p', l)), el('small', 'Huomaamatta jäänyt rikkomus tarkoittaa, ettei mikään testi vahdi sitä riviä. Kaikki rikkomukset eivät muuta käytöstä, joten katso rivi ennen kuin pyydät testiä.'))
     })
+  if (!byHand) return
   act('Liitä rivit', () => {
     const match = range.value.trim().match(/^(\d+)[-–](\d+)$/)
     if (!match || +match[1] < 1 || +match[1] > +match[2] || +match[2] > lines.length)
@@ -436,8 +440,7 @@ function drawFiles() {
     all = items.filter((x) => x.toLowerCase().includes(q))
   $('tree').replaceChildren()
   $('count').textContent =
-    selected.size +
-    ' valittu · ' +
+    (document.body.classList.contains('advanced') ? selected.size + ' valittu · ' : '') +
     all.length +
     ($('count').dataset.limited === 'true' ? '+' : '') +
     ' tiedostoa'
@@ -494,7 +497,7 @@ function drawFiles() {
   const waits = new Map(open.flatMap((m) => m.batch.changes.map((f) => [f.name, f.removed ? 'poistuu' : f.created || f.asset ? 'uusi' : 'muuttuu'])))
   if (waits.size && !q) {
     const box = el('div', null, 'unsaved')
-    box.append(el('b', 'Tallentamaton muutos · ' + waits.size + (waits.size === 1 ? ' tiedosto' : ' tiedostoa')), el('small', 'Yllä on projektin tallennettu tila. Nämä ovat vasta ehdotuksessa ja siirtyvät projektiin, kun tallennat muutoksen.'))
+    box.append(el('b', 'Ehdotus, ei vielä päähaarassa · ' + waits.size + (waits.size === 1 ? ' tiedosto' : ' tiedostoa')), el('small', 'Yllä on päähaaran tila. Nämä ovat vasta ehdotuksessa ja siirtyvät päähaaraan, kun yhdistät muutoksen.'))
     for (const [name, what] of [...waits].sort().slice(0, 60)) {
       const line = el('div', null, 'file')
       // What would come or change opens as the change would leave it. A file that goes has nothing to show.
@@ -1013,7 +1016,7 @@ async function discardDialog() {
     row.append(box, el('span', ' ' + o.label))
     return { row, box, key: o.key }
   })
-  dialog('Hylkää muutos', el('p', 'Muutos suljetaan tallentamatta.'), ...fate(x), ...ticks.map((t) => t.row))
+  dialog('Hylkää muutos', el('p', 'Muutos suljetaan yhdistämättä.'), ...fate(x), ...ticks.map((t) => t.row))
   action(
     'Hylkää muutos',
     async () => {
@@ -1054,7 +1057,7 @@ async function boardDialog() {
     const queued = x.columns[1].cards.length
     const head = el('div', null, 'bhead')
     head.append(
-      el('small', x.run?.active ? 'Jono on käynnissä: ' + x.run.done + ' tehtävää tehty.' : (x.run?.stopped ? x.run.stopped + ' ' : '') + 'Siirrä vaatimus jonoon painikkeella tai vetämällä. Jono käynnistyy vasta, kun aloitat sen, ja valmis työ jää odottamaan tallennustasi.' + (x.drafts ? ' Luonnoksia, joita ei voi vielä toteuttaa: ' + x.drafts + '.' : '')),
+      el('small', x.run?.active ? 'Jono on käynnissä: ' + x.run.done + ' tehtävää tehty.' : (x.run?.stopped ? x.run.stopped + ' ' : '') + 'Siirrä vaatimus jonoon painikkeella tai vetämällä. Jono käynnistyy vasta, kun aloitat sen, ja valmis työ jää odottamaan katselmointiasi.' + (x.drafts ? ' Luonnoksia, joita ei voi vielä toteuttaa: ' + x.drafts + '.' : '')),
     )
     if (x.run?.active) head.append(btn('Pysäytä jono', async () => (await api('series', { stop: true }), change())))
     else if (x.can.start && queued) head.append(btn('Aloita jono (' + queued + ')', startRun, 'primary'))
@@ -1090,7 +1093,7 @@ async function boardDialog() {
           if (x.can.queue) tools.append(btn('Jonoon', () => change({ queue: k.key }), 'primary'))
         } else if (col.id === 'queued') tools.append(...(x.can.queue ? [btn('Pois jonosta', () => change({ unqueue: k.chat }))] : []), open('Avaa'))
         else if (col.id === 'running') a.append(el('small', 'Agentti työskentelee.')), tools.append(open('Seuraa'))
-        else if (col.id === 'review') a.append(el('small', 'Odottaa tallennustasi.')), tools.append(open('Avaa ja tallenna', 'primary'))
+        else if (col.id === 'review') a.append(el('small', 'Odottaa katselmointiasi.')), tools.append(open('Avaa ja katselmoi', 'primary'))
         else tools.append(open('Avaa'))
         if ((col.id === 'todo' || col.id === 'queued') && x.can.queue) {
           a.draggable = true
@@ -1243,7 +1246,7 @@ async function homeView() {
   if (last && !x.waiting.some((w) => w.action.chat === last.id)) parts.push(btn('Jatka keskustelua: ' + last.title, () => openChat(last.id), 'resume'))
   // The files of the latest saved change open from here, and the change itself is one press away.
   if (x.changed) {
-    const row = el('p', 'Viimeksi tallennettu muutos: ', 'changed')
+    const row = el('p', 'Viimeksi yhdistetty muutos: ', 'changed')
     for (const name of x.changed.files) row.append(fileLink(name, name), ' ')
     if (x.changed.count > x.changed.files.length) row.append('ja ' + (x.changed.count - x.changed.files.length) + ' muuta ')
     row.append(
@@ -1344,7 +1347,7 @@ async function serverDialog(x, pick) {
     local.href = 'http://127.0.0.1:' + r.port + '/'
     local.target = '_blank'
     local.rel = 'noopener'
-    const rows = [el('p', 'Palvelin on käynnissä: ' + (r.from ? 'työkopio ' + r.from + ', muutoksia ei ole tallennettu.' : 'projektin tallennettu tila.') + ' Se pysyy käynnissä, kunnes pysäytät sen tai Fxtive suljetaan, enintään ' + (r.minutes >= 2880 ? Math.round(r.minutes / 1440) + ' vuorokautta.' : r.minutes + ' minuuttia.')), local]
+    const rows = [el('p', 'Palvelin on käynnissä: ' + (r.from ? 'työkopio ' + r.from + ', muutoksia ei ole yhdistetty.' : 'päähaaran tila.') + ' Se pysyy käynnissä, kunnes pysäytät sen tai Fxtive suljetaan, enintään ' + (r.minutes >= 2880 ? Math.round(r.minutes / 1440) + ' vuorokautta.' : r.minutes + ' minuuttia.')), local]
     if (r.remote) {
       const far = el('a', 'Avaa etänä: ' + r.remote, 'tryout')
       far.href = r.remote
@@ -1370,8 +1373,8 @@ async function serverDialog(x, pick) {
   port.setAttribute('aria-label', 'Portti, jota palvelin kuuntelee')
   const source = el('select')
   source.setAttribute('aria-label', 'Mikä versio käynnistetään')
-  source.add(option('', 'Projektin tallennettu tila'))
-  for (const name of x.copies) source.add(option(name, 'Työkopio ' + name + ' (ei vielä tallennettu)'))
+  source.add(option('', 'Päähaaran tila'))
+  for (const name of x.copies) source.add(option(name, 'Työkopio ' + name + ' (ei vielä yhdistetty)'))
   if (pick && x.copies.includes(pick)) source.value = pick
   else if (x.copies.length) source.value = x.copies.at(-1)
   dialog(
@@ -1469,7 +1472,7 @@ $('dropproject').onclick = async () => {
 function policyFields(now) {
   const mode = el('select')
   mode.setAttribute('aria-label', 'Git-työtapa')
-  mode.add(option('review', 'Katselmoitu: ehdotus omalle haaralleen ennen tallennusta'))
+  mode.add(option('review', 'Katselmoitu: ehdotus omalle haaralleen ennen yhdistämistä'))
   mode.add(option('direct', 'Kokeileva: suoraan päähaaraan ilman haaraa'))
   mode.value = now.mode
   const push = el('input')
@@ -1633,7 +1636,7 @@ function message(m, index) {
     link.href = previewBase() + '/' + encodeURIComponent(m.copy) + '/'
     link.target = '_blank'
     link.rel = 'noopener'
-    row.append(el('b', 'Missä kokeilen?'), el('small', 'Muutos on vasta työkopiossa, ei vielä projektissa. Avaa se tästä ennen tallennusta:'), link)
+    row.append(el('b', 'Missä kokeilen?'), el('small', 'Muutos on vasta työkopiossa, ei vielä projektissa. Avaa se tästä ennen yhdistämistä:'), link)
     // An application that needs its own server is started from the same copy.
     if (conf.operations.includes('server')) row.append(btn('Käynnistä tämä ehdotus palvelimena', () => serverDialog(undefined, m.copy), 'flink'))
     a.append(row)
@@ -1643,7 +1646,7 @@ function message(m, index) {
   // with the wording the person leaves here, and is never accepted by that.
   if (m.draft && m.batch && !m.batch.applied && !m.superseded) {
     const box = el('div', null, 'draftreq')
-    box.append(el('b', 'Tämä muutos toteuttaa: '), el('span', m.draft.text), el('small', 'Luonnos, ei vielä hyväksytty vaatimus. Kirjataan luonnoksena, kun tallennat muutoksen.'))
+    box.append(el('b', 'Tämä muutos toteuttaa: '), el('span', m.draft.text), el('small', 'Luonnos, ei vielä hyväksytty vaatimus. Kirjataan luonnoksena, kun yhdistät muutoksen.'))
     if (m.draft.criteria.length) {
       const more = el('details')
       more.append(el('summary', 'Kriteerit (' + m.draft.criteria.length + ')'), ...m.draft.criteria.map((k) => el('p', k.text + (k.checks.length ? ' · testit: ' + k.checks.map((x) => x.slice(x.indexOf('#') + 1)).join(', ') : ' · ei testiä'))))
@@ -1692,7 +1695,7 @@ function message(m, index) {
         // A comment names the line in the proposed file, which is what the agent has in its copy.
         let shift = 0
         // An asset has no lines: its name, size and where the bytes are until they are saved.
-        if (f.asset) return [el('b', f.name + (d.applied ? ' · resurssi tallennettu · ' : ' · uusi resurssi · ') + Math.ceil(f.asset.size / 1024) + ' kt'), el('pre', d.applied ? f.name : f.asset.root + '/' + f.name, 'plus')]
+        if (f.asset) return [el('b', f.name + (d.applied ? ' · resurssi yhdistetty · ' : ' · uusi resurssi · ') + Math.ceil(f.asset.size / 1024) + ' kt'), el('pre', d.applied ? f.name : f.asset.root + '/' + f.name, 'plus')]
         return f.parts
           .map((e) => {
             const at = e.line + shift
@@ -1715,7 +1718,7 @@ function message(m, index) {
           ' tiedostoa · korjauksia ' +
           (m.trail?.length || 0) +
           '/2' +
-          (d.applied ? ' · tallennettu, alla kumoaminen' : ''),
+          (d.applied ? ' · yhdistetty, alla kumoaminen' : ''),
       ),
       ...(m.round ? [el('small', 'Katselmointikierros ' + m.round.n + ' · ' + (m.round.changed.length ? 'edellisestä muuttui: ' + m.round.changed.join(', ') : 'ei muutoksia edelliseen'))] : []),
       ...diff(true),
@@ -1726,7 +1729,7 @@ function message(m, index) {
       if (rows.length) a.append(btn('Lähetä ' + rows.length + (rows.length === 1 ? ' kommentti' : ' kommenttia') + ' agentille korjattavaksi', () => reviewDialog(), 'primary'))
     }
     if (r) a.append(...testResult(r))
-    if (m.superseded) a.append(el('small', m.discarded ? 'Hylätty. Tätä muutosta ei tallennettu.' : m.merged ? 'Jo projektissa: tallennettu muualla, esimerkiksi yhdistetyn pull requestin kautta.' : 'Korvattu uudella kierroksella.'))
+    if (m.superseded) a.append(el('small', m.discarded ? 'Hylätty. Tätä muutosta ei yhdistetty.' : m.merged ? 'Jo päähaarassa: yhdistetty muualla, esimerkiksi yhdistetyn pull requestin kautta.' : 'Korvattu uudella kierroksella.'))
     else if (!c.busy) {
       if (!d.applied) {
         const test = btn('Testaa ehdotus', async () => {
@@ -1747,7 +1750,7 @@ function message(m, index) {
         a.append(test)
         // One review of the whole result: the same gates as the single steps, in order.
         if (conf.edit && conf.operations.includes('land'))
-          a.append(btn('Katselmoi ja tallenna kaikki', () => landDialog(), 'primary'))
+          a.append(btn('Katselmoi ja yhdistä päähaaraan', () => landDialog(), 'primary'))
           if (conf.operations.includes('discard')) a.append(btn('Hylkää muutos', () => discardDialog(), 'quiet'))
         if (conf.operations.includes('branch')) a.append(btn('Näytä Git-haarana', () => branchDialog()))
         if (conf.allowNode)
@@ -1852,7 +1855,7 @@ function render() {
     link.href = previewBase() + '/' + encodeURIComponent(unsaved.copy) + '/'
     link.target = '_blank'
     link.rel = 'noopener'
-    $('trynow').replaceChildren(el('span', 'Tässä keskustelussa on tallentamaton muutos.'), link)
+    $('trynow').replaceChildren(el('span', 'Tässä keskustelussa on yhdistämätön muutos.'), link)
   }
   $('send').disabled = !!(c?.busy || c?.archived || waiting)
   $('scroll').scrollTop = $('scroll').scrollHeight
@@ -1964,6 +1967,12 @@ function advanced(on) {
   const shown = localStorage.getItem('fx-advanced') === '1'
   document.body.classList.toggle('advanced', shown)
   if (!shown) $('mode').value = 'auto'
+  // Without the asked-for extras nothing is picked by hand: whatever was attached is let go.
+  if (on === false) {
+    selected.clear()
+    ranges = new Map()
+    drawFiles()
+  }
   hint()
   return shown
 }
@@ -1973,7 +1982,9 @@ function hint() {
   $('hint').textContent = note
     ? 'Tallennetaan vain tälle koneelle.'
     : !document.body.classList.contains('advanced')
-      ? 'Kysy tai pyydä muutosta. Näet ennen lähetystä, mitä mallille lähtee. Enter lähettää, Shift+Enter tekee rivinvaihdon.'
+      ? typeof conf === 'object' && conf?.operations?.includes('delegate')
+        ? 'Kysy tai pyydä muutosta. Agentti lukee projektin itse, mitään ei tarvitse liittää. Enter lähettää, Shift+Enter tekee rivinvaihdon.'
+        : 'Kysy tai pyydä muutosta. Näet ennen lähetystä, mitä mallille lähtee. Enter lähettää, Shift+Enter tekee rivinvaihdon.'
       : 'Syöte ≤ ' +
       { small: 12, normal: 32, large: 96 }[budget] +
       ' kt · Esikatselu ennen lähetystä · ⌘ / Ctrl + Enter'
@@ -2143,20 +2154,20 @@ async function submit(repair = null, stage) {
             // A full subscription: the person may still start this one work.
             dialog('Tilauksen raja', el('p', e.message, 'warning'))
             action('Lähetä silti', () => attempt({ ...leave, over: true }), true)
-          } else if (/on tallentamaton muutos/.test(e.message)) {
+          } else if (/on yhdistämätön muutos/.test(e.message)) {
             // Work that waits unsaved elsewhere: the new work would not see it. The person decides.
             let waits = []
             try {
               waits = (await api('home')).waiting.filter((w) => w.action?.do === 'land' && w.action.chat !== c.id).slice(0, 3)
             } catch {}
             dialog(
-              'Tallentamaton työ odottaa',
+              'Yhdistämätön työ odottaa',
               el('p', e.message, 'warning'),
-              el('p', 'Kolme tapaa jatkaa: tallenna odottava muutos ensin, jatka sen päältä (uusi ehdotus sisältää silloin myös sen muutokset), tai aloita tallennetusta tilasta erikseen.'),
+              el('p', 'Kolme tapaa jatkaa: yhdistä odottava muutos ensin, jatka sen päältä (uusi ehdotus sisältää silloin myös sen muutokset), tai aloita päähaaran tilasta erikseen.'),
             )
             action('Näytä odottavat muutokset', () => (close(), show(null)), true)
             for (const w of waits) action('Jatka muutoksen päältä: ' + w.title, () => attempt({ ...leave, onto: w.action.chat }))
-            action('Aloita erikseen tallennetusta tilasta', () => attempt({ ...leave, apart: true }))
+            action('Aloita erikseen päähaaran tilasta', () => attempt({ ...leave, apart: true }))
           } else throw e
         }
       }
@@ -2419,7 +2430,7 @@ $('settings').onclick = () => {
   box.id = 'ways'
   box.checked = advanced()
   box.onchange = () => advanced(box.checked)
-  ways.append(box, ' Näytä työtavat: suora muutosehdotus ilman vaatimusta ja muistiinpano')
+  ways.append(box, ' Näytä lisävalinnat: työtavat (suora muutosehdotus, muistiinpano) sekä tiedostojen ja rivien liittäminen viestiin käsin')
   $('body').append(ways)
   action('Tuo keskustelu', () => {
     const file = el('input')
@@ -2489,7 +2500,7 @@ async function flowDialog(mode) {
   }
   const label = (e, cx, cy) => {
     part('circle', { cx, cy, r: 8.5, class: 'fnum ' + who[e.by] })
-    part('text', { x: cx, y: cy + 3.5, class: 'fnumt', 'text-anchor': 'middle' }, String(e.n))
+    part('text', { x: cx, y: cy + 3.5, class: 'fnumt', 'text-anchor': 'middle' }, e.letter)
   }
   const marks = []
   for (const e of forward) {
@@ -2530,7 +2541,8 @@ async function flowDialog(mode) {
   stage.style.height = height + 'px'
   stage.append(svg)
   for (const n of x.nodes) {
-    const box = el('div', n.label, 'fnode ' + n.kind)
+    const box = el('div', null, 'fnode ' + n.kind)
+    box.append(el('b', n.code, 'fcode'), el('span', n.label))
     box.title = n.note
     Object.assign(box.style, { left: at.get(n.id).x + 'px', top: at.get(n.id).y + 'px', width: W + 'px', height: H + 'px' })
     stage.append(box)
@@ -2542,21 +2554,27 @@ async function flowDialog(mode) {
   pick.append(...x.modes.map((m) => option(m.id, m.name + (m.id === x.own ? ' (tämän projektin työtapa)' : ''))))
   pick.value = x.mode
   pick.onchange = () => flowDialog(pick.value)
-  const name = new Map(x.nodes.map((n) => [n.id, n.label]))
-  const list = el('ol', null, 'fsteps')
-  for (const e of x.edges) {
-    const li = el('li')
-    li.append(el('b', e.by, 'fwho ' + who[e.by]), el('span', ' ' + name.get(e.from) + ' → ' + name.get(e.to) + ': ' + e.label))
-    list.append(li)
-  }
-  const states = el('div', null, 'fstates')
+  // Under the picture the same thing in words: each state with what it means, and the steps that can
+  // be taken from it as alternatives a, b, c, each with who takes it and where it leads.
+  const name = new Map(x.nodes.map((n) => [n.id, n.code + ' ' + n.label]))
+  const list = el('div', null, 'fstates')
   for (const n of x.nodes) {
-    const row = el('p')
-    row.append(el('b', n.label + ': '), el('span', n.note))
-    states.append(row)
+    const group = el('div', null, 'fstate'),
+      head = el('p')
+    head.append(el('b', n.code + ' ' + n.label), el('span', ' · ' + n.note))
+    const steps = el('ul', null, 'fsteps')
+    for (const e of x.edges.filter((o) => o.from === n.id)) {
+      const li = el('li')
+      li.append(el('b', e.letter + ') ' + e.by, 'fwho ' + who[e.by]), el('span', ': ' + e.label + ' → ' + name.get(e.to)))
+      steps.append(li)
+    }
+    group.append(head, ...(steps.children.length ? [steps] : []))
+    list.append(group)
   }
-  dialog('Työn kulku', pick, el('p', x.modes.find((m) => m.id === x.mode).text), el('small', 'Vasemmalla lähtökohdat, oikealla loput. Numero viivalla on askel alla olevassa luettelossa. Vihreä: sinä teet. Sininen: agentti tai malli tekee. Harmaa: Fxtive tekee itse.'), scroll, el('b', 'Askeleet'), list, el('b', 'Tilat'), states)
-  $('modal').classList.add('wide')
+  dialog('Työn kulku', pick, el('p', x.modes.find((m) => m.id === x.mode).text), el('small', 'Vasemmalta oikealle: numero on vaihe ja kirjain vaihtoehto, joten 1A, 1B ja 1C ovat kolme tapaa aloittaa. Pieni kirjain viivan alussa on askel, jonka voi ottaa siitä tilasta; samat kirjaimet ovat alla tilan kohdalla. Vihreä: sinä teet. Sininen: agentti tai malli tekee. Harmaa: Fxtive tekee itse.'), scroll, list)
+  $('modal').classList.add('wide', 'full')
+  // The whole picture is shown at once: it is made smaller to fit the window, never larger.
+  stage.style.zoom = String(Math.min(1, (scroll.clientWidth - 2) / width))
 }
 $('help').onclick = () => flowDialog()
 // What happened at the remote is brought in: first how the pull requests stand, then, confirmed, the main line is fetched forward.
@@ -2739,7 +2757,7 @@ async function branchDialog() {
   dialog(
     'Katselmointihaara',
     ...x.lines.map((l) => el('p', l)),
-    el('small', 'Ilman push-lupaa Fxtive ei puske mitään. GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. Tallennus vie muutokset päähaaraan yhtenä commitina ja poistaa haaran.'),
+    el('small', 'Ilman push-lupaa Fxtive ei puske mitään. GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. Yhdistäminen vie muutokset päähaaraan yhtenä commitina ja poistaa haaran.'),
   )
   action('Sulje', close)
   if (conf.operations.includes('push') && (await api('policy')).push) action('Puske haara…', () => pushDialog(false))
@@ -2755,7 +2773,7 @@ function draftDialog(index, draft) {
   }
   const text = field(draft.text, 'Vaatimus')
   const rows = draft.criteria.map((k, i) => field(k.text, 'Kriteeri ' + (i + 1)))
-  dialog('Luonnosvaatimus', el('p', 'Vaatimus yhdellä lauseella. Se kirjataan luonnoksena, kun tallennat muutoksen.'), text, ...(rows.length ? [el('h3', 'Kriteerit')] : []), ...rows)
+  dialog('Luonnosvaatimus', el('p', 'Vaatimus yhdellä lauseella. Se kirjataan luonnoksena, kun yhdistät muutoksen.'), text, ...(rows.length ? [el('h3', 'Kriteerit')] : []), ...rows)
   action(
     'Tallenna teksti',
     async () => {
@@ -2798,21 +2816,21 @@ async function landDialog(proof = false) {
     return d
   })
   dialog(
-    'Katselmoi ja tallenna',
+    'Katselmoi ja yhdistä päähaaraan',
     ...(told.length ? [el('b', 'Agentin kuvaus muutoksesta'), ...told] : []),
     ...(shown.length ? [el('b', 'Muuttuvat tiedostot · ' + shown.length), ...shown] : []),
     ...(v.note ? [el('small', 'Muutoksen rivejä ei voitu näyttää: ' + v.note)] : []),
     el(
       'p',
-      'Fxtive ajaa testit, tallentaa muutokset järjestyksessä, linkittää testit ja sulkee tehtävän. Ensimmäinen vaihe, joka ei mene läpi, pysäyttää loput.',
+      'Fxtive ajaa testit, yhdistää muutokset päähaaraan järjestyksessä, linkittää testit ja sulkee tehtävän. Ensimmäinen vaihe, joka ei mene läpi, pysäyttää loput.',
     ),
     ...x.batches.flatMap((b) => [
       ...(b.accept || !shown.length ? [el('b', 'Muutosjoukko ' + (b.index + 1) + (b.accept ? ' · testimuutos vaatimukselle ' + b.accept.join(', ') : ''))] : []),
       ...(shown.length ? [] : [el('p', b.files.join(', '))]),
     ]),
     ...(x.links.length ? [el('b', 'Linkitettävät testit'), ...x.links.map((l) => el('p', l.ref + ' ← ' + l.check))] : []),
-    ...(x.draft ? [el('b', 'Kirjataan luonnosvaatimus'), el('p', x.draft.text), ...x.draft.criteria.map((k) => el('p', '· ' + k)), el('small', 'Tallennus ei hyväksy vaatimusta: se jää luonnokseksi, kunnes hyväksyt sen erikseen.')] : []),
-    ...(proof ? [el('p', 'Nämä testit tallennetaan todistavina: ne osoittavat käytöstä, joka toimii jo, joten niiden ei tarvitse ensin epäonnistua. Niiden pitää mennä läpi nykyisellä koodilla.', 'warning')] : []),
+    ...(x.draft ? [el('b', 'Kirjataan luonnosvaatimus'), el('p', x.draft.text), ...x.draft.criteria.map((k) => el('p', '· ' + k)), el('small', 'Yhdistäminen ei hyväksy vaatimusta: se jää luonnokseksi, kunnes hyväksyt sen erikseen.')] : []),
+    ...(proof ? [el('p', 'Nämä testit yhdistetään todistavina: ne osoittavat käytöstä, joka toimii jo, joten niiden ei tarvitse ensin epäonnistua. Niiden pitää mennä läpi nykyisellä koodilla.', 'warning')] : []),
     el(
       'p',
       x.scope
@@ -2822,7 +2840,7 @@ async function landDialog(proof = false) {
   )
   if (shown.length) $('modal').classList.add('review')
   action(
-    'Tallenna',
+    'Yhdistä päähaaraan',
     async () => {
       const done = await api('land', { ...extra, confirm: x.token })
       c = await api('get')
@@ -2832,10 +2850,10 @@ async function landDialog(proof = false) {
       const worker = conf.models.includes(conf.roles?.work) && conf.roles.work.startsWith('vm-') ? conf.roles.work : conf.models.find((m) => m.startsWith('vm-'))
       const ask = worker && done.ways?.find((n) => n.do === 'comment')
       dialog(
-        done.stopped ? 'Pysähtyi' : 'Tallennettu',
+        done.stopped ? 'Pysähtyi' : 'Yhdistetty',
         el(
           'p',
-          'Tallennettu ' +
+          'Yhdistetty ' +
             done.applied.length +
             ' / ' +
             x.batches.length +
@@ -2847,7 +2865,7 @@ async function landDialog(proof = false) {
             (done.drafted ? ' · luonnosvaatimus ' + done.drafted.id + ' kirjattu, ei hyväksytty' + (done.drafted.missing.length ? ' (' + done.drafted.missing.length + ' nimettyä testiä ei löytynyt)' : '') : '') +
             (done.cleared ? ' · työkopio poistettu, koska kaikki siitä on nyt projektissa' : '') +
             (done.retracted ? (done.retracted.removed ? ' · haara ' + done.retracted.branch + ' poistettu etärepossa ' + done.retracted.remote + (done.retracted.closed ? ' ja sen pull request suljettu' : '') : ' · etärepon haaraa ei voitu poistaa (' + (done.retracted.note || 'tuntematon syy') + '): sulje pull request itse') : '') +
-            (done.absorbed ? ' · samalla tallentui keskustelun ' + done.absorbed.map((x) => '"' + x + '"').join(', ') + ' muutos' : ''),
+            (done.absorbed ? ' · samalla yhdistyi keskustelun ' + done.absorbed.map((x) => '"' + x + '"').join(', ') + ' muutos' : ''),
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
         ...(ask ? [el('b', 'Agentille lähtevä pyyntö'), el('p', ask.text), el('small', 'Agentti (' + (names[worker] || worker) + ') jatkaa samassa työkopiossa. Agenttityö kuluttaa tilauksen käyttörajaa selvästi enemmän kuin yksi kysymys.')] : []),
@@ -2996,11 +3014,11 @@ function seriesDialog(s) {
   for (const q of s.queue.slice(0, max)) list.append(el('li', q.title + ' · ' + q.ids.join(', ') + (q.later ? ' (ensimmäinen erä: ' + q.later + ' vaatimusta jää myöhempään ajoon)' : '')))
   dialog(
     'Tee odottavat tehtävät peräkkäin',
-    el('p', 'Agentti (' + (names[model] || model) + ') tekee tehtävät yksi kerrallaan virtuaalikoneessa, kunkin omassa työkopiossaan projektin tallennetusta tilasta, enintään 20 vuoroa ja 15 minuuttia tehtävää kohti. Jokainen tulos jää ehdotuksena omaan keskusteluunsa odottamaan, että testaat ja hyväksyt sen. Ajo ei tallenna mitään projektiin.'),
+    el('p', 'Agentti (' + (names[model] || model) + ') tekee tehtävät yksi kerrallaan virtuaalikoneessa, kunkin omassa työkopiossaan päähaaran tilasta, enintään 20 vuoroa ja 15 minuuttia tehtävää kohti. Jokainen tulos jää ehdotuksena omaan keskusteluunsa odottamaan, että testaat ja hyväksyt sen. Ajo ei tallenna mitään projektiin.'),
     list,
     ...(s.queue.length > max ? [el('p', 'Yhdellä käynnistyksellä ajetaan enintään ' + s.cap + ' tehtävää. Loput ' + (s.queue.length - max) + ' jäävät odottamaan.', 'warning')] : []),
     el('p', 'Ajo päättyy, kun tehtävät loppuvat, jokin tehtävä epäonnistuu tai jää kesken, pysäytät ajon, tai tilauksen viiden tunnin rajasta on käytetty 80 % tai viikon rajasta 90 %. Rajatieto on palvelun viimeisin ilmoitus: agenttityö ei itse päivitä sitä, joten pitkä ajo voi kuluttaa enemmän kuin luku näyttää.', 'warning'),
-    el('small', 'Tehtävät eivät näe toistensa tuloksia. Jos kaksi muuttaa samaa tiedostoa, jälkimmäisen tallennus voi pysähtyä ja tehtävä pitää antaa uudelleen.'),
+    el('small', 'Tehtävät eivät näe toistensa tuloksia. Jos kaksi muuttaa samaa tiedostoa, jälkimmäisen yhdistäminen voi pysähtyä ja tehtävä pitää antaa uudelleen.'),
   )
   action(
     'Aloita ajo',
@@ -3032,7 +3050,7 @@ function workDialog(criteria) {
     el('p', 'Agentti (' + (names[model] || model) + ') tekee työn virtuaalikoneessa erillisessä työkopiossa, enintään 20 vuoroa ja 15 minuuttia. Tulos palaa ehdotuksena, jonka testaat ja hyväksyt. Projektiin ei kirjoiteta mitään ennen sitä.'),
     el('p', 'Agenttityö kuluttaa tilauksen käyttörajaa selvästi enemmän kuin yksi kysymys.', 'warning'),
     el('small', 'Testit saavat muuttua vaatimuksille: ' + ids.join(', ')),
-    ...(every.length > ids.length ? [el('p', 'Yhteen agenttiajoon mahtuu 8 vaatimusta. Seuraaviin eriin jää ' + (every.length - ids.length) + ': aloitusnäkymä tarjoaa seuraavan erän, kun tämä on tallennettu.', 'warning')] : []),
+    ...(every.length > ids.length ? [el('p', 'Yhteen agenttiajoon mahtuu 8 vaatimusta. Seuraaviin eriin jää ' + (every.length - ids.length) + ': aloitusnäkymä tarjoaa seuraavan erän, kun tämä on yhdistetty.', 'warning')] : []),
     task,
     line,
   )

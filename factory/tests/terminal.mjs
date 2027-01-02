@@ -204,8 +204,8 @@ test('terminal /req subcommands draft, link, approve, vouch, propose and close a
   assert.match(out, /\/req carry out \[TIEDOSTO\] · \/req carry in \[TIEDOSTO\]/)
   // One review of the result: declined it saves nothing, confirmed it tests and saves, and the task stays open because a new criterion has no check yet.
   assert.match(out, /Tehtävän kriteerit: R-2\/C-1/)
-  assert.match(out, /Muutosjoukko \d+  · src\/importer\.mjs\nTehtävä R-2\/C-1 suljetaan, jos näyttö riittää\.\nTestaa, tallenna ja linkitä nämä\? Ajaa projektin testit\. kyllä > Peruttu\. Mitään ei tallennettu\./)
-  assert.match(out, /Tallennettu 1\/1 muutosjoukkoa · linkitetty 0 testiä · tehtävä avoinna\nPysähtyi: Tehtävää ei voi sulkea: NO-CHECK R-2\/C-1/)
+  assert.match(out, /Muutosjoukko \d+  · src\/importer\.mjs\nTehtävä R-2\/C-1 suljetaan, jos näyttö riittää\.\nTestaa, yhdistä päähaaraan ja linkitä nämä\? Ajaa projektin testit\. kyllä > Peruttu\. Mitään ei yhdistetty\./)
+  assert.match(out, /Yhdistetty 1\/1 muutosjoukkoa · linkitetty 0 testiä · tehtävä avoinna\nPysähtyi: Tehtävää ei voi sulkea: NO-CHECK R-2\/C-1/)
   assert.match(fs.readFileSync(path.join(root, 'src/importer.mjs'), 'utf8'), /too many rows/)
   assert.deepEqual(register().requirements.map((r) => [r.id, r.text]), [['R-1', 'Tuonti hyväksyy täsmälleen 200 riviä.'], ['R-2', 'Tuonti hyväksyy puolipisteellä erotetun CSV-tiedoston.']])
 })
@@ -377,7 +377,7 @@ test('the terminal has the work board and the two ways to drop work, in the engi
   }
   let out = session(['/req baseline', 'kyllä', '/board', '/board queue R-2', '/board queue R-1', '/board queue R-9', '/board unqueue 1', '/board'])
   // The same board as anywhere: columns in order, with what each card is.
-  assert.match(out, /Työtaulu\nAloittamatta \(2\)\n  R-1  Kartta näyttää reitin\. · 1 kriteeri osoittamatta\n  R-2  Reppu painaa\. · 1 kriteeri osoittamatta\nJonossa \(0\)\nTyön alla \(0\)\nKatselmoitavana \(0\)\nTallennettu \(0\)/)
+  assert.match(out, /Työtaulu\nAloittamatta \(2\)\n  R-1  Kartta näyttää reitin\. · 1 kriteeri osoittamatta\n  R-2  Reppu painaa\. · 1 kriteeri osoittamatta\nJonossa \(0\)\nTyön alla \(0\)\nKatselmoitavana \(0\)\nYhdistetty \(0\)/)
   // The queue is numbered in the order it will be taken, and a number takes a task back.
   assert.match(out, /Jonossa \(2\)\n  1\. R-2  Reppu painaa\.\n  2\. R-1  Kartta näyttää reitin\./)
   assert.match(out, /Virhe: Valitse kortti sarakkeesta Aloittamatta\./)
@@ -387,9 +387,9 @@ test('the terminal has the work board and the two ways to drop work, in the engi
   put('../kopio/fxtive.requirements.json', fs.readFileSync(path.join(root, 'fxtive.requirements.json'), 'utf8'))
   out = session(['/discard', '/new', '/candidate ' + path.join(home, 'kopio'), '/discard', 'ei', '/discard', 'kyllä', 'ei', '/log', '/erase', 'ei', '/erase', 'kyllä', '/log'])
   assert.match(out, /Virhe: .*(ei ole avoimia muutosjoukkoja|Aloita keskustelu)/)
-  assert.match(out, /Poistetaan:\n  - Tallentamaton muutosehdotus: 1 tiedosto \(src\/kartta\.mjs\)\nEi poisteta:\n  - Projektin tiedostot: niihin ei kosketa\n  - Keskustelu ja sen viestit\n/)
+  assert.match(out, /Poistetaan:\n  - Yhdistämätön muutosehdotus: 1 tiedosto \(src\/kartta\.mjs\)\nEi poisteta:\n  - Projektin tiedostot: niihin ei kosketa\n  - Keskustelu ja sen viestit\n/)
   assert.match(out, /Peruttu\. Mitään ei hylätty\./)
-  assert.match(out, /Hylkäsit muutoksen: 1 tiedosto\. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen\./)
+  assert.match(out, /Hylkäsit muutoksen: 1 tiedosto\. Päähaaraan ei yhdistetty mitään, ja keskustelu jäi talteen\./)
   assert.match(out, /Poistetaan:\n  - Keskustelu ja sen \d+ viestiä, pysyvästi\nEi poisteta:\n  - Projektin tiedostot: niihin ei kosketa\n/)
   assert.match(out, /Peruttu\. Keskustelu on tallessa\./)
   assert.match(out, /Keskustelu poistettu\./)
@@ -429,7 +429,7 @@ test('the terminal lists the project as folders: one level at a time, in the eng
   assert.match(r.stdout, /Virhe: Kansiota ei ole tai siinä ei ole luettavia tiedostoja: puuttuu/)
   assert.match(r.stdout, /Virhe: Käyttö: \/ls \[KANSIO\]/)
   // How work moves, in the engine's own lines: this project's way of working first, another one on request.
-  assert.match(r.stdout, /Työn kulku · työtapa: Katselmoitu\n[^\n]+\n\nLähtökohta: Kysymys tai pyyntö keskustelussa\n[^\n]+\n  1\. sinä: Lähetä viesti tekijälle → Agentti työssä\n/)
+  assert.match(r.stdout, /Työn kulku · työtapa: Katselmoitu\n[^\n]+\n\nLähtökohta 1A: Kysymys tai pyyntö keskustelussa\n[^\n]+\n  a\) sinä: Lähetä viesti tekijälle → 3A Agentti työssä\n/)
   assert.match(r.stdout, /Työn kulku · työtapa: Kokeileva\n/)
   assert.match(r.stdout, /Virhe: Käyttö: \/flow \[review\|review\+push\|direct\]/)
 })

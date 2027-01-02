@@ -122,7 +122,7 @@ test('saving a task commits the files it wrote under the task title and its requ
   assert.deepEqual([shown.review.branch, shown.review.files, shown.review.onto], [name, ['src/limits.mjs', 'src/mark.png', 'tests/limit.test.mjs'], git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()])
   assert.ok(blob(name).equals(mark))
   assert.equal(fs.existsSync(path.join(dir, 'src/mark.png')), false)
-  assert.equal(git(dir, 'log', '-1', '--format=%B', name).stdout.trim(), 'Raja 200\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.\nVaatimukset: R-1')
+  assert.equal(git(dir, 'log', '-1', '--format=%B', name).stdout.trim(), 'Raja 200\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä yhdistetty.\nVaatimukset: R-1')
   assert.equal(git(dir, 'show', name + ':src/limits.mjs').stdout, 'export const limit = 200\n')
   assert.equal(fs.readFileSync(path.join(dir, 'src/limits.mjs'), 'utf8'), 'export const limit = 100\n')
   assert.equal(git(dir, 'rev-list', '--count', 'HEAD').stdout, '1\n')
@@ -140,7 +140,7 @@ test('saving a task commits the files it wrote under the task title and its requ
   await assert.rejects(run('branch', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
   assert.deepEqual(done.commit?.files, ['fxtive.requirements.json', 'src/limits.mjs', 'src/mark.png', 'tests/limit.test.mjs'])
   assert.ok(blob('HEAD').equals(mark) && fs.readFileSync(path.join(dir, 'src/mark.png')).equals(mark))
-  assert.equal(git(dir, 'log', '-1', '--format=%B').stdout.trim(), 'Raja 200\n\nVaatimukset: R-1\nTallennettu Fxtivellä: 2 muutosjoukkoa')
+  assert.equal(git(dir, 'log', '-1', '--format=%B').stdout.trim(), 'Raja 200\n\nVaatimukset: R-1\nYhdistetty Fxtivellä: 2 muutosjoukkoa')
   assert.equal(git(dir, 'status', '--porcelain').stdout, '?? oma.txt\n')
 })
 
@@ -497,7 +497,7 @@ test('one change has one approval: its branch leaves only with passing tests, sa
   assert.deepEqual([look.prs, look.lines.at(-1), fs.readFileSync(path.join(dir, 'example.js'), 'utf8'), (await run('home')).waiting.length], [[], 'Hae päähaara: nykyinen haara tuodaan etärepon tasalle vain eteenpäin (git pull --ff-only). Jos se ei onnistu, mitään ei muuteta.', 'const number = 8', 1])
   await assert.rejects(run('sync', { confirm: 'muu' }), /Katso tilanne uudelleen/)
   const synced = await run('sync', { confirm: look.token })
-  assert.deepEqual([synced.settled, synced.lines.at(-1), fs.readFileSync(path.join(dir, 'example.js'), 'utf8')], [['Myöhempi luku'], 'Merkitty tallennetuksi, koska muutos on nyt projektissa: Myöhempi luku', 'const number = 9'])
+  assert.deepEqual([synced.settled, synced.lines.at(-1), fs.readFileSync(path.join(dir, 'example.js'), 'utf8')], [['Myöhempi luku'], 'Merkitty yhdistetyksi, koska muutos on nyt projektissa: Myöhempi luku', 'const number = 9'])
   const after = await run('get', { id: later.id })
   assert.deepEqual([after.body.some((m) => m.batch && !m.batch.applied && !m.superseded), after.body.filter((m) => m.merged && m.role === 'note').length, has(dir, laterBranch), (await run('home')).waiting.length], [false, 1, false, 0])
   // A main line that went its own way is not forced: the refusal is told and nothing changes.

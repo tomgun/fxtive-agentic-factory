@@ -1164,7 +1164,7 @@ test('a conversation is removed for good only after what goes with it was shown 
   const beside = () => fs.readdirSync(home).filter((n) => n !== 'project').sort()
   fs.mkdirSync(path.join(home, 'oma'))
   assert.deepEqual([seen.copies, beside().length], [1, 3])
-  assert.deepEqual([seen.removes, seen.keeps], [['Keskustelu ja sen 3 viestiä, pysyvästi', 'Tallentamaton muutosehdotus: 1 tiedosto (example.js)', 'Työkopio projektin vierestä'], ['Projektin tiedostot: niihin ei kosketa']])
+  assert.deepEqual([seen.removes, seen.keeps], [['Keskustelu ja sen 3 viestiä, pysyvästi', 'Yhdistämätön muutosehdotus: 1 tiedosto (example.js)', 'Työkopio projektin vierestä'], ['Projektin tiedostot: niihin ei kosketa']])
   assert.deepEqual(await run('erase', { id: b.id, rev: b.rev, confirm: seen.token }), { removed: true })
   assert.deepEqual(beside(), ['oma'])
   assert.deepEqual(await ids(), [a.id])
@@ -1401,7 +1401,7 @@ test('a new piece of work does not start silently beside unsaved work of another
   assert.ok(first.body.some((m) => m.batch))
   // Another conversation: the unsaved change is named, and no worker is started and no call is spent.
   let second = await run('new')
-  await assert.rejects(say(second, 'Vaihda luku toisin'), /Keskustelussa "Vaihda luku ensimmäisen kerran" on tallentamaton muutos\. Uusi työ alkaisi projektin tallennetusta tilasta eikä näkisi sitä\./)
+  await assert.rejects(say(second, 'Vaihda luku toisin'), /Keskustelussa "Vaihda luku ensimmäisen kerran" on yhdistämätön muutos\. Uusi työ alkaisi päähaaran tilasta eikä näkisi sitä\./)
   assert.deepEqual([seen.length, (await run('get', { id: second.id })).body.length], [1, 0])
   await assert.rejects(say(second, 'x', { apart: 'kyllä' }), /Tuntematon valinta/)
   // The person may start it anyway, knowingly.
@@ -1409,7 +1409,7 @@ test('a new piece of work does not start silently beside unsaved work of another
   assert.deepEqual([seen.length, second.body.some((m) => m.batch)], [2, true])
   // A third one names both, and an archived or removed conversation no longer counts.
   let third = await run('new')
-  await assert.rejects(say(third, 'Kysymys'), /Keskusteluissa "Vaihda luku toisin" ja "Vaihda luku ensimmäisen kerran" on tallentamaton muutos/)
+  await assert.rejects(say(third, 'Kysymys'), /Keskusteluissa "Vaihda luku toisin" ja "Vaihda luku ensimmäisen kerran" on yhdistämätön muutos/)
   first = await run('get', { id: first.id })
   await run('archive', { id: first.id, rev: first.rev })
   second = await run('get', { id: second.id })
@@ -1444,11 +1444,11 @@ test('new work can continue on top of the unsaved change of another conversation
   const first = a.body.find((m) => m.batch).batch.id
   // The new conversation starts from the project as it would be with that change, and says so.
   let b = await run('new')
-  for (const bad of [{ onto: 'ei-ole' }, { onto: b.id }, { onto: 7 }]) await assert.rejects(say(b, 'x', bad), /Valitse keskustelu, jossa on tallentamaton agentin muutos|Tuntematon valinta/, JSON.stringify(bad))
+  for (const bad of [{ onto: 'ei-ole' }, { onto: b.id }, { onto: 7 }]) await assert.rejects(say(b, 'x', bad), /Valitse keskustelu, jossa on yhdistämätön agentin muutos|Tuntematon valinta/, JSON.stringify(bad))
   await assert.rejects(run('delegate', { id: b.id, rev: b.rev, model: 'vm-fable', text: 'x', onto: a.id }), /Tuntematon valinta/)
   b = await say(b, 'Lisää tiedosto extra', { onto: a.id })
   assert.equal(seen.at(-1).number, 'const number = 7')
-  assert.match(b.body.find((m) => m.role === 'note').text, /Tämä työ jatkaa keskustelun "Vaihda luvuksi 7" tallentamattoman muutoksen päältä\. Ehdotus sisältää myös sen muutokset/)
+  assert.match(b.body.find((m) => m.role === 'note').text, /Tämä työ jatkaa keskustelun "Vaihda luvuksi 7" yhdistämättömän muutoksen päältä\. Ehdotus sisältää myös sen muutokset/)
   // Its proposal is an ordinary one against the saved project, with the other change in it.
   const open = b.body.filter((m) => m.batch && !m.superseded)
   assert.deepEqual([open.flatMap((m) => m.batch.changes.map((f) => f.name)).sort(), fs.readFileSync(file, 'utf8')], [['example.js', 'extra.js'], 'const number = 42'])
@@ -1456,7 +1456,7 @@ test('new work can continue on top of the unsaved change of another conversation
   const done = await run('land', { id: b.id, confirm: (await run('land', { id: b.id })).token })
   assert.deepEqual([done.stopped, done.absorbed, fs.readFileSync(file, 'utf8'), fs.existsSync(path.join(home, 'project', 'extra.js')), beside()], [undefined, ['Vaihda luvuksi 7'], 'const number = 7', true, []])
   a = await run('get', { id: a.id })
-  assert.deepEqual([a.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length, /Tämä muutos tallennettiin keskustelusta "Lisää tiedosto extra"/.test(a.body.at(-1).text)], [0, true])
+  assert.deepEqual([a.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length, /Tämä muutos yhdistettiin keskustelusta "Lisää tiedosto extra"/.test(a.body.at(-1).text)], [0, true])
   // A conversation that moved on after the other one started keeps its newer proposal: only what was taken along is settled.
   let c = await run('new')
   c = await say(c, 'Vaihda luvuksi 8')
@@ -1523,7 +1523,7 @@ test('a change that waits for review although the project already holds it is cl
   chat = await run('get', { id: chat.id })
   assert.equal((await run('home')).waiting.length, 0)
   const old = chat.body.find((m) => m.batch)
-  assert.deepEqual([open(chat), old.superseded, old.merged, beside(), chat.body.filter((m) => m.merged && m.role === 'note').map((m) => m.text)], [0, true, true, [], ['Tämä muutos on jo projektissa: 2 tiedostoa vastaavat ehdotusta, esimerkiksi koska pull request yhdistettiin ja päähaara haettiin. Muutos merkittiin tallennetuksi, eikä sitä tarvitse enää katselmoida täällä.']])
+  assert.deepEqual([open(chat), old.superseded, old.merged, beside(), chat.body.filter((m) => m.merged && m.role === 'note').map((m) => m.text)], [0, true, true, [], ['Tämä muutos on jo projektissa: 2 tiedostoa vastaavat ehdotusta, esimerkiksi koska pull request yhdistettiin ja päähaara haettiin. Muutos merkittiin yhdistetyksi, eikä sitä tarvitse enää katselmoida täällä.']])
   // Said once, and the project is what it was.
   assert.equal((await run('get', { id: chat.id })).body.length, chat.body.length)
   assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 7')
@@ -1556,12 +1556,12 @@ test('an agent change the person does not want is thrown away without removing t
   // Nothing was pushed, so only putting the conversation away is offered, and it is not done unless asked.
   assert.deepEqual(seen.options, [{ key: 'archive', on: true, label: 'Siirrä keskustelu arkistoon' }])
   // Said in so many words, so nobody has to guess: what goes, and what does not.
-  assert.deepEqual([seen.removes, seen.keeps], [['Tallentamaton muutosehdotus: 1 tiedosto (example.js)', 'Työkopio projektin vierestä'], ['Projektin tiedostot: niihin ei kosketa', 'Keskustelu ja sen viestit']])
+  assert.deepEqual([seen.removes, seen.keeps], [['Yhdistämätön muutosehdotus: 1 tiedosto (example.js)', 'Työkopio projektin vierestä'], ['Projektin tiedostot: niihin ei kosketa', 'Keskustelu ja sen viestit']])
   await assert.rejects(run('discard', { id: chat.id, confirm: 'muu' }), /Muutosjoukot muuttuivat/)
   // Thrown away: the proposal is closed and marked so, its copy is gone, and the project and the conversation are as they were.
   chat = await run('discard', { id: chat.id, confirm: seen.token })
   const old = chat.body.find((m) => m.batch)
-  assert.deepEqual([old.superseded, old.discarded, beside(), fs.readFileSync(file, 'utf8'), chat.body.at(-1).text], [true, true, [], 'const number = 42', 'Hylkäsit muutoksen: 1 tiedosto. Projektiin ei tallennettu mitään, ja keskustelu jäi talteen.'])
+  assert.deepEqual([old.superseded, old.discarded, beside(), fs.readFileSync(file, 'utf8'), chat.body.at(-1).text], [true, true, [], 'const number = 42', 'Hylkäsit muutoksen: 1 tiedosto. Päähaaraan ei yhdistetty mitään, ja keskustelu jäi talteen.'])
   assert.equal(chat.body.some((m) => m.role === 'user' && m.text === 'Vaihda luku'), true)
   assert.equal(chat.archived, 0)
   await assert.rejects(run('discard', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)

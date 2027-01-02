@@ -119,7 +119,7 @@ test('the Next list is the person\'s own order: nothing is added twice or reorde
 })
 test('one suggestion with its reason: the start view\'s waiting decision first, then what is wrong, unproven or planned, and a skip holds until the reason changes', () => {
   const plan = emptyPlan('p')
-  const step = { text: 'Tarkista ja tallenna muutos · Numerointi', action: { do: 'land', chat: 'c1' } }
+  const step = { text: 'Katselmoi ja yhdistä muutos · Numerointi', action: { do: 'land', chat: 'c1' } }
   assert.deepEqual(view(plan, { ...billing(), step }).suggestion, { text: step.text, action: step.action, key: 'step:' + step.text })
   let v = view(plan, billing())
   assert.deepEqual([v.suggestion.ref, v.suggestion.why], ['requirement:R-17', v.unsorted[0].reason])
@@ -132,7 +132,7 @@ test('one suggestion with its reason: the start view\'s waiting decision first, 
   const all = change(skipped, { do: 'skip', key: view(skipped, billing()).suggestion.key })
   assert.equal(view(all, billing()).suggestion, null)
   // A waiting decision that was skipped also gives way, and a long one still has a key that can be skipped.
-  const long = { text: 'Tarkista ja tallenna muutos · ' + 'x'.repeat(400), action: { do: 'land', chat: 'c1' } }
+  const long = { text: 'Katselmoi ja yhdistä muutos · ' + 'x'.repeat(400), action: { do: 'land', chat: 'c1' } }
   const key = view(plan, { ...billing(), step: long }).suggestion.key
   assert.ok(key.length <= 200)
   assert.equal(view(change(plan, { do: 'skip', key }), { ...billing(), step: long }).suggestion.ref, 'requirement:R-17')

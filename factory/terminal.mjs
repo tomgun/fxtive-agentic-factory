@@ -158,7 +158,7 @@ async function main() {
     if (m.proposal) say(m.taken?.length ? 'Vaatimusehdotus, kirjattu: ' + m.taken.map((x) => x.ref).join(', ') : 'Vaatimusehdotus · /req review ' + (i + 1))
     if (m.batch)
       say(
-        m.batch.applied ? 'Tallennettu' : m.superseded ? 'Korvattu' : 'Ehdotus',
+        m.batch.applied ? 'Yhdistetty' : m.superseded ? 'Korvattu' : 'Ehdotus',
         m.batch.changes.map((f) => f.name).join(', '),
       )
     if (m.report) say(m.report.ok ? 'Testit läpi' : m.stop || 'Testit epäonnistuivat')
@@ -441,7 +441,7 @@ async function main() {
           const x = await api('read', { name }).catch(async (e) => {
             const made = chat ? await api('read', { name, proposed: true }).catch(() => undefined) : undefined
             if (!made) throw e
-            say('Tiedosto on vasta tämän keskustelun ehdotuksessa, ei vielä tallennettu projektiin.')
+            say('Tiedosto on vasta tämän keskustelun ehdotuksessa, ei vielä yhdistetty päähaaraan.')
             return made
           })
           if (/\.(md|markdown)$/i.test(name) && !how) {
@@ -824,7 +824,7 @@ async function main() {
           ensure(chat, 'Avaa ensin keskustelu.')
           const x = await api('branch')
           x.lines.forEach((l) => say(l))
-          say('GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. /land tallentaa päähaaraan yhtenä commitina ja poistaa haaran.')
+          say('GitHubiin omalla komennollasi: git push -u origin ' + x.review.branch + ' ja avaa PR. /land yhdistää päähaaraan yhtenä commitina ja poistaa haaran.')
           continue
         }
         if (op === '/plan' || op === '/idea' || op === '/next') {
@@ -955,18 +955,18 @@ async function main() {
           ensure(!arg || arg === 'proof', 'Käyttö: /land tai /land proof (testit, jotka todistavat jo toimivaa käytöstä)')
           const extra = arg === 'proof' ? { proof: true } : {}
           const x = await api('land', extra)
-          if (extra.proof) say('Testit tallennetaan todistavina: niiden ei tarvitse ensin epäonnistua, mutta niiden pitää mennä läpi nykyisellä koodilla.')
+          if (extra.proof) say('Testit yhdistetään todistavina: niiden ei tarvitse ensin epäonnistua, mutta niiden pitää mennä läpi nykyisellä koodilla.')
           for (const b of x.batches) say('Muutosjoukko', b.index + 1, b.accept ? '(testit vaatimuksille ' + b.accept.join(', ') + ')' : '', '·', b.files.join(', '))
           for (const l of x.links) say('Linkitetään', l.ref, '←', l.check)
           if (x.draft) say('Kirjataan luonnosvaatimus (ei hyväksytä):', x.draft.text, ...x.draft.criteria.map((k) => '\n  · ' + k))
           say(x.scope ? 'Tehtävä ' + x.scope.join(', ') + ' suljetaan, jos näyttö riittää.' : 'Keskustelulla ei ole nimettyjä kriteerejä, joten tehtävää ei suljeta.')
-          if ((await ask('Testaa, tallenna ja linkitä nämä? Ajaa projektin testit. kyllä > ')) !== 'kyllä') {
-            say('Peruttu. Mitään ei tallennettu.')
+          if ((await ask('Testaa, yhdistä päähaaraan ja linkitä nämä? Ajaa projektin testit. kyllä > ')) !== 'kyllä') {
+            say('Peruttu. Mitään ei yhdistetty.')
             continue
           }
           const done = await api('land', { ...extra, confirm: x.token })
           chat = await api('get')
-          say('Tallennettu', done.applied.length + '/' + x.batches.length, 'muutosjoukkoa · linkitetty', done.linked, 'testiä ·', done.closed ? 'tehtävä suljettu' : 'tehtävä avoinna')
+          say('Yhdistetty', done.applied.length + '/' + x.batches.length, 'muutosjoukkoa · linkitetty', done.linked, 'testiä ·', done.closed ? 'tehtävä suljettu' : 'tehtävä avoinna')
           if (done.stopped) say('Pysähtyi:', done.stopped)
           // The ways on, as the engine names them, each with the command that does it here. The request to the agent is put among the review comments, ready to send.
           const how = { comment: '/review send', proof: '/land proof', discard: '/discard' }
@@ -978,7 +978,7 @@ async function main() {
           }
           if (done.cleared) say('Työkopio poistettu: kaikki siitä on nyt projektissa.')
           if (done.retracted) say(done.retracted.removed ? 'Haara ' + done.retracted.branch + ' poistettu etärepossa ' + done.retracted.remote + (done.retracted.closed ? ' ja sen pull request suljettu.' : '.') : 'Etärepon haaraa ei voitu poistaa: ' + (done.retracted.note || 'tuntematon syy') + '. Sulje pull request itse.')
-          if (done.absorbed) say('Samalla tallentui muutos keskustelusta:', done.absorbed.join(', '))
+          if (done.absorbed) say('Samalla yhdistyi muutos keskustelusta:', done.absorbed.join(', '))
           if (done.drafted) say('Luonnosvaatimus', done.drafted.id, 'kirjattu, ei hyväksytty.', done.drafted.missing.length ? 'Nimettyä testiä ei löytynyt: ' + done.drafted.missing.join(', ') : '')
           if (done.remaining) say('Tehtävästä on vielä ' + done.remaining + ' kriteeriä ilman läpäistyä näyttöä.')
           if (done.commit) say(done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)

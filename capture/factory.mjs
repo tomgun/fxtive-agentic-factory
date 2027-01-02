@@ -180,14 +180,11 @@ try {
   const sides = await page.evaluate(() => ['main', '#reader', '#right'].map((s) => document.querySelector(s).getBoundingClientRect()).map((r) => [Math.round(r.left), Math.round(r.right)]))
   assert.ok(sides[0][1] - sides[0][0] >= 380 && sides[0][1] <= sides[1][0] + 1 && sides[1][1] <= sides[2][0] + 1 && sides[2][1] <= 1601 && (await q('#reader').evaluate((r) => r.scrollWidth - r.clientWidth)) <= 1, JSON.stringify(sides))
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'reader.png') })
-  // Another file takes its place, and attaching from it leaves it open.
+  // Another file takes its place. Nothing about a message is picked by hand unless the extras are asked for:
+  // no tick beside a file, no attach button, no field for lines, no context button.
   await q('#tree .file button').filter({ hasText: 'README.md' }).click()
   await page.waitForFunction(() => document.querySelector('#reader h2').textContent === 'README.md')
-  await q('#reader').getByRole('button', { name: 'Liitä viestiin', exact: true }).click()
-  await q('#reader').getByRole('button', { name: 'Poista valinta', exact: true }).waitFor()
-  assert.equal(await q('#files button').count(), 1)
-  await q('#reader').getByRole('button', { name: 'Poista valinta', exact: true }).click()
-  await q('#reader').getByRole('button', { name: 'Liitä viestiin', exact: true }).waitFor()
+  assert.deepEqual([await q('#reader .rbuttons button').count(), await q('#reader input').count(), await q('#tree .file input').first().isVisible(), await q('#attach').isVisible(), await q('#context').isVisible(), await q('#count').textContent()], [0, 0, false, false, false, '6 tiedostoa'])
   await q('#reader button[aria-label="Sulje tiedosto"]').click()
   assert.equal(await q('#reader').isVisible(), false)
   await page.setViewportSize({ width: 1360, height: 850 })
@@ -198,8 +195,8 @@ try {
   // Help: how work moves, drawn from the engine's description. Every state is a box, every step a numbered line that is also in the list.
   await click('#help')
   await q('.fstage .fnode').first().waitFor()
-  const drawn = await page.evaluate(() => ({ nodes: document.querySelectorAll('.fnode').length, edges: document.querySelectorAll('.fedge').length, steps: document.querySelectorAll('.fsteps li').length, pr: [...document.querySelectorAll('.fnode')].some((n) => n.textContent === 'Pull request auki') }))
-  assert.ok(drawn.nodes >= 12 && drawn.edges === drawn.steps && drawn.edges === 17 && !drawn.pr, JSON.stringify(drawn))
+  const drawn = await page.evaluate(() => ({ nodes: document.querySelectorAll('.fnode').length, edges: document.querySelectorAll('.fedge').length, steps: document.querySelectorAll('.fsteps li').length, pr: [...document.querySelectorAll('.fnode')].some((n) => n.textContent.includes('Pull request auki')), codes: [...document.querySelectorAll('.fnode.start .fcode')].map((n) => n.textContent).join(' '), whole: document.querySelector('.fscroll').scrollWidth <= document.querySelector('.fscroll').clientWidth + 1 }))
+  assert.ok(drawn.nodes >= 12 && drawn.edges === drawn.steps && drawn.edges === 17 && !drawn.pr && drawn.codes === '1A 1B 1C' && drawn.whole, JSON.stringify(drawn))
   await fits('flow')
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'flow.png') })
   await q('select[aria-label="Työtapa, jonka kulku näytetään"]').selectOption('review+push')
@@ -371,13 +368,13 @@ try {
   await q('#home .next b').waitFor()
   assert.equal(await q('article').count(), 0)
   // The change that was left waiting is the one next step, and its button opens the review of it.
-  await q('#home .next b').getByText('Tarkista ja tallenna muutos · turn one').waitFor()
+  await q('#home .next b').getByText('Katselmoi ja yhdistä muutos · turn one').waitFor()
   // The same state as a picture: the stage of the task and the figures of the project.
   assert.equal(await q('#home .track .now').textContent(), 'Katselmointi')
   assert.equal(await q('#home .tile').count(), 3)
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'home.png') })
   await button('Avaa muutos')
-  await q('#modal').getByText('Katselmoi ja tallenna').first().waitFor()
+  await q('#modal').getByText('Katselmoi ja yhdistä päähaaraan').first().waitFor()
   // Change sets that no longer fit the project cannot be shown line by line: the reason is said and the review still opens.
   assert.match(await q('#body').textContent(), /Muutoksen rivejä ei voitu näyttää: Muutosjoukko ei enää sovi/)
   await click('#close')
@@ -643,7 +640,7 @@ try {
   // Where the unsaved change is tried is said at the foot of the view too, with the copy's own address.
   assert.match(await q('#trynow a').getAttribute('href'), /\/labwork\/$/)
   // The file list is the saved project, and the files that wait unsaved are shown below it as such.
-  assert.match(await q('.unsaved').textContent(), /Tallentamaton muutos · 1 tiedosto.*style\.css.*muuttuu/)
+  assert.match(await q('.unsaved').textContent(), /Ehdotus, ei vielä päähaarassa · 1 tiedosto.*style\.css.*muuttuu/)
   // A file of the waiting change opens as the change would leave it, and the view says it is not saved yet.
   await q('.unsaved .file button').click()
   await page.getByText('Tämä tiedosto on vasta keskustelun ehdotuksessa.').waitFor()
@@ -673,7 +670,7 @@ try {
   assert.equal(readFileSync(join(other, 'style.css'), 'utf8'), labStyle)
   // The combined review shows what would be saved. The task names no accepted criterion and this
   // server may not run tests, so the first gate stops it and nothing is written.
-  await button('Katselmoi ja tallenna kaikki')
+  await button('Katselmoi ja yhdistä päähaaraan')
   await page.getByText('Tehtävällä ei ole nimettyjä kriteerejä').waitFor()
   assert.match(await q('#body').textContent(), /style\.css/)
   // The review reads like a pull request: each file with its changed lines against the saved project.
@@ -681,10 +678,10 @@ try {
   assert.ok((await q('#body .cfile .source .plus').count()) >= 1 && (await q('#body .cfile summary').textContent()).includes('style.css'))
   await fits('review before saving')
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'review.png') })
-  assert.match(await q('#body').textContent(), /Kirjataan luonnosvaatimusTekijän rivi erottuu värillä\.· Luokka worker värittää tekstin\.Tallennus ei hyväksy vaatimusta/)
-  await button('Tallenna')
+  assert.match(await q('#body').textContent(), /Kirjataan luonnosvaatimusTekijän rivi erottuu värillä\.· Luokka worker värittää tekstin\.Yhdistäminen ei hyväksy vaatimusta/)
+  await button('Yhdistä päähaaraan')
   await page.getByRole('heading', { name: 'Pysähtyi' }).waitFor()
-  assert.match(await q('#body').textContent(), /Tallennettu 0 \/ 1 muutosjoukkoa/)
+  assert.match(await q('#body').textContent(), /Yhdistetty 0 \/ 1 muutosjoukkoa/)
   assert.equal(readFileSync(join(other, 'style.css'), 'utf8'), labStyle)
   await click('#close')
   await page.setViewportSize({ width: 390, height: 844 })

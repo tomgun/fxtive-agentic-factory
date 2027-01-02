@@ -5051,7 +5051,7 @@
     },
     {
       "id": "FX-WORK-06",
-      "must": "Työ, jolle ei nimetty vaatimusta, kertoo itse, mitä varten muutos on. Tekijä kirjoittaa työkopioon sivutiedoston fxtive-draft.json: yksi lause ja enintään viisi kriteeriä, kullakin testit, jotka sen osoittavat. Fxtive lukee tiedoston rajattuna datana eikä koskaan tuo sitä projektiin; tiedosto, jota ei voi lukea luonnokseksi, jätetään pois ja se sanotaan. Tekijä ei anna tunnistetta eikä tilaa. Luonnos kulkee toteutuksen muutosjoukon mukana, näkyy sen vieressä ja tallennusikkunassa, ja käyttäjä voi muotoilla tekstin itse (jolloin muotoilijaksi merkitään molemmat; kriteerien määrä säilyy, jotta testit pysyvät omillaan) tai jättää luonnoksen kirjaamatta. Mitään ei kirjoiteta rekisteriin ennen tallennusta: katsominen ei muuta mitään, ja hylätty tai tallentamaton muutos ei jätä luonnosta. Tallennus kirjoittaa luonnoksen rekisteriin Fxtiven antamalla tunnisteella ja linkittää vain testit, jotka ovat silloin olemassa täsmälleen nimetyllä nimellä; puuttuvat nimetään. Tallennus ei hyväksy vaatimusta: se jää luonnokseksi, kunnes käyttäjä hyväksyy sen lähtötasoon erikseen, eikä aiemmin hyväksytty muutu. Projektissa, jolla on hyväksytty lähtötaso, luonnosta kantava muutos saadaan tallentaa ilman nimettyä hyväksyttyä kriteeriä (tarkoituksellinen rajamuutos); ilman luonnosta tai luonnoksen pois jättämisen jälkeen sääntö on ennallaan. Nimetylle vaatimukselle tehty työ ei ota luonnosta. Rekisteriin kirjattu vaatimus kantaa muotoilijansa: tekijä tai, jos käyttäjä muutti tekstiä, molemmat.",
+      "must": "Työ, jolle ei nimetty vaatimusta, kertoo itse, mitä varten muutos on. Tekijä kirjoittaa työkopioon sivutiedoston fxtive-draft.json: yksi lause ja enintään viisi kriteeriä, kullakin testit, jotka sen osoittavat. Fxtive lukee tiedoston rajattuna datana eikä koskaan tuo sitä projektiin; tiedosto, jota ei voi lukea luonnokseksi, jätetään pois ja se sanotaan. Tekijä ei anna tunnistetta eikä tilaa. Luonnos kulkee toteutuksen muutosjoukon mukana, näkyy sen vieressä ja tallennusikkunassa, ja käyttäjä voi muotoilla tekstin itse (jolloin muotoilijaksi merkitään molemmat; kriteerien määrä säilyy, jotta testit pysyvät omillaan) tai jättää luonnoksen kirjaamatta. Mitään ei kirjoiteta rekisteriin ennen tallennusta: katsominen ei muuta mitään, ja hylätty tai tallentamaton muutos ei jätä luonnosta. Tallennus kirjoittaa luonnoksen rekisteriin Fxtiven antamalla tunnisteella ja linkittää vain testit, jotka ovat silloin olemassa täsmälleen nimetyllä nimellä; puuttuvat nimetään. Yhdistäminen ei hyväksy vaatimusta: se jää luonnokseksi, kunnes käyttäjä hyväksyy sen lähtötasoon erikseen, eikä aiemmin hyväksytty muutu. Projektissa, jolla on hyväksytty lähtötaso, luonnosta kantava muutos saadaan tallentaa ilman nimettyä hyväksyttyä kriteeriä (tarkoituksellinen rajamuutos); ilman luonnosta tai luonnoksen pois jättämisen jälkeen sääntö on ennallaan. Nimetylle vaatimukselle tehty työ ei ota luonnosta. Rekisteriin kirjattu vaatimus kantaa muotoilijansa: tekijä tai, jos käyttäjä muutti tekstiä, molemmat.",
       "files": [
         "factory/commands.mjs",
         "factory/batch.mjs",
@@ -5827,8 +5827,8 @@
         {
           "id": "M-FLOWNUMBER",
           "file": "factory/flow.mjs",
-          "before": "({ ...e, n: i + 1 })",
-          "after": "({ ...e, n: i })",
+          "before": "code: code.get(e.from) + '-' + e.letter",
+          "after": "code: code.get(e.to) + '-' + e.letter",
           "test": "factory/tests/flow.mjs#the description of how work moves is whole in every way of working: each step joins two states, every state is reached from a start, and no state but an end is a dead end"
         },
         {

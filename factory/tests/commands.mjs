@@ -1498,6 +1498,36 @@ test('what waits for review is given as a person reads a pull request: the worke
   assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 42')
   assert.equal((await run('get', { id: chat.id })).rev, chat.rev)
 })
+test('a change that waits for review although the project already holds it is closed as saved elsewhere, said once, and its copy removed; one that is only partly there stays open', async (t) => {
+  const { run, file, home } = setup(t, {
+    history: true,
+    edit: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir) => {
+      fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7')
+      fs.writeFileSync(path.join(dir, 'uusi.js'), 'export const uusi = true\n')
+      return { ok: true, stopped: '', summary: 'Vaihdoin luvun.' }
+    },
+  })
+  const beside = () => fs.readdirSync(home).filter((n) => n !== 'project')
+  let chat = await run('new')
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', talk: true })
+  const open = (c) => c.body.filter((m) => m.batch && !m.batch.applied && !m.superseded).length
+  // Half of it arriving is not the change: it still waits.
+  fs.writeFileSync(file, 'const number = 7')
+  chat = await run('get', { id: chat.id })
+  assert.deepEqual([open(chat), beside().length > 0, (await run('home')).waiting.length], [1, true, 1])
+  // The whole of it is there, as after a merged pull request and a fetched main line: nothing is left to review here.
+  fs.writeFileSync(path.join(path.dirname(file), 'uusi.js'), 'export const uusi = true\n')
+  chat = await run('get', { id: chat.id })
+  assert.equal((await run('home')).waiting.length, 0)
+  const old = chat.body.find((m) => m.batch)
+  assert.deepEqual([open(chat), old.superseded, old.merged, beside(), chat.body.filter((m) => m.merged && m.role === 'note').map((m) => m.text)], [0, true, true, [], ['Tämä muutos on jo projektissa: 2 tiedostoa vastaavat ehdotusta, esimerkiksi koska pull request yhdistettiin ja päähaara haettiin. Muutos merkittiin tallennetuksi, eikä sitä tarvitse enää katselmoida täällä.']])
+  // Said once, and the project is what it was.
+  assert.equal((await run('get', { id: chat.id })).body.length, chat.body.length)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 7')
+  await assert.rejects(run('land', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
+})
 test('an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping', async (t) => {
   const { run, file, home } = setup(t, {
     history: true,

@@ -133,16 +133,37 @@ export function drop(root, branch, env = {}) {
 }
 const safe = (name) => typeof name === 'string' && /^[\w][\w./-]{0,120}$/.test(name) && !name.includes('..')
 /**
+ * How the pull request of one branch stands at GitHub, asked of the person's own tool. Reads only.
+ * @returns {{ state: 'OPEN' | 'MERGED' | 'CLOSED', url: string } | undefined}
+ */
+export function pullRequest(root, branch, env = {}) {
+  if (!inside(root, env) || !own(branch)) return undefined
+  const r = spawnSync('gh', ['pr', 'view', branch, '--json', 'state,url', '--jq', '.state + " " + .url'], { cwd: root, encoding: 'utf8', timeout: 60000, env: { ...process.env, ...env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } })
+  const m = /^(OPEN|MERGED|CLOSED) (https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+)$/m.exec(r.stdout || '')
+  return r.status === 0 && m ? { state: m[1], url: m[2] } : undefined
+}
+/**
+ * Brings the checked-out branch up to its remote, and only forward: a branch that has gone its own
+ * way, or a folder whose edits are in the way, is left exactly as it is and the refusal is told.
+ * @returns {{ ok: true, lines: string[] } | { note: string } | undefined}
+ */
+export function pull(root, env = {}) {
+  if (!inside(root, env)) return undefined
+  const r = spawnSync('git', ['-C', root, 'pull', '--ff-only', '--no-rebase'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: '0' } })
+  if (r.status !== 0) return { note: said(r) }
+  return { ok: true, lines: plain(r.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12).map((l) => l.slice(0, 300)) }
+}
+/**
  * Takes back a review branch of Fxtive's own from the remote: its open pull request is closed and the
  * branch is removed there. Only a branch Fxtive made, and only on the person's confirmed request.
  * @returns {{ closed: boolean, removed: boolean, note?: string } | undefined}
  */
-export function retract(root, remote, branch, env = {}) {
+export function retract(root, remote, branch, env = {}, comment = '') {
   if (!inside(root, env)) return undefined
   if (!own(branch) || !safe(remote)) return { closed: false, removed: false, note: 'Fxtive poistaa etärepossa vain oman fxtive/-alkuisen haaransa.' }
   const at = { cwd: root, encoding: 'utf8', timeout: 60000, env: { ...process.env, ...env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } }
   const hub = /^(https:\/\/([^/@]*@)?|git@|ssh:\/\/git@)github\.com[:/]/.test(run(root, ['remote', 'get-url', '--push', remote], env).stdout.trim())
-  const shut = hub ? spawnSync('gh', ['pr', 'close', branch], at) : undefined
+  const shut = hub ? spawnSync('gh', ['pr', 'close', branch, ...(comment ? ['--comment', plain(comment).slice(0, 2000)] : [])], at) : undefined
   const gone = spawnSync('git', ['-C', root, 'push', remote, '--delete', 'refs/heads/' + branch], at)
   return { closed: shut?.status === 0, removed: gone.status === 0, ...(gone.status === 0 ? {} : { note: said(gone) }) }
 }

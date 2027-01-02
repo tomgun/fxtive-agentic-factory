@@ -5,7 +5,7 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { commit, start, review, drop, outgoing, push, request, retract, has, compare } from '../vcs.mjs'
+import { commit, start, review, drop, outgoing, push, pull, request, retract, has, compare } from '../vcs.mjs'
 import { project, readable } from '../project.mjs'
 import { store } from '../store.mjs'
 import { trustStore, projectPrefs } from '../ledger.mjs'
@@ -298,6 +298,10 @@ test('the way of working is chosen per project outside the project: review by de
     far = path.join(home, 'etä.git')
   fs.mkdirSync(dir)
   fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 42')
+  // The project has one test, so a proposal can be shown to work before it leaves the machine.
+  fs.mkdirSync(path.join(dir, 'tests'))
+  fs.writeFileSync(path.join(dir, 'tests/on.test.mjs'), "import { test } from 'node:test'\ntest('on', () => {})\n")
+  fs.writeFileSync(path.join(dir, 'fxtive.tests.json'), JSON.stringify({ schema: 1, node: ['tests/on.test.mjs'], minTests: 1 }))
   repo(dir)
   git(dir, 'add', '-A')
   git(dir, 'commit', '-q', '-m', 'alku')
@@ -313,6 +317,7 @@ test('the way of working is chosen per project outside the project: review by de
     projects: [p],
     db,
     edit: true,
+    allowNode: true,
     prefs,
     operator: 't',
     models: ['manual', 'vm-fable'],
@@ -354,6 +359,10 @@ test('the way of working is chosen per project outside the project: review by de
   // With permission the branch of the conversation is shown first and pushed only as shown.
   assert.deepEqual(await run('policy', { push: true }), { mode: 'review', push: true })
   assert.deepEqual(prefs.load(p).work, { mode: 'review', push: true })
+  // A conversation's branch leaves only after its tests were run here and passed.
+  await assert.rejects(run('push', { id: chat.id }), /vasta, kun ehdotuksen testit on ajettu ja ne menevät läpi/)
+  chat = await run('verify', { id: chat.id, rev: chat.rev, index: chat.body.findIndex((m) => m.batch) })
+  assert.equal(chat.body.find((m) => m.batch).report.ok, true)
   const seen = await run('push', { id: chat.id })
   assert.deepEqual([seen.remote, seen.url, seen.branch, seen.commits.map((c) => c.subject).length, seen.pushed], ['origin', far, branch, 2, undefined])
   const there = (ref) => spawnSync('git', ['-C', far, 'rev-parse', '-q', '--verify', ref], { encoding: 'utf8' }).stdout.trim()
@@ -415,7 +424,92 @@ test('the way of working is chosen per project outside the project: review by de
   const plain = await run('create', { name: 'tavallinen' })
   assert.deepEqual(await engine.execute({ v: 1, op: 'policy', project: plain.project.id }), { mode: 'review', push: false })
   // Nothing of this is in the project, so no change set can alter it.
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['.git', 'example.js'])
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['.git', 'example.js', 'fxtive.tests.json', 'tests'])
+})
+
+test('one change has one approval: its branch leaves only with passing tests, saving it here takes the pushed branch back, and a change merged at the remote is noticed once the main line is fetched', async (t) => {
+  const home = tmp(t)
+  const dir = path.join(home, 'projekti'),
+    far = path.join(home, 'etarepo.git')
+  fs.mkdirSync(path.join(dir, 'tests'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 42')
+  // The one test of the project refuses one value, so a worker can be made to fail it.
+  fs.writeFileSync(path.join(dir, 'tests/on.test.mjs'), "import { test } from 'node:test'\nimport fs from 'node:fs'\ntest('ei kolmetoista', () => { if (/= 13$/.test(fs.readFileSync(new URL('../example.js', import.meta.url), 'utf8'))) throw new Error('kolmetoista') })\n")
+  fs.writeFileSync(path.join(dir, 'fxtive.tests.json'), JSON.stringify({ schema: 1, node: ['tests/on.test.mjs'], minTests: 1 }))
+  repo(dir)
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'alku')
+  spawnSync('git', ['init', '-q', '--bare', far])
+  git(dir, 'remote', 'add', 'origin', far)
+  const main = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()
+  git(dir, 'push', '-q', '-u', 'origin', main)
+  const p = project(dir)
+  const db = store(':memory:')
+  const prefs = projectPrefs(path.join(home, 'asetukset'))
+  let value = 7
+  const asked = []
+  const engine = createEngine({
+    projects: [p],
+    db,
+    edit: true,
+    allowNode: true,
+    prefs,
+    operator: 't',
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, at) => {
+      fs.writeFileSync(path.join(at, 'example.js'), 'const number = ' + value)
+      return { ok: true, stopped: '', summary: 'Luku on nyt ' + value + '.' }
+    },
+    vcs: { commit, review, drop, has, outgoing, push, retract, pull, request: (root, ask) => (asked.push(ask), { url: 'https://github.com/oma/repo/pull/8' }) },
+  })
+  t.after(async () => {
+    await engine.close()
+    db.close()
+  })
+  const run = (op, args = {}) => engine.execute({ v: 1, project: p.id, op, ...args })
+  const there = (ref) => spawnSync('git', ['-C', far, 'rev-parse', '-q', '--verify', ref], { encoding: 'utf8' }).stdout.trim()
+  const start = async (text, n) => {
+    value = n
+    const c = await run('new')
+    return run('delegate', { id: c.id, rev: c.rev, model: 'vm-fable', text, talk: true })
+  }
+  await run('policy', { push: true })
+  // Failing tests: the branch stays on this machine and no pull request is asked for. The reason is said in the conversation.
+  const bad = await start('Huono luku', 13)
+  const badBranch = 'fxtive/huono-luku-' + bad.id.slice(0, 8)
+  assert.match(bad.body.at(-1).text, /Katselmointihaara fxtive\/huono-luku-[\s\S]*\nHaaraa ei pushattu: Testit eivät menneet läpi: [^\n]+\. Pull request avataan, kun testit menevät läpi$/)
+  assert.deepEqual([there('refs/heads/' + badBranch), asked.length, bad.body.find((m) => m.batch).report.ok], ['', 0, false])
+  await run('discard', { id: bad.id, confirm: (await run('discard', { id: bad.id })).token })
+  // Passing tests: pushed with its pull request, whose name is what was asked and whose text is the worker's own description.
+  const good = await start('Hyvä luku', 8)
+  const goodBranch = 'fxtive/hyva-luku-' + good.id.slice(0, 8)
+  assert.match(good.body.at(-1).text, /Pushattu origin .* · PR avattu: https:\/\/github\.com\/oma\/repo\/pull\/8$/)
+  assert.deepEqual([there('refs/heads/' + goodBranch) !== '', asked.length, asked[0].title, asked[0].body.split('\n')[0]], [true, 1, 'Hyvä luku', 'Luku on nyt 8.'])
+  // Saved here: the change is in the main line, so its branch at the remote is taken back and nothing waits there to be approved twice.
+  const saved = await run('land', { id: good.id, confirm: (await run('land', { id: good.id })).token })
+  assert.deepEqual([saved.stopped, saved.applied.length, saved.retracted, there('refs/heads/' + goodBranch), fs.readFileSync(path.join(dir, 'example.js'), 'utf8')], [undefined, 1, { branch: goodBranch, remote: 'origin', closed: false, removed: true }, '', 'const number = 8'])
+  git(dir, 'push', '-q', 'origin', main)
+  // Merged at the remote instead: here nothing is known of it until the main line is fetched, and then the conversation has nothing left to review.
+  const later = await start('Myöhempi luku', 9)
+  const laterBranch = 'fxtive/myohempi-luku-' + later.id.slice(0, 8)
+  spawnSync('git', ['-C', far, 'update-ref', 'refs/heads/' + main, there('refs/heads/' + laterBranch)])
+  const look = await run('sync')
+  assert.deepEqual([look.prs, look.lines.at(-1), fs.readFileSync(path.join(dir, 'example.js'), 'utf8'), (await run('home')).waiting.length], [[], 'Hae päähaara: nykyinen haara tuodaan etärepon tasalle vain eteenpäin (git pull --ff-only). Jos se ei onnistu, mitään ei muuteta.', 'const number = 8', 1])
+  await assert.rejects(run('sync', { confirm: 'muu' }), /Katso tilanne uudelleen/)
+  const synced = await run('sync', { confirm: look.token })
+  assert.deepEqual([synced.settled, synced.lines.at(-1), fs.readFileSync(path.join(dir, 'example.js'), 'utf8')], [['Myöhempi luku'], 'Merkitty tallennetuksi, koska muutos on nyt projektissa: Myöhempi luku', 'const number = 9'])
+  const after = await run('get', { id: later.id })
+  assert.deepEqual([after.body.some((m) => m.batch && !m.batch.applied && !m.superseded), after.body.filter((m) => m.merged && m.role === 'note').length, has(dir, laterBranch), (await run('home')).waiting.length], [false, 1, false, 0])
+  // A main line that went its own way is not forced: the refusal is told and nothing changes.
+  fs.writeFileSync(path.join(dir, 'oma.txt'), 'oma\n')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'oma')
+  const own = git(dir, 'rev-parse', 'HEAD').stdout.trim()
+  spawnSync('git', ['-C', far, 'update-ref', 'refs/heads/' + main, there('refs/heads/' + main + '~1')])
+  const side = spawnSync('git', ['-C', far, 'commit-tree', '-m', 'muu', '-p', there('refs/heads/' + main), there('refs/heads/' + main + '^{tree}')], { encoding: 'utf8' }).stdout.trim()
+  spawnSync('git', ['-C', far, 'update-ref', 'refs/heads/' + main, side])
+  await assert.rejects(run('sync', { confirm: (await run('sync')).token }), /Päähaaraa ei voitu hakea/)
+  assert.equal(git(dir, 'rev-parse', 'HEAD').stdout.trim(), own)
 })
 
 test('a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub', (t) => {

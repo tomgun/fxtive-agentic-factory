@@ -207,6 +207,7 @@ export function createEngine({
     ...(atlas ? ['atlas'] : []),
     ...(db && trust ? ['board'] : []),
     ...(vcs?.compare ? ['compare'] : []),
+    ...(db && edit && vcs?.pull ? ['sync'] : []),
     ...(db && edit && work ? ['delegate', 'series'] : []),
     ...(db && edit && create ? ['create'] : []),
     ...(db && edit && retire ? ['remove'] : []),
@@ -280,6 +281,53 @@ export function createEngine({
         return false
       }
     }).length
+  // A change that waits for review although the project already holds exactly what it proposes was
+  // saved somewhere else: a pull request was merged and the main line fetched, or the files were
+  // brought by hand. It is closed as merged, said once in the conversation, and its copy and local
+  // branch have done their work. A change that is only partly there stays open.
+  const settle = (p, c) => {
+    if (!db || running.has(c.id)) return c
+    const last = new Map()
+    for (const m of c.body) if (m.batch && !m.batch.applied && !m.superseded) for (const f of m.batch.changes) last.set(f.name, f)
+    if (!last.size) return c
+    const holds = ([name, f]) => {
+      try {
+        if (f.removed) return !hasFile(p, name)
+        return (f.asset ? readAsset(p, name) : read(p, name)).digest === f.result
+      } catch {
+        return false
+      }
+    }
+    if (![...last].every(holds)) return c
+    const branch = reviewBranch(c)
+    db.amend(p, c.id, (now) => {
+      for (const m of now.body) if (m.batch && !m.batch.applied && !m.superseded) Object.assign(m, { superseded: true, merged: true })
+      now.body.push({ role: 'note', model: 'manual', at: Date.now(), merged: true, text: 'Tämä muutos on jo projektissa: ' + last.size + (last.size === 1 ? ' tiedosto vastaa' : ' tiedostoa vastaavat') + ' ehdotusta, esimerkiksi koska pull request yhdistettiin ja päähaara haettiin. Muutos merkittiin tallennetuksi, eikä sitä tarvitse enää katselmoida täällä.' })
+    })
+    clearCopies(p, db.get(p, c.id))
+    try {
+      vcs?.drop?.(p.root, branch)
+    } catch {}
+    return upgrade(p, db.get(p, c.id))
+  }
+  // Why the open change of a conversation is not shown to work: its tests are run here on the
+  // project as it is now, the result is kept with the change, and an empty answer means they passed.
+  const untested = async (p, id) => {
+    for (const [index, m] of db.get(p, id).body.entries()) {
+      if (!m.batch || m.batch.applied || m.superseded) continue
+      let report
+      try {
+        report = await verify(p, m.batch, allowNode, undefined, undefined, tolerated(p), allowPython)
+      } catch (e) {
+        return 'Testejä ei voitu ajaa: ' + e.message.replace(/\.$/, '')
+      }
+      report.stop = stopReason(report, m.trail)
+      db.amend(p, id, (now) => (now.body[index].report = report))
+      if (report.missing) return 'Projektissa ei ole yhtään ajettavaa testiä'
+      if (!report.ok) return 'Testit eivät menneet läpi: ' + (report.stages.filter((x) => !x.ok).map((x) => x.name).join(', ') || 'ei tulosta')
+    }
+    return ''
+  }
   const clock = (at) => new Date(at).toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' })
   const room = (c) => ensure(used(c) < c.quota, 'Kutsuraja täynnä. Avaa Rajat ja päätä jatkosta.')
   // A conversation that still has the placeholder name is shown by its first message. Nothing is rewritten.
@@ -513,7 +561,7 @@ export function createEngine({
     const done = { pushed: news ? out.commits.length : 0, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines, ...(out.rewrite ? { rewrite: true } : {}) }
     if (!c) return done
     const ids = [...new Set((openScope(c) || []).map((r) => r.split('/')[0]))].sort()
-    const asked = vcs.request(p.root, { branch: out.branch, title: subject(c), body: [...toldOf(c), 'Fxtiven ehdotus katselmoitavaksi. Ei vielä testattu eikä tallennettu Fxtivessä.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '')].join('\n\n') })
+    const asked = vcs.request(p.root, { branch: out.branch, title: subject(c), body: [...toldOf(c), 'Fxtiven ehdotus katselmoitavaksi. Projektin testit menivät läpi Fxtivessä; muutosta ei ole vielä tallennettu päähaaraan. Hyväksy joko yhdistämällä tämä pull request tai tallentamalla Fxtivessä, ei molempia.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '')].join('\n\n') })
     return { ...done, ...(asked?.url ? { pr: asked } : asked?.note ? { prNote: asked.note } : {}) }
   }
   // What the project's files would hold with the open change sets of one conversation on top, in order.
@@ -613,6 +661,8 @@ export function createEngine({
       ensure(!out.note, out.note)
       // The branch of a conversation gets its pull request with the same confirmation. A plain push never does.
       const pr = a.id !== undefined && Boolean(vcs.request)
+      // A conversation's branch leaves only when its tests have been run here and passed.
+      if (a.id !== undefined) ensure(db.get(p, a.id).body.every((m) => !m.batch || m.batch.applied || m.superseded || m.report?.ok), 'Haara pushataan ja pull request avataan vasta, kun ehdotuksen testit on ajettu ja ne menevät läpi. Valitse ensin Testaa ehdotus.')
       const token = sum(['push', p.id, out.remote, out.url, out.branch, out.tip, out.fresh, out.commits.map((c) => c.id), pr])
       if (a.confirm === undefined) return { ...out, pr, token }
       ensure(a.confirm === token, 'Lähtevä sisältö muuttui. Katso se uudelleen.')
@@ -766,6 +816,27 @@ export function createEngine({
           : [head, ...(x.files.length ? x.files.map((f) => '  ' + f.name + '  +' + f.added + ' −' + f.removed) : ['Ei eroja.']), 'Haarat: ' + x.branches.join(', ')],
       }
     }
+    if (a.op === 'sync') {
+      // What happened outside Fxtive is brought in: first a look at how each waiting change's pull
+      // request stands, then, confirmed, the checked-out branch is brought forward from its remote and
+      // every change that is now in the project is closed as saved. Nothing is merged or overwritten.
+      const waiting = db.list(p).filter((x) => !x.archived).slice(0, 30).map((x) => db.get(p, x.id)).filter((x) => x.body.some((m) => m.batch && !m.batch.applied && !m.superseded))
+      const token = sum(['sync', p.id])
+      if (a.confirm === undefined) {
+        const prs = waiting.flatMap((x) => {
+          const pr = farOf(p, x) ? vcs.pullRequest?.(p.root, reviewBranch(x)) : undefined
+          return pr ? [{ chat: x.id, title: subject(x), state: pr.state, url: pr.url }] : []
+        })
+        const word = { OPEN: 'auki', MERGED: 'yhdistetty', CLOSED: 'suljettu yhdistämättä' }
+        return { prs, token, lines: [...(prs.length ? prs.map((x) => 'Pull request ' + word[x.state] + ': ' + x.title + ' · ' + x.url) : ['Avoimilla muutoksilla ei ole pull requestia GitHubissa, tai sen tilaa ei voitu lukea.']), 'Hae päähaara: nykyinen haara tuodaan etärepon tasalle vain eteenpäin (git pull --ff-only). Jos se ei onnistu, mitään ei muuteta.'] }
+      }
+      ensure(a.confirm === token, 'Katso tilanne uudelleen.')
+      const got = vcs.pull(p.root)
+      ensure(got, 'Projekti ei ole Git-repo.')
+      ensure(got.ok, 'Päähaaraa ei voitu hakea: ' + got.note)
+      const settled = waiting.filter((x) => settle(p, x).body.some((m) => m.merged && m.role === 'note') && !x.body.some((m) => m.merged)).map((x) => subject(x))
+      return { pulled: got.lines, settled, lines: [...got.lines, settled.length ? 'Merkitty tallennetuksi, koska muutos on nyt projektissa: ' + settled.join(', ') : 'Yksikään odottava muutos ei ole vielä projektissa.'] }
+    }
     if (a.op === 'board') {
       // The work board: where every requirement and task stands, and two arrangements the person
       // makes without opening a conversation. Putting a requirement in the queue makes the same
@@ -776,7 +847,7 @@ export function createEngine({
         const made = board({
           requirements: seen.requirements.map((r) => ({ id: r.id, intent: r.intent, text: (r.accepted || r.proposed).text })),
           criteria: seen.criteria.map((x) => ({ ref: x.ref, requirement: x.requirement, intent: x.intent, accepted: Boolean(x.accepted), verification: (x.accepted || x.proposed).verification })),
-          chats: db.list(p).map((x) => ({ ...db.get(p, x.id), busy: running.has(x.id) })),
+          chats: db.list(p).map((x) => ({ ...settle(p, db.get(p, x.id)), busy: running.has(x.id) })),
         })
         // The queue is shown in the order the run of tasks takes it: the one queued first is first.
         made.columns[1].cards.reverse()
@@ -1144,6 +1215,9 @@ export function createEngine({
         out.steps++
         return action({ v: protocol, op, project: p.id, id: c.id, rev: c.rev, ...extra })
       }
+      // The branch already at the remote, seen while the local one still says what was pushed.
+      const far = vcs?.retract && policyOf(p).push ? farOf(p, start) : undefined,
+        pushed = reviewBranch(start)
       try {
         for (const { index } of open) {
           c = await call('verify', { index, ...(proof ? { proof } : {}) })
@@ -1206,6 +1280,16 @@ export function createEngine({
         if (made) out.commit = made
         // What was shown for review is now in the main line as one commit, so its branch has done its work.
         if (out.applied.length === open.length) vcs.drop?.(p.root, reviewBranch(start))
+      }
+      // One change, one approval: saved here, its pull request has nothing left to decide. It is closed
+      // with a word on why, and the branch is removed at the remote.
+      if (far && !out.stopped && out.applied.length === open.length) {
+        try {
+          const r = vcs.retract(p.root, far, pushed, {}, 'Tallennettu Fxtivessä päähaaraan' + (out.commit?.id ? ' commitina ' + out.commit.id : '') + '. Sama muutos on nyt päähaarassa, joten tämä pull request suljettiin.')
+          out.retracted = { branch: pushed, remote: far, closed: Boolean(r?.closed), removed: Boolean(r?.removed), ...(r?.note ? { note: r.note } : {}) }
+        } catch (e) {
+          out.retracted = { branch: pushed, remote: far, closed: false, removed: false, note: e.message }
+        }
       }
       // Everything the worker made is now in the project, so the copy beside it has done its work.
       if (!out.stopped && out.applied.length === open.length) {
@@ -1457,7 +1541,7 @@ export function createEngine({
             .list(p)
             .filter((c) => !c.archived)
             .slice(0, 30)
-            .map((c) => ({ id: c.id, title: c.title, body: db.get(p, c.id).body, busy: running.has(c.id) }))
+            .map((c) => ({ id: c.id, title: c.title, body: settle(p, db.get(p, c.id)).body, busy: running.has(c.id) }))
         : []
       const providers = [...new Set(models.map(providerOf).filter(Boolean))]
       return home({
@@ -1628,8 +1712,9 @@ export function createEngine({
       ensure(['plan', 'strict', 'sources'].includes(a.level))
       return audit(p, a.level)
     }
-    const c = upgrade(p, db.get(p, a.id))
+    let c = upgrade(p, db.get(p, a.id))
     if (a.op === 'get') {
+      c = settle(p, c)
       // Agent work that no process holds any more, well past its limit: said once, never run again.
       const last = c.body.at(-1)
       const due = last?.work ? last.at + (last.work.minutes + 5) * 60000 : last?.waiting ? last.waiting + 10 * 60000 : 0
@@ -1946,6 +2031,9 @@ export function createEngine({
             // pull request. Only this branch of Fxtive's own: any other push is looked at and confirmed.
             if (line && !line.startsWith('Katselmointihaaraa ei') && policyOf(p).push && vcs.outgoing && vcs.push) {
               try {
+                // Nothing leaves before the proposal's tests have run here and passed, on the project as it is now.
+                const why = await untested(p, c.id)
+                ensure(!why, why + '. Pull request avataan, kun testit menevät läpi')
                 const out = vcs.outgoing(p.root, reviewBranch(db.get(p, c.id)))
                 ensure(out && !out.note, out?.note || 'Projekti ei ole Git-repo.')
                 const sent = deliver(p, out, vcs.request ? db.get(p, c.id) : undefined)

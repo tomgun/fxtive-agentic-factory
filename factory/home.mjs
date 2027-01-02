@@ -160,7 +160,7 @@ export function board({ requirements = [], criteria = [], chats = [] }) {
     if (c.archived) continue
     const s = stageOf(c.body)
     const ids = [...new Set((c.body.findLast((m) => m.scope?.length)?.scope || []).map((ref) => ref.split('/')[0]))]
-    const kept = c.body.some((m) => m.batch?.applied && !m.superseded)
+    const kept = c.body.some((m) => (m.batch?.applied && !m.superseded) || (m.batch && m.merged))
     const col = c.busy ? 'running' : s.stage === 3 ? 'review' : s.stage === 2 ? 'queued' : s.stage === 4 || (s.stage === 0 && kept) ? 'saved' : ''
     if (!col) continue
     const named = (c.title !== 'Uusi keskustelu' && c.title) || c.body.find((m) => m.role === 'user' && m.text)?.text || 'Nimetön'

@@ -11,7 +11,7 @@ import { emptyPlan, valid } from './plan.mjs'
 import { render } from './trace.mjs'
 import { invoke, auth, work, codexChoice } from './provider.mjs'
 import { readSettings, chatArgs } from './settings.mjs'
-import { commit, review, drop, has, compare } from './vcs.mjs'
+import { commit, review, drop, has, compare, pull } from './vcs.mjs'
 import { screen } from './screen.mjs'
 import { prose as shaped } from './tui.mjs'
 process.umask(0o077)
@@ -39,6 +39,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /verify [N | stale] · /repair N · /apply N · /undo N · /plan (projektin ominaisuudet, ideat ja Seuraavaksi-lista; /plan help) · /idea TEKSTI · /next · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /board näyttää työtaulun (/board queue R-1 · /board unqueue NUMERO) · /discard hylkää avoimen muutoksen · /erase poistaa keskustelun. Molemmat näyttävät ensin, mitä poistetaan ja mitä ei.
 /diff [HAARA|.] [TIEDOSTO] näyttää, miten projekti eroaa haarasta (oletus: päähaara).
+/sync hakee päähaaran etärepossa (vain eteenpäin) ja merkitsee tallennetuksi muutokset, jotka ovat jo projektissa.
 /changes näyttää avoimen muutoksen katselmoitavaksi: agentin kuvaus ja jokaisen tiedoston muuttuneet rivit.
 /ls [KANSIO] näyttää projektin kansion: alikansiot tiedostomäärineen ja tiedostot.
 /view POLKU näyttää tiedoston: Markdownin muotoiltuna, muut rivinumeroin (/view POLKU source näyttää lähteen).
@@ -97,7 +98,7 @@ async function main() {
     trust: trustStore(path.join(dir, 'trust')),
     // Pictures are kept here too, so a result brought in the terminal shows them in the browser.
     media: mediaStore(path.join(dir, 'media')),
-    vcs: { commit, review, drop, has, compare },
+    vcs: { commit, review, drop, has, compare, pull },
     plans: planStore(path.join(dir, 'plan'), { emptyPlan, valid }),
     operator: userInfo().username,
   })
@@ -450,6 +451,18 @@ async function main() {
             const rows = x.text.replace(/\n$/, '').split('\n')
             rows.forEach((row, i) => say(String(i + 1).padStart(String(rows.length).length + 1) + '  ' + row))
           }
+          continue
+        }
+        if (op === '/sync') {
+          // What happened at the remote: how things stand, then, on a plain yes, the main line is fetched forward.
+          const x = await api('sync')
+          x.lines.forEach((row) => say(row))
+          if ((await ask('Hae päähaara? kyllä > ')) !== 'kyllä') {
+            say('Peruttu. Mitään ei haettu.')
+            continue
+          }
+          ;(await api('sync', { confirm: x.token })).lines.forEach((row) => say(row))
+          if (chat) chat = await api('get')
           continue
         }
         if (op === '/changes') {
@@ -957,6 +970,7 @@ async function main() {
             say('Pyyntö agentille on valmiina kommenttina: ' + ready.text)
           }
           if (done.cleared) say('Työkopio poistettu: kaikki siitä on nyt projektissa.')
+          if (done.retracted) say(done.retracted.removed ? 'Haara ' + done.retracted.branch + ' poistettu etärepossa ' + done.retracted.remote + (done.retracted.closed ? ' ja sen pull request suljettu.' : '.') : 'Etärepon haaraa ei voitu poistaa: ' + (done.retracted.note || 'tuntematon syy') + '. Sulje pull request itse.')
           if (done.absorbed) say('Samalla tallentui muutos keskustelusta:', done.absorbed.join(', '))
           if (done.drafted) say('Luonnosvaatimus', done.drafted.id, 'kirjattu, ei hyväksytty.', done.drafted.missing.length ? 'Nimettyä testiä ei löytynyt: ' + done.drafted.missing.join(', ') : '')
           if (done.remaining) say('Tehtävästä on vielä ' + done.remaining + ' kriteeriä ilman läpäistyä näyttöä.')

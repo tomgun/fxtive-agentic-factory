@@ -5728,6 +5728,73 @@
           "test": "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
         }
       ]
+    },
+    {
+      "id": "FX-GIT-05",
+      "must": "Yhdellä muutoksella on yksi hyväksyntä. Keskustelun haara pushataan ja sen pull request avataan vasta, kun ehdotuksen testit on ajettu Fxtivessä projektin nykyistä tilaa vasten ja ne menevät läpi; muuten haara jää tälle koneelle ja syy kerrotaan keskustelussa. Kun muutos tallennetaan Fxtivessä, jo pushattu oma haara poistetaan etärepossa ja sen pull request suljetaan perusteluineen, jos projektilla on push-lupa. Kun avoimen muutoksen koko sisältö on jo projektissa, esimerkiksi koska pull request yhdistettiin ja päähaara haettiin, muutos merkitään tallennetuksi muualla, se kerrotaan keskustelussa kerran, työkopio ja paikallinen haara poistetaan, eikä muutos enää odota katselmointia aloitusnäkymässä tai työtaulussa; vain osittain projektissa oleva muutos jää avoimeksi. Käyttäjä voi katsoa pull requestien tilan ja hakea päähaaran etärepossa vahvistuksen jälkeen vain eteenpäin: omille teilleen mennyttä haaraa ei pakoteta eikä yhdistetä, vaan este kerrotaan. Sama on selaimessa (Hae etärepon muutokset) ja päätteessä (`/sync`).",
+      "files": [
+        "factory/commands.mjs",
+        "factory/vcs.mjs",
+        "factory/home.mjs",
+        "factory/web/app.js",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/vcs.mjs#one change has one approval: its branch leaves only with passing tests, saving it here takes the pushed branch back, and a change merged at the remote is noticed once the main line is fetched",
+        "factory/tests/commands.mjs#a change that waits for review although the project already holds it is closed as saved elsewhere, said once, and its copy removed; one that is only partly there stays open",
+        "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+      ],
+      "mutations": [
+        {
+          "id": "M-SETTLEALL",
+          "file": "factory/commands.mjs",
+          "before": "if (![...last].every(holds)) return c",
+          "after": "if (![...last].some(holds)) return c",
+          "test": "factory/tests/commands.mjs#a change that waits for review although the project already holds it is closed as saved elsewhere, said once, and its copy removed; one that is only partly there stays open"
+        },
+        {
+          "id": "M-SETTLERUN",
+          "file": "factory/commands.mjs",
+          "before": "    let c = upgrade(p, db.get(p, a.id))\n    if (a.op === 'get') {\n      c = settle(p, c)",
+          "after": "    let c = upgrade(p, db.get(p, a.id))\n    if (a.op === 'get') {",
+          "test": "factory/tests/commands.mjs#a change that waits for review although the project already holds it is closed as saved elsewhere, said once, and its copy removed; one that is only partly there stays open"
+        },
+        {
+          "id": "M-PRTESTED",
+          "file": "factory/commands.mjs",
+          "before": "ensure(!why, why + '. Pull request avataan",
+          "after": "ensure(true, why + '. Pull request avataan",
+          "test": "factory/tests/vcs.mjs#one change has one approval: its branch leaves only with passing tests, saving it here takes the pushed branch back, and a change merged at the remote is noticed once the main line is fetched"
+        },
+        {
+          "id": "M-PUSHTESTED",
+          "file": "factory/commands.mjs",
+          "before": "m.superseded || m.report?.ok), 'Haara pushataan",
+          "after": "m.superseded || true), 'Haara pushataan",
+          "test": "factory/tests/vcs.mjs#the way of working is chosen per project outside the project: review by default with the branch made at once, direct on request, and a push only with permission and a confirmed look"
+        },
+        {
+          "id": "M-LANDRETRACT",
+          "file": "factory/commands.mjs",
+          "before": "if (far && !out.stopped && out.applied.length === open.length) {",
+          "after": "if (false) {",
+          "test": "factory/tests/vcs.mjs#one change has one approval: its branch leaves only with passing tests, saving it here takes the pushed branch back, and a change merged at the remote is noticed once the main line is fetched"
+        },
+        {
+          "id": "M-SYNCREFUSED",
+          "file": "factory/commands.mjs",
+          "before": "ensure(got.ok, 'Päähaaraa ei voitu hakea: '",
+          "after": "ensure(true, 'Päähaaraa ei voitu hakea: '",
+          "test": "factory/tests/vcs.mjs#one change has one approval: its branch leaves only with passing tests, saving it here takes the pushed branch back, and a change merged at the remote is noticed once the main line is fetched"
+        },
+        {
+          "id": "M-PULLFORWARD",
+          "file": "factory/vcs.mjs",
+          "before": "'pull', '--ff-only', '--no-rebase'",
+          "after": "'pull', '--no-rebase'",
+          "test": "factory/tests/vcs.mjs#one change has one approval: its branch leaves only with passing tests, saving it here takes the pushed branch back, and a change merged at the remote is noticed once the main line is fetched"
+        }
+      ]
     }
   ]
 }

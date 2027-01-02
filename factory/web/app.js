@@ -1726,7 +1726,7 @@ function message(m, index) {
       if (rows.length) a.append(btn('Lähetä ' + rows.length + (rows.length === 1 ? ' kommentti' : ' kommenttia') + ' agentille korjattavaksi', () => reviewDialog(), 'primary'))
     }
     if (r) a.append(...testResult(r))
-    if (m.superseded) a.append(el('small', m.discarded ? 'Hylätty. Tätä muutosta ei tallennettu.' : 'Korvattu uudella kierroksella.'))
+    if (m.superseded) a.append(el('small', m.discarded ? 'Hylätty. Tätä muutosta ei tallennettu.' : m.merged ? 'Jo projektissa: tallennettu muualla, esimerkiksi yhdistetyn pull requestin kautta.' : 'Korvattu uudella kierroksella.'))
     else if (!c.busy) {
       if (!d.applied) {
         const test = btn('Testaa ehdotus', async () => {
@@ -2446,6 +2446,22 @@ $('settings').onclick = () => {
 $('plan').onclick = () => planDialog()
 $('board').onclick = () => boardDialog()
 $('diffs').onclick = () => compareDialog()
+// What happened at the remote is brought in: first how the pull requests stand, then, confirmed, the main line is fetched forward.
+$('sync').onclick = async () => {
+  const x = await api('sync')
+  dialog('Hae muutokset etärepossa', ...x.lines.map((l) => el('p', l)))
+  action(
+    'Hae päähaara',
+    async () => {
+      const done = await api('sync', { confirm: x.token })
+      await refresh()
+      if (c) c = await api('get')
+      render()
+      dialog('Haettu', ...done.lines.map((l) => el('p', l)))
+    },
+    true,
+  )
+}
 $('overview').onclick = async () => {
   const x = await api('status')
   dialog(
@@ -2717,6 +2733,7 @@ async function landDialog(proof = false) {
             (done.remaining ? ' · ' + done.remaining + ' kriteeriä vielä ilman läpäistyä näyttöä' : '') +
             (done.drafted ? ' · luonnosvaatimus ' + done.drafted.id + ' kirjattu, ei hyväksytty' + (done.drafted.missing.length ? ' (' + done.drafted.missing.length + ' nimettyä testiä ei löytynyt)' : '') : '') +
             (done.cleared ? ' · työkopio poistettu, koska kaikki siitä on nyt projektissa' : '') +
+            (done.retracted ? (done.retracted.removed ? ' · haara ' + done.retracted.branch + ' poistettu etärepossa ' + done.retracted.remote + (done.retracted.closed ? ' ja sen pull request suljettu' : '') : ' · etärepon haaraa ei voitu poistaa (' + (done.retracted.note || 'tuntematon syy') + '): sulje pull request itse') : '') +
             (done.absorbed ? ' · samalla tallentui keskustelun ' + done.absorbed.map((x) => '"' + x + '"').join(', ') + ' muutos' : ''),
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
@@ -3050,6 +3067,7 @@ async function init() {
   $('plan').hidden = !conf.operations.includes('plan')
   $('board').hidden = !conf.operations.includes('board')
   $('diffs').hidden = !conf.operations.includes('compare')
+  $('sync').hidden = !conf.operations.includes('sync')
   $('newproject').hidden = !conf.operations.includes('create')
   $('tryout').hidden = !conf.preview
   $('dropproject').hidden = !conf.operations.includes('remove')

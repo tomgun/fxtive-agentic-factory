@@ -366,6 +366,8 @@ try {
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'home.png') })
   await button('Avaa muutos')
   await q('#modal').getByText('Katselmoi ja tallenna').first().waitFor()
+  // Change sets that no longer fit the project cannot be shown line by line: the reason is said and the review still opens.
+  assert.match(await q('#body').textContent(), /Muutoksen rivejä ei voitu näyttää: Muutosjoukko ei enää sovi/)
   await click('#close')
   // The heading of a change opens the whole file with the change in its place: what goes and what comes.
   await q('#messages .flink.head').first().click()
@@ -656,6 +658,11 @@ try {
   await button('Katselmoi ja tallenna kaikki')
   await page.getByText('Tehtävällä ei ole nimettyjä kriteerejä').waitFor()
   assert.match(await q('#body').textContent(), /style\.css/)
+  // The review reads like a pull request: each file with its changed lines against the saved project.
+  assert.match(await q('#body').textContent(), /Muuttuvat tiedostot · 1/)
+  assert.ok((await q('#body .cfile .source .plus').count()) >= 1 && (await q('#body .cfile summary').textContent()).includes('style.css'))
+  await fits('review before saving')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'review.png') })
   assert.match(await q('#body').textContent(), /Kirjataan luonnosvaatimusTekijän rivi erottuu värillä\.· Luokka worker värittää tekstin\.Tallennus ei hyväksy vaatimusta/)
   await button('Tallenna')
   await page.getByRole('heading', { name: 'Pysähtyi' }).waitFor()

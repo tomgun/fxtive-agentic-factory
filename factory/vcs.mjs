@@ -224,8 +224,13 @@ export function request(root, ask, env = {}) {
   const link = (r) => /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/m.exec(r.stdout || '')?.[0]
   const seen = gh(['pr', 'view', ask.branch, '--json', 'url', '--jq', '.url'])
   if (seen.error) return { note: 'GitHubin gh-komentoa ei löytynyt tai se ei käynnistynyt. PR:n voi avata itse GitHubissa.' }
-  if (seen.status === 0 && link(seen)) return { url: link(seen), existing: true }
-  const made = gh(['pr', 'create', '--head', ask.branch, '--base', base, '--title', title, '--body', plain(String(ask.body ?? '')).slice(0, 4000)])
+  const body = plain(String(ask.body ?? '')).slice(0, 12000)
+  // One that is open already gets the present name and description, so it says what the branch now holds.
+  if (seen.status === 0 && link(seen)) {
+    gh(['pr', 'edit', ask.branch, '--title', title, '--body', body])
+    return { url: link(seen), existing: true }
+  }
+  const made = gh(['pr', 'create', '--head', ask.branch, '--base', base, '--title', title, '--body', body])
   if (made.status !== 0 || !link(made)) return { note: said(made) }
   return { url: link(made) }
 }

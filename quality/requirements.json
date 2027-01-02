@@ -4839,8 +4839,8 @@
         {
           "id": "M-PRONCE",
           "file": "factory/vcs.mjs",
-          "before": "if (seen.status === 0 && link(seen)) return",
-          "after": "if (false) return",
+          "before": "if (seen.status === 0 && link(seen)) {",
+          "after": "if (false) {",
           "test": "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
         },
         {
@@ -5627,6 +5627,74 @@
           "before": "arg ? { dir: arg } : {}",
           "after": "{}",
           "test": "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so"
+        }
+      ]
+    },
+    {
+      "id": "FX-REVIEW-02",
+      "must": "Katselmoitava muutos luetaan kuin pull request: moottori antaa tekijän oman kuvauksen muutoksesta ja jokaisen tiedoston muuttuneet rivit tallennettua projektia vasten, rivinumeroin ja muutaman muuttumattoman rivin ympäröimänä; rivi, joka säilyy kahden muutoksen välissä, ei näy poistettuna ja lisättynä. Katsominen ei muuta mitään. Sama näkymä on selaimen katselmointi-ikkunassa ennen tallennusta ja päätteessä (`/changes`). Jos rivejä ei voi näyttää, syy kerrotaan eikä tallennuksen katselmointi esty. Tekijää pyydetään kirjoittamaan lopuksi kuvaus kuten pull requestiin. Kun tallennus pysähtyy, moottori nimeää tavat jatkaa (pyyntö tekijälle valmiiksi kirjoitettuna, hylkäys, todistavat testit), ja käyttöliittymä tarjoaa ne toimintoina, ettei pyyntöä tarvitse kirjoittaa käsin. Keskustelun haaran commit ja pull request nimetään keskustelun aiheen mukaan, nimeämättömässä keskustelussa ensimmäisen pyynnön mukaan, ja pull requestin kuvaus on tekijän kuvaus; jo avoin pull request saa nykyisen nimen ja kuvauksen.",
+      "files": [
+        "factory/diff.mjs",
+        "factory/commands.mjs",
+        "factory/vcs.mjs",
+        "factory/web/app.js",
+        "factory/terminal.mjs"
+      ],
+      "tests": [
+        "factory/tests/diff.mjs#a change is shown line by line: what goes and what comes, with a few unchanged lines around and the line numbers of both sides",
+        "factory/tests/commands.mjs#what waits for review is given as a person reads a pull request: the worker's description, then every file with its changed lines against the saved project",
+        "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping",
+        "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
+      ],
+      "mutations": [
+        {
+          "id": "M-DIFFKEEP",
+          "file": "factory/diff.mjs",
+          "before": "if (x.length * y.length <= 4000000) {",
+          "after": "if (false) {",
+          "test": "factory/tests/diff.mjs#a change is shown line by line: what goes and what comes, with a few unchanged lines around and the line numbers of both sides"
+        },
+        {
+          "id": "M-DIFFCONTEXT",
+          "file": "factory/diff.mjs",
+          "before": "k <= Math.min(marked.length - 1, i + context)",
+          "after": "k <= i",
+          "test": "factory/tests/diff.mjs#a change is shown line by line: what goes and what comes, with a few unchanged lines around and the line numbers of both sides"
+        },
+        {
+          "id": "M-DIFFNUMBERS",
+          "file": "factory/diff.mjs",
+          "before": "...(kind !== 'minus' ? { now: ++now } : {})",
+          "after": "...(kind !== 'minus' ? { now: ++old } : {})",
+          "test": "factory/tests/diff.mjs#a change is shown line by line: what goes and what comes, with a few unchanged lines around and the line numbers of both sides"
+        },
+        {
+          "id": "M-CHANGESTOLD",
+          "file": "factory/commands.mjs",
+          "before": "if (c.body[i].role === 'assistant' && c.body[i].text && !told.includes(c.body[i].text)) {",
+          "after": "if (false) {",
+          "test": "factory/tests/commands.mjs#what waits for review is given as a person reads a pull request: the worker's description, then every file with its changed lines against the saved project"
+        },
+        {
+          "id": "M-CHANGESBASE",
+          "file": "factory/commands.mjs",
+          "before": "lineDiff(f.created ? null : read(p, name).text, next)",
+          "after": "lineDiff(null, next)",
+          "test": "factory/tests/commands.mjs#what waits for review is given as a person reads a pull request: the worker's description, then every file with its changed lines against the saved project"
+        },
+        {
+          "id": "M-LANDWAYS",
+          "file": "factory/commands.mjs",
+          "before": "if (r.missing) out.ways = ways(",
+          "after": "if (false) out.ways = ways(",
+          "test": "factory/tests/commands.mjs#an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping"
+        },
+        {
+          "id": "M-PREDIT",
+          "file": "factory/vcs.mjs",
+          "before": "gh(['pr', 'edit', ask.branch, '--title', title, '--body', body])",
+          "after": "",
+          "test": "factory/tests/vcs.mjs#a pull request is opened for a pushed review branch by one fixed command, once, and only at GitHub"
         }
       ]
     }

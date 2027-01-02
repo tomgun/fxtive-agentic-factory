@@ -220,7 +220,7 @@ function dialog(title, ...children) {
   $('heading').textContent = title
   $('body').replaceChildren(...children)
   $('buttons').replaceChildren()
-  $('modal').classList.remove('wide')
+  $('modal').classList.remove('wide', 'review')
   planAt = null
   clearInterval(boardTimer)
   if (!$('modal').open) $('modal').showModal()
@@ -2615,15 +2615,46 @@ function draftDialog(index, draft) {
 async function landDialog(proof = false) {
   const extra = proof ? { proof: true } : {}
   const x = await api('land', extra)
+  // What is saved is read here first, as a pull request is: the worker's own description, then every
+  // file with its changed lines against the saved project. The engine gives both.
+  // The save is never held up by the reading view: when the lines cannot be shown, the reason is said instead.
+  const v = await (conf.operations.includes('changes') ? api('changes') : Promise.resolve({})).then(
+    (made) => ({ summary: [], files: [], ...made }),
+    (e) => ({ summary: [], files: [], note: e.message }),
+  )
+  const told = v.summary.map((text) => {
+    const box = el('div', null, 'bubble mdfile')
+    shapeInto(box, text)
+    return box
+  })
+  const few = v.files.reduce((n, f) => n + f.rows.length, 0) <= 300
+  const shown = v.files.map((f) => {
+    const d = el('details', null, 'cfile'),
+      head = el('summary'),
+      pre = el('pre', null, 'source')
+    head.append(el('b', f.name), el('small', f.how + ' · +' + f.added + ' −' + f.removed))
+    for (const r of f.rows) {
+      const row = el('div', null, r.kind === 'same' ? '' : r.kind)
+      if (r.kind === 'hunk') row.append(el('span', r.text))
+      else row.append(el('span', String(r.now ?? r.old), 'no'), el('span', (r.kind === 'plus' ? '+ ' : r.kind === 'minus' ? '− ' : '  ') + r.text))
+      pre.append(row)
+    }
+    d.open = few
+    d.append(head, ...(f.rows.length ? [pre] : []), ...(f.more ? [el('small', 'Ero jatkuu: ' + f.more + ' riviä lisää.')] : []))
+    return d
+  })
   dialog(
     'Katselmoi ja tallenna',
+    ...(told.length ? [el('b', 'Agentin kuvaus muutoksesta'), ...told] : []),
+    ...(shown.length ? [el('b', 'Muuttuvat tiedostot · ' + shown.length), ...shown] : []),
+    ...(v.note ? [el('small', 'Muutoksen rivejä ei voitu näyttää: ' + v.note)] : []),
     el(
       'p',
       'Fxtive ajaa testit, tallentaa muutokset järjestyksessä, linkittää testit ja sulkee tehtävän. Ensimmäinen vaihe, joka ei mene läpi, pysäyttää loput.',
     ),
     ...x.batches.flatMap((b) => [
-      el('b', 'Muutosjoukko ' + (b.index + 1) + (b.accept ? ' · testimuutos vaatimukselle ' + b.accept.join(', ') : '')),
-      el('p', b.files.join(', ')),
+      ...(b.accept || !shown.length ? [el('b', 'Muutosjoukko ' + (b.index + 1) + (b.accept ? ' · testimuutos vaatimukselle ' + b.accept.join(', ') : ''))] : []),
+      ...(shown.length ? [] : [el('p', b.files.join(', '))]),
     ]),
     ...(x.links.length ? [el('b', 'Linkitettävät testit'), ...x.links.map((l) => el('p', l.ref + ' ← ' + l.check))] : []),
     ...(x.draft ? [el('b', 'Kirjataan luonnosvaatimus'), el('p', x.draft.text), ...x.draft.criteria.map((k) => el('p', '· ' + k)), el('small', 'Tallennus ei hyväksy vaatimusta: se jää luonnokseksi, kunnes hyväksyt sen erikseen.')] : []),
@@ -2635,6 +2666,7 @@ async function landDialog(proof = false) {
         : 'Tehtävällä ei ole nimettyjä kriteerejä, joten sitä ei suljeta.',
     ),
   )
+  if (shown.length) $('modal').classList.add('review')
   action(
     'Tallenna',
     async () => {
@@ -2642,6 +2674,9 @@ async function landDialog(proof = false) {
       c = await api('get')
       render()
       await refresh()
+      // A stopped save names the ways on, and each is a button here: nobody has to write the request to the agent by hand.
+      const worker = conf.models.includes(conf.roles?.work) && conf.roles.work.startsWith('vm-') ? conf.roles.work : conf.models.find((m) => m.startsWith('vm-'))
+      const ask = worker && done.ways?.find((n) => n.do === 'comment')
       dialog(
         done.stopped ? 'Pysähtyi' : 'Tallennettu',
         el(
@@ -2660,11 +2695,25 @@ async function landDialog(proof = false) {
             (done.absorbed ? ' · samalla tallentui keskustelun ' + done.absorbed.map((x) => '"' + x + '"').join(', ') + ' muutos' : ''),
         ),
         ...(done.stopped ? [el('p', done.stopped, 'warning')] : []),
+        ...(ask ? [el('b', 'Agentille lähtevä pyyntö'), el('p', ask.text), el('small', 'Agentti (' + (names[worker] || worker) + ') jatkaa samassa työkopiossa. Agenttityö kuluttaa tilauksen käyttörajaa selvästi enemmän kuin yksi kysymys.')] : []),
         ...(done.commit ? [el('small', done.commit.id ? 'Git-commit ' + done.commit.id + ' · ' + done.commit.files.length + ' tiedostoa' : 'Git-commit jäi tekemättä: ' + done.commit.note)] : []),
         ...(done.project ? [el('small', done.project)] : []),
         ...(done.advice ? [el('p', done.advice + ' Avaa tiedosto ja valitse Rikkomiskoe.')] : []),
       )
-      if (done.stopped && /todistavina testeinä/.test(done.stopped)) action('Tallenna todistavina testeinä', () => landDialog(true))
+      for (const n of done.ways || []) {
+        if (n.do === 'discard') action(n.label, () => discardDialog())
+        else if (n.do === 'proof') action(n.label, () => landDialog(true))
+        else if (n === ask)
+          action(
+            n.label,
+            async () => {
+              const chat = await api('delegate', { model: worker, comments: [{ text: n.text }], background: true })
+              close()
+              show(chat)
+            },
+            true,
+          )
+      }
     },
     true,
   )

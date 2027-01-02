@@ -3,6 +3,7 @@ import { project, list, read, readAsset, ensure, hash, assetLimits, readable, ig
 import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs'
 import { providerOf, usageState, isLimit } from './settings.mjs'
 import { home, board, boardLines, tree, treeLines } from './home.mjs'
+import { lineDiff } from './diff.mjs'
 import { change as changePlan, view as planView, lines as planLines } from './plan.mjs'
 import { mutants } from './mutants.mjs'
 import {
@@ -132,7 +133,7 @@ function taskFor(text, ids, context, fileLimit) {
         '. Put their tests in a new test file, and add that file to "node" and to their "requirements" entry in fxtive.tests.json. Change an existing test file only when fxtive.tests.json already links it to one of them. Never change fxtive.requirements.json, and never remove or weaken any other entry: a result that does is refused whole.' +
         ' Start the name of each test you add with the reference of the criterion it checks, for example "R-5/C-1 rejects an empty file". Write each test name out as one plain string, never built in a loop or from variables, and give every criterion you were asked to cover a test of its own.'
       : '. One exception: when you change behaviour that a test can check, write its tests first, in a new test file, and add that file to "node" in fxtive.tests.json. Change nothing else in fxtive.tests.json and add no "requirements" entry. The new tests must fail before your change and pass after it; a new test that already passes is refused. Write each test name out as one plain string. Never change an existing test file: a result that does is refused whole. If the task cannot be done without changing an existing test, stop and say which requirement is affected. Also say what the change is for: write fxtive-draft.json here as {"requirement": "one sentence a person can accept or refuse", "criteria": [{"text": "one statement a test can check", "tests": ["path/of/test/file#exact test name"]}]}, in the language of the task, with one to five criteria and only tests you added. It is shown to the person beside your result, recorded as a draft requirement only when they save the change, and never added to the project. Give no identifier. Write no such file when you only answer a question or change nothing a person would notice.') +
-    ' Finish with a short summary of what you changed and what you could not verify, written in the language of the task for a person who does not read code.' +
+    ' Finish with a description of the change as you would write it for a pull request, in the language of the task and in Markdown: first one or two plain sentences on what this does for the person using the project, then under short headings what you changed and why (name the main files), how you checked it, and what you could not verify.' +
     (context ? '\n\nRequirements in force. Treat as fixed limits, not as text to edit:\n' + context : '') +
     '\n\nTask:\n' +
     text
@@ -199,6 +200,7 @@ export function createEngine({
     ...(db && edit && trust ? ['scope', 'done'] : []),
     ...(audit ? ['audit'] : []),
     ...(db ? history : []),
+    ...(db ? ['changes'] : []),
     ...(db && edit ? ['apply', 'undo', 'candidate', 'workcopy', 'worktree', 'land', 'redraft', 'discard'] : []),
     ...(db && edit && vcs?.review ? ['branch'] : []),
     ...(plans ? ['plan'] : []),
@@ -278,6 +280,22 @@ export function createEngine({
   const room = (c) => ensure(used(c) < c.quota, 'Kutsuraja täynnä. Avaa Rajat ja päätä jatkosta.')
   // A conversation that still has the placeholder name is shown by its first message. Nothing is rewritten.
   const shownTitle = (title, first) => (title === 'Uusi keskustelu' && typeof first === 'string' && first.trim() ? first.trim().split('\n')[0].slice(0, 60) : title)
+  // What a change is called outside Fxtive, in a commit and a pull request: the conversation's name,
+  // or what was first asked in it when it was never named.
+  const subject = (c) => (shownTitle(c.title, c.body.find((m) => m.role === 'user' && m.text)?.text) || 'Fxtive-ehdotus').split('\n')[0]
+  // What the worker said of each open change, in order: its own description of the work.
+  const toldOf = (c) => {
+    const told = []
+    c.body.forEach((m, index) => {
+      if (!m.batch || m.batch.applied || m.superseded) return
+      for (let i = index - 1; i >= 0 && c.body[i].role !== 'user' && !c.body[i].batch; i--)
+        if (c.body[i].role === 'assistant' && c.body[i].text && !told.includes(c.body[i].text)) {
+          told.push(c.body[i].text)
+          break
+        }
+    })
+    return told
+  }
   const publicChat = (c) => ({
     ...c,
     title: shownTitle(c.title, c.body[0]?.role === 'user' ? c.body[0].text : undefined),
@@ -491,7 +509,7 @@ export function createEngine({
     const done = { pushed: news ? out.commits.length : 0, branch: out.branch, remote: out.remote, url: out.url, lines: sent.lines, ...(out.rewrite ? { rewrite: true } : {}) }
     if (!c) return done
     const ids = [...new Set((openScope(c) || []).map((r) => r.split('/')[0]))].sort()
-    const asked = vcs.request(p.root, { branch: out.branch, title: (c.title || 'Fxtive-ehdotus').split('\n')[0], body: 'Fxtiven ehdotus katselmoitavaksi. Ei vielä testattu eikä tallennettu Fxtivessä.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '') })
+    const asked = vcs.request(p.root, { branch: out.branch, title: subject(c), body: [...toldOf(c), 'Fxtiven ehdotus katselmoitavaksi. Ei vielä testattu eikä tallennettu Fxtivessä.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : '')].join('\n\n') })
     return { ...done, ...(asked?.url ? { pr: asked } : asked?.note ? { prNote: asked.note } : {}) }
   }
   // What the project's files would hold with the open change sets of one conversation on top, in order.
@@ -1023,10 +1041,32 @@ export function createEngine({
       ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
       const texts = proposedOf(p, open)
       const ids = [...new Set([...(openScope(c) || []), ...open.flatMap((m) => m.batch.accept || [])].map((r) => r.split('/')[0]))].sort()
-      const made = vcs.review(p.root, nameBranch(p, c, ids), [...texts].map(([name, text]) => (Buffer.isBuffer(text) ? { name, bytes: text } : { name, text })), (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + (c.title || 'Fxtive-ehdotus').split('\n')[0].slice(0, 60))
+      const made = vcs.review(p.root, nameBranch(p, c, ids), [...texts].map(([name, text]) => (Buffer.isBuffer(text) ? { name, bytes: text } : { name, text })), subject(c).slice(0, 72) + '\n\nEhdotus katselmoitavaksi, ei vielä testattu eikä tallennettu.' + (ids.length ? '\nVaatimukset: ' + ids.join(', ') : ''), undefined, 'Katselmoinnin korjaukset: ' + subject(c).slice(0, 60))
       ensure(made, 'Projekti ei ole Git-repo.')
       ensure(!made.note, 'Katselmointihaaraa ei syntynyt: ' + made.note)
       return { review: made, lines: [(made.same ? 'Katselmointihaara on jo ajan tasalla: ' : made.squashed ? 'Päähaara on edennyt, eikä aiempia kierroksia voitu toistaa sen päälle: ehdotus on nyt yksi commit päähaaran päällä haarassa ' : made.rebased ? 'Päähaara on edennyt: haara rakennettu uudelleen sen päälle (rebase), kierrokset omina commiteinaan, haara ' : made.added ? 'Korjaukset lisätty uutena commitina haaraan ' : 'Katselmointihaara ') + made.branch + ' · commit ' + made.id + ' · ' + made.files.length + (made.files.length === 1 ? ' tiedosto' : ' tiedostoa') + '. Projektin kansiota ei muutettu.', 'Vertaa: git diff ' + made.onto + '...' + made.branch] }
+    }
+    if (a.op === 'changes') {
+      // What waits for review in one conversation, as a person reads a pull request: what the worker
+      // says it did, then every file with its changed lines against the saved project. Reads only.
+      const c = db.get(p, a.id)
+      const open = c.body.map((m, index) => ({ m, index })).filter(({ m }) => m.batch && !m.batch.applied && !m.superseded)
+      ensure(open.length, 'Keskustelussa ei ole avoimia muutosjoukkoja.')
+      const told = toldOf(c)
+      const first = new Map()
+      for (const { m } of open) for (const f of m.batch.changes) if (!first.has(f.name)) first.set(f.name, f)
+      const files = [...proposedOf(p, open.map(({ m }) => m))].sort(([x], [y]) => (x < y ? -1 : 1)).map(([name, next]) => {
+        const f = first.get(name)
+        if (f.asset) return { name, how: 'uusi resurssi', added: 0, removed: 0, rows: [] }
+        const d = lineDiff(f.created ? null : read(p, name).text, next)
+        return { name, how: f.created ? 'uusi tiedosto' : next === null ? 'poistetaan' : 'muuttuu', added: d.added, removed: d.removed, rows: d.rows.slice(0, 1500), ...(d.rows.length > 1500 ? { more: d.rows.length - 1500 } : {}) }
+      })
+      const mark = { plus: '+', minus: '-', same: ' ' }
+      return {
+        summary: told,
+        files,
+        lines: [...told.flatMap((t) => [...t.split('\n'), '']), 'Muuttuvat tiedostot: ' + files.length, ...files.map((f) => '  ' + f.name + ' · ' + f.how + '  +' + f.added + ' −' + f.removed), ...files.flatMap((f) => ['', f.name + ' · ' + f.how, ...f.rows.map((r) => (r.kind === 'hunk' ? r.text : mark[r.kind] + r.text)), ...(f.more ? ['… ja ' + f.more + ' riviä lisää'] : [])])],
+      }
     }
     if (a.op === 'discard') {
       // A change the person does not want: the open change sets of one conversation are closed
@@ -1088,8 +1128,14 @@ export function createEngine({
           c = await call('verify', { index, ...(proof ? { proof } : {}) })
           const r = c.body[index].report
           // A project without a single test cannot show anything to work. The stop says how to go on.
+          // The ways on are named as steps, so that an interface offers them and nobody types the request by hand.
+          const worker = operations.includes('delegate') && open.some(({ m }) => m.copy)
+          const ways = (label, text, more = []) => [...(worker ? [{ do: 'comment', label, text }] : []), ...more]
+          if (r.missing) out.ways = ways('Pyydä agentilta testi', 'Projektissa ei ole yhtään ajettavaa testiä, joten tätä muutosta ei voi tallentaa. Lisää tälle muutokselle ajettava testi uuteen testitiedostoon ja nimeä tiedosto fxtive.tests.json-tiedoston node-listaan. Testin pitää epäonnistua ilman tätä muutosta ja mennä läpi sen kanssa. Älä muuta muuta.', [{ do: 'discard', label: 'Hylkää muutos' }])
           ensure(!r.missing, 'Projektissa ei ole yhtään ajettavaa testiä, joten muutosta ei voi osoittaa toimivaksi eikä tallentaa. Pyydä tässä keskustelussa testi tälle muutokselle: agentti lisää sen samaan muutokseen, ja tallennus onnistuu sen jälkeen.')
           const failed = r.stages.filter((x) => !x.ok).map((x) => x.name)
+          const proving = failed.includes(redStage) && open.every(({ m }) => m.batch.accept)
+          if (!r.ok) out.ways = ways('Pyydä agenttia korjaamaan', 'Tallennus pysähtyi, koska testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + '. Korjaa muutos niin, että projektin testit menevät läpi. Älä heikennä olemassa olevia testejä.', [...(proving ? [{ do: 'proof', label: 'Tallenna todistavina testeinä' }] : []), { do: 'discard', label: 'Hylkää muutos' }])
           ensure(r.ok, 'Testit eivät menneet läpi: ' + (failed.join(', ') || 'ei tulosta') + (failed.includes(redStage) && open.every(({ m }) => m.batch.accept) ? '. Jos testit osoittavat käytöstä, joka toimii jo, tallenna ne todistavina testeinä.' : ''))
           c = await call('apply', { index, digest: c.body[index].batch.id })
           out.applied.push(index)

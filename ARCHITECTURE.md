@@ -25,6 +25,7 @@ Ylläpitäjä kehittää tätä repoa suoraan Claude Codessa tai Codexissa. ./de
 | Käyttäjän oman karttaohjelman (Software Atlas) avaus projektin tietonäkymällä: viennin atominen kirjoitus projektin ulkopuolelle, käynnistys ilman komentotulkkia, vain tämän koneen osoite (sovitin) | factory/atlas.mjs | node --test factory/tests/atlas.mjs |
 | Työtaulu: vaatimukset ja tehtävät sarakkeissa työn vaiheen mukaan (puhdas), siirto jonoon ja pois moottorin komennolla `board` | factory/home.mjs (`board`), factory/commands.mjs | node --test factory/tests/home.mjs factory/tests/board.mjs |
 | Tiedostot kansiopuuna: yksi taso kerrallaan, avatut kansiot mukana (puhdas), moottorin komento `tree` | factory/home.mjs (`tree`), factory/commands.mjs | node --test factory/tests/home.mjs factory/tests/terminal.mjs |
+| Katselmointi kuin pull request: rivikohtainen ero (puhdas) ja moottorin komento `changes`; pysähtyneen tallennuksen jatkotavat `ways` | factory/diff.mjs, factory/commands.mjs | node --test factory/tests/diff.mjs factory/tests/commands.mjs |
 | Historian pysyvyys | factory/store.mjs | node --test factory/tests/check.mjs |
 | Syöte ja konteksti | factory/chat.mjs, context.mjs, workflow.mjs | node --test factory/tests/workflow.mjs |
 | Tiedostorajat, ehdotukset ja testikopio | factory/project.mjs, batch.mjs, verify.mjs | node --test factory/tests/workflow.mjs |

@@ -436,10 +436,10 @@ test('a pull request is opened for a pushed review branch by one fixed command, 
   const made = request(dir, ask, env)
   assert.deepEqual(made, { url: 'https://github.com/oma/repo/pull/8' })
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['pr view fxtive/tehtava-1 --json url --jq .url', 'pr create --head fxtive/tehtava-1 --base ' + main + ' --title Otsikko --body Vaatimukset: R-1'])
-  // One that is open already is only pointed to.
+  // One that is open already is pointed to, and gets the present name and description: no second one is made.
   fs.writeFileSync(path.join(home, 'on'), '')
-  assert.deepEqual(request(dir, ask, env), { url: 'https://github.com/oma/repo/pull/7', existing: true })
-  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').length, 3)
+  assert.deepEqual(request(dir, { ...ask, title: 'Uusi otsikko', body: 'Mitä tehtiin' }, env), { url: 'https://github.com/oma/repo/pull/7', existing: true })
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n').slice(2), ['pr view fxtive/tehtava-1 --json url --jq .url', 'pr edit fxtive/tehtava-1 --title Uusi otsikko --body Mitä tehtiin'])
   // A refusal is told and nothing else is tried. Without the tool the person is told what is missing.
   fs.rmSync(path.join(home, 'on'))
   fs.writeFileSync(path.join(home, 'rikki'), '')

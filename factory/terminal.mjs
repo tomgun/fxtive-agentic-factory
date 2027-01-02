@@ -39,6 +39,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /verify [N | stale] · /repair N · /apply N · /undo N · /plan (projektin ominaisuudet, ideat ja Seuraavaksi-lista; /plan help) · /idea TEKSTI · /next · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /board näyttää työtaulun (/board queue R-1 · /board unqueue NUMERO) · /discard hylkää avoimen muutoksen · /erase poistaa keskustelun. Molemmat näyttävät ensin, mitä poistetaan ja mitä ei.
 /diff [HAARA|.] [TIEDOSTO] näyttää, miten projekti eroaa haarasta (oletus: päähaara).
+/changes näyttää avoimen muutoksen katselmoitavaksi: agentin kuvaus ja jokaisen tiedoston muuttuneet rivit.
 /ls [KANSIO] näyttää projektin kansion: alikansiot tiedostomäärineen ja tiedostot.
 /view POLKU näyttää tiedoston: Markdownin muotoiltuna, muut rivinumeroin (/view POLKU source näyttää lähteen).
 /status näyttää vaatimukset, niiden testit ja puutteet.
@@ -443,6 +444,12 @@ async function main() {
             const rows = x.text.replace(/\n$/, '').split('\n')
             rows.forEach((row, i) => say(String(i + 1).padStart(String(rows.length).length + 1) + '  ' + row))
           }
+          continue
+        }
+        if (op === '/changes') {
+          // What waits for review here, as a pull request is read: the description, the files, each file's lines.
+          ensure(chat, 'Avaa ensin keskustelu.')
+          ;(await api('changes')).lines.forEach((row) => say(row))
           continue
         }
         if (op === '/ls') {
@@ -931,7 +938,15 @@ async function main() {
           const done = await api('land', { ...extra, confirm: x.token })
           chat = await api('get')
           say('Tallennettu', done.applied.length + '/' + x.batches.length, 'muutosjoukkoa · linkitetty', done.linked, 'testiä ·', done.closed ? 'tehtävä suljettu' : 'tehtävä avoinna')
-          if (done.stopped) say('Pysähtyi:', done.stopped + (/todistavina testeinä/.test(done.stopped) ? ' Komento: /land proof' : ''))
+          if (done.stopped) say('Pysähtyi:', done.stopped)
+          // The ways on, as the engine names them, each with the command that does it here. The request to the agent is put among the review comments, ready to send.
+          const how = { comment: '/review send', proof: '/land proof', discard: '/discard' }
+          for (const n of done.ways || []) say('  ' + n.label + '  ·  ' + how[n.do])
+          const ready = done.ways?.find((n) => n.do === 'comment')
+          if (ready) {
+            notes = { chat: chat.id, rows: [{ text: ready.text }] }
+            say('Pyyntö agentille on valmiina kommenttina: ' + ready.text)
+          }
           if (done.cleared) say('Työkopio poistettu: kaikki siitä on nyt projektissa.')
           if (done.absorbed) say('Samalla tallentui muutos keskustelusta:', done.absorbed.join(', '))
           if (done.drafted) say('Luonnosvaatimus', done.drafted.id, 'kirjattu, ei hyväksytty.', done.drafted.missing.length ? 'Nimettyä testiä ei löytynyt: ' + done.drafted.missing.join(', ') : '')

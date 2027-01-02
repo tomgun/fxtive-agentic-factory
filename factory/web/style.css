@@ -1953,3 +1953,30 @@ dialog.wide #buttons {
     display: none;
   }
 }
+
+/* The review before saving: the description and each file's changed lines. */
+dialog.review {
+  width: min(1040px, 94vw);
+}
+.cfile {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 6px 0;
+}
+.cfile summary {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cfile .source {
+  max-height: 46vh;
+  border-top: 1px solid var(--line);
+}
+.cfile > small {
+  display: block;
+  padding: 6px 12px;
+}

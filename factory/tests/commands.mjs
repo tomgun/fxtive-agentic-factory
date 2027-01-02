@@ -1469,6 +1469,31 @@ test('new work can continue on top of the unsaved change of another conversation
   assert.ok(first)
 })
 
+test('what waits for review is given as a person reads a pull request: the worker\'s description, then every file with its changed lines against the saved project', async (t) => {
+  const { run, file } = setup(t, {
+    history: true,
+    edit: true,
+    allowNode: true,
+    models: ['manual', 'vm-fable'],
+    work: async (model, prompt, dir) => {
+      fs.writeFileSync(path.join(dir, 'example.js'), 'const number = 7\nconst other = 1\n')
+      fs.writeFileSync(path.join(dir, 'uusi.js'), 'export const uusi = true\n')
+      return { ok: true, stopped: '', summary: 'Luku on nyt 7.\n\n## Mitä muuttui\n- example.js: luku vaihdettu' }
+    },
+  })
+  let chat = await run('new')
+  await assert.rejects(run('changes', { id: chat.id }), /ei ole avoimia muutosjoukkoja/)
+  chat = await run('delegate', { id: chat.id, rev: chat.rev, model: 'vm-fable', text: 'Vaihda luku', talk: true })
+  const seen = await run('changes', { id: chat.id })
+  assert.deepEqual(seen.summary, ['Luku on nyt 7.\n\n## Mitä muuttui\n- example.js: luku vaihdettu'])
+  assert.deepEqual(seen.files.map((f) => [f.name, f.how, f.added, f.removed]), [['example.js', 'muuttuu', 2, 1], ['uusi.js', 'uusi tiedosto', 1, 0]])
+  assert.deepEqual(seen.files[0].rows.map((r) => [r.kind, r.text]), [['hunk', '@@ rivi 1 @@'], ['minus', 'const number = 42'], ['plus', 'const number = 7'], ['plus', 'const other = 1']])
+  // The same as lines for an interface that only prints: the description, the files, then each file's lines.
+  assert.deepEqual(seen.lines, ['Luku on nyt 7.', '', '## Mitä muuttui', '- example.js: luku vaihdettu', '', 'Muuttuvat tiedostot: 2', '  example.js · muuttuu  +2 −1', '  uusi.js · uusi tiedosto  +1 −0', '', 'example.js · muuttuu', '@@ rivi 1 @@', '-const number = 42', '+const number = 7', '+const other = 1', '', 'uusi.js · uusi tiedosto', '@@ rivi 1 @@', '+export const uusi = true'])
+  // Looking changes nothing.
+  assert.equal(fs.readFileSync(file, 'utf8'), 'const number = 42')
+  assert.equal((await run('get', { id: chat.id })).rev, chat.rev)
+})
 test('an agent change the person does not want is thrown away without removing the conversation, after a look at what goes, and a project without tests says what to do instead of only stopping', async (t) => {
   const { run, file, home } = setup(t, {
     history: true,
@@ -1487,6 +1512,9 @@ test('an agent change the person does not want is thrown away without removing t
   // Without a single test nothing can be shown to work, and the stop says how to go on.
   const stuck = await run('land', { id: chat.id, confirm: (await run('land', { id: chat.id })).token })
   assert.deepEqual([stuck.applied, /^Projektissa ei ole yhtään ajettavaa testiä.*Pyydä tässä keskustelussa testi tälle muutokselle/.test(stuck.stopped)], [[], true])
+  // The ways on are given as steps an interface can offer as they are: the request to the agent is written out, so nobody has to type it.
+  assert.deepEqual((stuck.ways || []).map((n) => [n.do, n.label]), [['comment', 'Pyydä agentilta testi'], ['discard', 'Hylkää muutos']])
+  assert.match(stuck.ways[0].text, /^Projektissa ei ole yhtään ajettavaa testiä.*Lisää tälle muutokselle ajettava testi/)
   // First what would go. Nothing is thrown away yet.
   const seen = await run('discard', { id: chat.id })
   assert.deepEqual([seen.files, seen.copies, beside().length], [['example.js'], 1, 2])

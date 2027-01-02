@@ -1997,3 +1997,97 @@ dialog.review {
   padding: 4px 0;
   text-decoration: underline;
 }
+
+/* The help view: how work moves, as a picture and as a list. */
+.fscroll {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fcfdfc;
+  max-width: 100%;
+}
+.fstage {
+  position: relative;
+}
+.fstage svg {
+  position: absolute;
+  inset: 0;
+}
+.fnode {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px 8px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  border: 1.5px solid #9fb5ae;
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+}
+.fnode.start {
+  border-radius: 28px;
+  background: var(--soft);
+}
+.fnode.end {
+  border-width: 2.5px;
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.fedge {
+  fill: none;
+  stroke-width: 1.6;
+}
+.fedge.you,
+.fhead.you {
+  stroke: #17694f;
+}
+.fhead.you,
+.fnum.you {
+  fill: #17694f;
+}
+.fedge.agent,
+.fhead.agent {
+  stroke: #2b5fa8;
+}
+.fhead.agent,
+.fnum.agent {
+  fill: #2b5fa8;
+}
+.fedge.self,
+.fhead.self {
+  stroke: #6b7773;
+}
+.fhead.self,
+.fnum.self {
+  fill: #6b7773;
+}
+.fnumt {
+  fill: white;
+  font-size: 10px;
+  font-weight: 700;
+}
+.fsteps {
+  margin: 4px 0;
+  padding-left: 26px;
+  font-size: 13.5px;
+}
+.fsteps li {
+  margin: 3px 0;
+}
+.fwho.you {
+  color: #17694f;
+}
+.fwho.agent {
+  color: #2b5fa8;
+}
+.fwho.self {
+  color: #6b7773;
+}
+.fstates p {
+  margin: 4px 0;
+  font-size: 13.5px;
+}

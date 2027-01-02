@@ -5795,6 +5795,50 @@
           "test": "factory/tests/vcs.mjs#one change has one approval: its branch leaves only with passing tests, saving it here takes the pushed branch back, and a change merged at the remote is noticed once the main line is fetched"
         }
       ]
+    },
+    {
+      "id": "FX-HELP-01",
+      "must": "Työn kulku on kuvattu moottorissa yhtenä tietona: jokainen tila, jossa työ voi olla, ja jokainen askel tilasta toiseen tekijöineen (sinä, agentti, malli, Fxtive), projektin työtavan mukaan (katselmoitu, katselmoitu ja push sallittu, kokeileva). Kuvaus on eheä jokaisessa työtavassa: askel yhdistää kaksi olemassa olevaa tilaa, jokainen tila saavutetaan jostakin lähtökohdasta, vain lopputilasta ei lähde askelta, ja pull request ja muualla tallennettu ovat mukana vain, kun push on sallittu. Sama kuvaus näytetään selaimessa kaaviona ja luettelona (Ohje: työn kulku), jossa työtavan voi vaihtaa, ja päätteessä riveinä (`/flow`).",
+      "files": [
+        "factory/flow.mjs",
+        "factory/commands.mjs",
+        "factory/terminal.mjs",
+        "factory/web/app.js"
+      ],
+      "tests": [
+        "factory/tests/flow.mjs#the description of how work moves is whole in every way of working: each step joins two states, every state is reached from a start, and no state but an end is a dead end",
+        "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so"
+      ],
+      "mutations": [
+        {
+          "id": "M-FLOWPUSH",
+          "file": "factory/flow.mjs",
+          "before": "flow.edges.filter((e) => !e.only || mode === 'review+push')",
+          "after": "flow.edges.filter(() => true)",
+          "test": "factory/tests/flow.mjs#the description of how work moves is whole in every way of working: each step joins two states, every state is reached from a start, and no state but an end is a dead end"
+        },
+        {
+          "id": "M-FLOWMODE",
+          "file": "factory/flow.mjs",
+          "before": "(policy.mode === 'direct' ? 'direct' : policy.push",
+          "after": "(policy.push",
+          "test": "factory/tests/flow.mjs#the description of how work moves is whole in every way of working: each step joins two states, every state is reached from a start, and no state but an end is a dead end"
+        },
+        {
+          "id": "M-FLOWNUMBER",
+          "file": "factory/flow.mjs",
+          "before": "({ ...e, n: i + 1 })",
+          "after": "({ ...e, n: i })",
+          "test": "factory/tests/flow.mjs#the description of how work moves is whole in every way of working: each step joins two states, every state is reached from a start, and no state but an end is a dead end"
+        },
+        {
+          "id": "M-FLOWOWN",
+          "file": "factory/commands.mjs",
+          "before": "const made = flowFor(a.mode ?? modeOf(policyOf(p)))",
+          "after": "const made = flowFor(a.mode ?? 'direct')",
+          "test": "factory/tests/terminal.mjs#the terminal lists the project as folders: one level at a time, in the engine's own rows, and a folder that is not there is said so"
+        }
+      ]
     }
   ]
 }

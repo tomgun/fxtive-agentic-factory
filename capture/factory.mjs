@@ -195,6 +195,18 @@ try {
   await page.waitForFunction(() => document.querySelector('#heading').textContent === 'docs/ohje.md' && document.querySelector('#modal').open)
   assert.equal(await q('#reader').isVisible(), false)
   await click('#close')
+  // Help: how work moves, drawn from the engine's description. Every state is a box, every step a numbered line that is also in the list.
+  await click('#help')
+  await q('.fstage .fnode').first().waitFor()
+  const drawn = await page.evaluate(() => ({ nodes: document.querySelectorAll('.fnode').length, edges: document.querySelectorAll('.fedge').length, steps: document.querySelectorAll('.fsteps li').length, pr: [...document.querySelectorAll('.fnode')].some((n) => n.textContent === 'Pull request auki') }))
+  assert.ok(drawn.nodes >= 12 && drawn.edges === drawn.steps && drawn.edges === 17 && !drawn.pr, JSON.stringify(drawn))
+  await fits('flow')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'flow.png') })
+  await q('select[aria-label="Työtapa, jonka kulku näytetään"]').selectOption('review+push')
+  await q('.fnode').filter({ hasText: 'Pull request auki' }).waitFor()
+  await fits('flow with pull request')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'flow-pr.png') })
+  await click('#close')
   // How the project differs from its branch: the changed files first, then one file's lines. Nothing is changed by looking.
   await click('#diffs')
   await q('.cmprow').filter({ hasText: 'README.md' }).waitFor()

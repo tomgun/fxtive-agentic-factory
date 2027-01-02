@@ -39,6 +39,7 @@ const help = `Kirjoita kysymys tai /edit TEHTÄVÄ. Esikatselu avautuu ennen jok
 /verify [N | stale] · /repair N · /apply N · /undo N · /plan (projektin ominaisuudet, ideat ja Seuraavaksi-lista; /plan help) · /idea TEKSTI · /next · /branch (avoimet muutosjoukot katselmointihaaraksi, kansiota muuttamatta) · /review [TIEDOSTO[:RIVI]] KOMMENTTI · /review send (kommentit agentille korjattavaksi) · /review clear · /land (testaa, tallenna, linkitä ja sulje kerralla) · /quit
 /board näyttää työtaulun (/board queue R-1 · /board unqueue NUMERO) · /discard hylkää avoimen muutoksen · /erase poistaa keskustelun. Molemmat näyttävät ensin, mitä poistetaan ja mitä ei.
 /diff [HAARA|.] [TIEDOSTO] näyttää, miten projekti eroaa haarasta (oletus: päähaara).
+/flow näyttää työn kulun: tilat ja askeleet lähtökohdasta tallennukseen tässä työtavassa (/flow direct näyttää toisen työtavan).
 /sync hakee päähaaran etärepossa (vain eteenpäin) ja merkitsee tallennetuksi muutokset, jotka ovat jo projektissa.
 /changes näyttää avoimen muutoksen katselmoitavaksi: agentin kuvaus ja jokaisen tiedoston muuttuneet rivit.
 /ls [KANSIO] näyttää projektin kansion: alikansiot tiedostomäärineen ja tiedostot.
@@ -451,6 +452,12 @@ async function main() {
             const rows = x.text.replace(/\n$/, '').split('\n')
             rows.forEach((row, i) => say(String(i + 1).padStart(String(rows.length).length + 1) + '  ' + row))
           }
+          continue
+        }
+        if (op === '/flow') {
+          // How work moves from its start to its end in this project's way of working, as the engine describes it.
+          ensure(!arg || ['review', 'review+push', 'direct'].includes(arg), 'Käyttö: /flow [review|review+push|direct]')
+          ;(await api('flow', arg ? { mode: arg } : {})).lines.forEach((row) => say(row))
           continue
         }
         if (op === '/sync') {

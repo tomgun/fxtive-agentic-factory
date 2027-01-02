@@ -2446,6 +2446,119 @@ $('settings').onclick = () => {
 $('plan').onclick = () => planDialog()
 $('board').onclick = () => boardDialog()
 $('diffs').onclick = () => compareDialog()
+// How work moves, drawn from the engine's own description: states in columns from start to end,
+// every step a numbered line between two of them, and under the picture what each number is and
+// who takes it. The way of working can be changed to see how the others differ.
+async function flowDialog(mode) {
+  const x = await api('flow', mode ? { mode } : {})
+  const W = 150,
+    H = 62,
+    GX = 84,
+    GY = 22
+  const layers = [...new Set(x.nodes.map((n) => n.layer))].sort((a, b) => a - b)
+  const rows = Math.max(...x.nodes.map((n) => n.row)) + 1
+  const spot = new Map(x.nodes.map((n) => [n.id, n]))
+  const at = new Map(x.nodes.map((n) => [n.id, { x: 12 + layers.indexOf(n.layer) * (W + GX), y: 12 + n.row * (H + GY) }]))
+  const back = x.edges.filter((e) => spot.get(e.to).layer <= spot.get(e.from).layer)
+  const floor = 12 + rows * (H + GY)
+  const width = layers.length * W + (layers.length - 1) * GX + 24,
+    height = floor + back.length * 10 + 14
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('width', width)
+  svg.setAttribute('height', height)
+  svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height)
+  svg.setAttribute('role', 'img')
+  svg.setAttribute('aria-label', 'Työn kulku kaaviona. Sama sisältö on lueteltuna kaavion alla.')
+  const part = (tag, attrs, text) => {
+    const e = document.createElementNS(ns, tag)
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v)
+    if (text !== undefined) e.textContent = text
+    svg.append(e)
+    return e
+  }
+  const who = { sinä: 'you', agentti: 'agent', malli: 'agent', Fxtive: 'self' }
+  // Every line is made of straight parts that stay in the gaps between the columns. A step forward
+  // leaves the right side of its state, runs along that state's own row, and turns in the gap just
+  // before the state it goes to. A step back drops in the gap left of its state, runs under all the
+  // states and comes up into the one it returns to. Each number sits where its line begins.
+  const forward = x.edges.filter((e) => !back.includes(e))
+  const share = (list, key, e) => {
+    const same = list.filter((o) => key(o) === key(e))
+    return (same.indexOf(e) + 1) / (same.length + 1)
+  }
+  const label = (e, cx, cy) => {
+    part('circle', { cx, cy, r: 8.5, class: 'fnum ' + who[e.by] })
+    part('text', { x: cx, y: cy + 3.5, class: 'fnumt', 'text-anchor': 'middle' }, String(e.n))
+  }
+  const marks = []
+  for (const e of forward) {
+    const a = at.get(e.from),
+      b = at.get(e.to)
+    const out = forward.filter((o) => o.from === e.from),
+      into = forward.filter((o) => spot.get(o.to).layer === spot.get(e.to).layer)
+    const y1 = a.y + H * share(forward, (o) => o.from, e),
+      y2 = b.y + H * share(forward, (o) => o.to, e),
+      turn = b.x - GX + 36 + (into.indexOf(e) % 4) * 6
+    part('path', { d: 'M' + (a.x + W) + ' ' + y1 + ' H' + turn + ' V' + y2 + ' H' + b.x, class: 'fedge ' + who[e.by], 'marker-end': 'url(#fhead-' + who[e.by] + ')' })
+    marks.push([e, a.x + W + 11 + (out.indexOf(e) % 2) * 17, y1])
+  }
+  for (const [k, e] of back.entries()) {
+    const a = at.get(e.from),
+      b = at.get(e.to)
+    const y1 = a.y + H - 9 - (back.filter((o) => o.from === e.from).indexOf(e)) * 10,
+      drop = a.x - 12 - (back.filter((o) => spot.get(o.from).layer === spot.get(e.from).layer).indexOf(e) % 3) * 8,
+      low = floor + 4 + k * 10,
+      x2 = b.x + W * share(back, (o) => o.to, e)
+    part('path', { d: 'M' + a.x + ' ' + y1 + ' H' + drop + ' V' + low + ' H' + x2 + ' V' + (b.y + H), class: 'fedge ' + who[e.by], 'marker-end': 'url(#fhead-' + who[e.by] + ')' })
+    marks.push([e, drop, Math.min(low - 10, a.y + H + 12 + (k % 2) * 16)])
+  }
+  for (const [e, cx, cy] of marks) label(e, cx, cy)
+  const defs = document.createElementNS(ns, 'defs')
+  for (const k of ['you', 'agent', 'self']) {
+    const m = document.createElementNS(ns, 'marker')
+    for (const [a, v] of Object.entries({ id: 'fhead-' + k, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' })) m.setAttribute(a, v)
+    const tip = document.createElementNS(ns, 'path')
+    tip.setAttribute('d', 'M0 0L10 5L0 10z')
+    tip.setAttribute('class', 'fhead ' + k)
+    m.append(tip)
+    defs.append(m)
+  }
+  svg.prepend(defs)
+  const stage = el('div', null, 'fstage')
+  stage.style.width = width + 'px'
+  stage.style.height = height + 'px'
+  stage.append(svg)
+  for (const n of x.nodes) {
+    const box = el('div', n.label, 'fnode ' + n.kind)
+    box.title = n.note
+    Object.assign(box.style, { left: at.get(n.id).x + 'px', top: at.get(n.id).y + 'px', width: W + 'px', height: H + 'px' })
+    stage.append(box)
+  }
+  const scroll = el('div', null, 'fscroll')
+  scroll.append(stage)
+  const pick = el('select')
+  pick.setAttribute('aria-label', 'Työtapa, jonka kulku näytetään')
+  pick.append(...x.modes.map((m) => option(m.id, m.name + (m.id === x.own ? ' (tämän projektin työtapa)' : ''))))
+  pick.value = x.mode
+  pick.onchange = () => flowDialog(pick.value)
+  const name = new Map(x.nodes.map((n) => [n.id, n.label]))
+  const list = el('ol', null, 'fsteps')
+  for (const e of x.edges) {
+    const li = el('li')
+    li.append(el('b', e.by, 'fwho ' + who[e.by]), el('span', ' ' + name.get(e.from) + ' → ' + name.get(e.to) + ': ' + e.label))
+    list.append(li)
+  }
+  const states = el('div', null, 'fstates')
+  for (const n of x.nodes) {
+    const row = el('p')
+    row.append(el('b', n.label + ': '), el('span', n.note))
+    states.append(row)
+  }
+  dialog('Työn kulku', pick, el('p', x.modes.find((m) => m.id === x.mode).text), el('small', 'Vasemmalla lähtökohdat, oikealla loput. Numero viivalla on askel alla olevassa luettelossa. Vihreä: sinä teet. Sininen: agentti tai malli tekee. Harmaa: Fxtive tekee itse.'), scroll, el('b', 'Askeleet'), list, el('b', 'Tilat'), states)
+  $('modal').classList.add('wide')
+}
+$('help').onclick = () => flowDialog()
 // What happened at the remote is brought in: first how the pull requests stand, then, confirmed, the main line is fetched forward.
 $('sync').onclick = async () => {
   const x = await api('sync')

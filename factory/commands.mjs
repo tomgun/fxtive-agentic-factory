@@ -4,6 +4,7 @@ import { suggest, workFor, canWrite, stopReason, overview } from './workflow.mjs
 import { providerOf, usageState, isLimit } from './settings.mjs'
 import { home, board, boardLines, tree, treeLines } from './home.mjs'
 import { lineDiff } from './diff.mjs'
+import { flowFor, flowLines, modeOf } from './flow.mjs'
 import { change as changePlan, view as planView, lines as planLines } from './plan.mjs'
 import { mutants } from './mutants.mjs'
 import {
@@ -52,7 +53,7 @@ import {
 export const protocol = 1
 // A file that is a test by its name and place. Whether it holds tests is read when it is taken into use.
 const likelyTest = (n) => (/\.(?:[cm]?js|ts)$/.test(n) && (/(?:^|\/)(?:tests?|__tests__)\//.test(n) || /\.(?:test|spec)\.[cm]?[jt]s$/.test(n))) || /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/.test(n)
-const base = ['init', 'list', 'read', 'tree', 'profile', 'context', 'verify', 'status', 'home']
+const base = ['init', 'list', 'read', 'tree', 'flow', 'profile', 'context', 'verify', 'status', 'home']
 // Requirement tracing. Reading needs no permission. Writing needs --edit and the trusted store.
 const tracing = ['req', 'impact', 'brief', 'export', 'adopt', 'propose']
 // Moving accepted state to another machine. Both directions belong to the person, never to a worker.
@@ -1671,6 +1672,12 @@ export function createEngine({
       const text = open.length ? proposedOf(p, open).get(a.name) : undefined
       ensure(typeof text === 'string', 'Tiedosto ei ole tämän keskustelun avoimessa muutoksessa.')
       return { name: a.name, text, proposed: true }
+    }
+    if (a.op === 'flow') {
+      // How work moves in this project's way of working, or in a named one: the states, the numbered steps and who takes each.
+      ensure(a.mode === undefined || ['review', 'review+push', 'direct'].includes(a.mode), 'Tuntematon työtapa.')
+      const made = flowFor(a.mode ?? modeOf(policyOf(p)))
+      return { ...made, own: modeOf(policyOf(p)), lines: flowLines(made) }
     }
     if (a.op === 'tree') {
       // The files as folders, one level at a time. The rows are the same for every interface.
